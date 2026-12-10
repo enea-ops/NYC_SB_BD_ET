@@ -1,0 +1,56 @@
+import { createClient } from "@supabase/supabase-js";
+
+// Publishable key is safe in the browser: every table is protected by RLS.
+const url = import.meta.env.VITE_SUPABASE_URL ?? "https://clgkmsfxnzezxrfwjbax.supabase.co";
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "sb_publishable_XsuKRKRaO2NnZ2vECPhwBg_XQdKNTvH";
+
+export const supabase = createClient(url, key);
+
+export const MEALS = ["breakfast", "lunch", "dinner", "snack"] as const;
+export const AUDIENCES = ["adults", "kids", "toddlers", "infants"] as const;
+export type Meal = (typeof MEALS)[number];
+export type Audience = (typeof AUDIENCES)[number];
+
+export const AUDIENCE_LABEL: Record<Audience, string> = {
+  adults: "🧑 Adults", kids: "🧒 Kids", toddlers: "🧸 Toddlers", infants: "👶 Infants",
+};
+export const MEAL_LABEL: Record<Meal, string> = {
+  breakfast: "🌅 Breakfast", lunch: "🥪 Lunch", dinner: "🍽️ Dinner", snack: "🍎 Snack",
+};
+
+export interface Ingredient { id: number; name: string; emoji: string; category: string; shelf_life_days: number }
+export interface PantryItem { id: string; quantity: string | null; expires_on: string | null; ingredients: Ingredient }
+export interface ShoppingItem { id: string; quantity: string | null; for_recipe: string | null; ingredients: Ingredient }
+export interface RecipeMatch {
+  id: number; title: string; description: string | null; meal_type: Meal; audiences: Audience[];
+  minutes: number; servings: number; emoji: string; source: string; needed: number; in_pantry: number;
+  on_list: number; coverage: number; missing: string[]; uses_expiring: string[]; ready_now: boolean;
+}
+
+export function daysUntil(date: string | null): number | null {
+  if (!date) return null;
+  const d = new Date(date + "T00:00:00");
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  return Math.round((d.getTime() - t.getTime()) / 86400000);
+}
+
+export function freshness(date: string | null): { cls: string; label: string } {
+  const n = daysUntil(date);
+  if (n === null) return { cls: "ok", label: "no date" };
+  if (n < 0) return { cls: "expired", label: `expired ${-n}d ago` };
+  if (n === 0) return { cls: "urgent", label: "expires today" };
+  if (n === 1) return { cls: "urgent", label: "tomorrow" };
+  if (n <= 3) return { cls: "soon", label: `${n} days` };
+  if (n <= 7) return { cls: "week", label: `${n} days` };
+  return { cls: "ok", label: n > 60 ? `${Math.round(n / 30)} months` : `${n} days` };
+}
+
+export const isoDate = (d: Date) => {
+  const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return z.toISOString().slice(0, 10);
+};
+
+export function errMsg(e: unknown) {
+  if (e && typeof e === "object" && "message" in e) return String((e as { message: string }).message);
+  return String(e);
+}

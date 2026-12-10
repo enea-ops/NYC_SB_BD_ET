@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { supabase, type Ingredient } from "./supabase";
+import Auth from "./components/Auth";
+import Pantry from "./components/Pantry";
+import MarketList from "./components/MarketList";
+import Recipes from "./components/Recipes";
+import MealPlan from "./components/MealPlan";
+import AIChef from "./components/AIChef";
+import Household from "./components/Household";
+
+const TABS = [
+  { id: "pantry", label: "Pantry", icon: "🧺" },
+  { id: "list", label: "Market list", icon: "🛒" },
+  { id: "recipes", label: "Recipes", icon: "📖" },
+  { id: "plan", label: "Meal plan", icon: "🗓️" },
+  { id: "chef", label: "AI chef", icon: "✨" },
+  { id: "home", label: "Household", icon: "🏠" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+export interface Ctx {
+  householdId: string;
+  version: number;          // bumps on any realtime change in the household
+  refresh: () => void;
+  toast: (msg: string) => void;
+  catalog: Ingredient[];
+  go: (t: Tab) => void;
+}
+
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+  const [householdId, setHouseholdId] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("pantry");
+  const [version, setVersion] = useState(0);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<Ingredient[]>([]);
+  const [live, setLive] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const loadHousehold = useCallback(async () => {
+    const { data } = await supabase.rpc("my_household");
+    setHouseholdId(data as string | null);
+  }, []);
+
+  useEffect(() => {
+    if (!session) { setHouseholdId(null); return; }
+    loadHousehold();
+    supabase.from("ingredients").select("id,name,emoji,category,shelf_life_days").order("name")
+      .then(({ data }) => setCatalog((data ?? []) as Ingredient[]));
+  }, [session, loadHousehold, version]);
+
+  // Supabase Realtime: everyone in the household sees list/pantry/plan changes instantly.
+  useEffect(() => {
+    if (!householdId) return;
+    const filter = `household_id=eq.${householdId}`;
+    const bump = () => setVersion((v) => v + 1);
+    const ch = supabase.channel(`household-${householdId}`);
+    for (const table of ["shopping_items", "pantry_items", "meal_plan", "expiry_alerts"]) {
+      ch.on("postgres_changes", { event: "*", schema: "public", table, filter }, bump);
+    }
+    ch.subscribe((status) => setLive(status === "SUBSCRIBED"));
+    return () => { supabase.removeChannel(ch); };
+  }, [householdId]);
+
+  const toast = useCallback((m: string) => {
+    setToastMsg(m);
+    window.clearTimeout((toast as unknown as { t?: number }).t);
+    (toast as unknown as { t?: number }).t = window.setTimeout(() => setToastMsg(null), 3200);
+  }, []);
+
+  if (!ready) return <div className="splash">🥕</div>;
+  if (!session) return <Auth />;
+  if (!householdId) return <div className="splash">Setting up your kitchen…</div>;
+
+  const ctx: Ctx = { householdId, version, refresh: () => setVersion((v) => v + 1), toast, catalog, go: setTab };
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">🥕 Pantry Pal <span className="tag">shop smarter · waste less</span></div>
+        <div className={`live ${live ? "on" : ""}`} title="Supabase Realtime">{live ? "● live" : "○ connecting"}</div>
+      </header>
+      <nav className="tabs">
+        {TABS.map((t) => (
+          <button key={t.id} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>
+            <span>{t.icon}</span> {t.label}
+          </button>
+        ))}
+      </nav>
+      <main>
+        {tab === "pantry" && <Pantry ctx={ctx} />}
+        {tab === "list" && <MarketList ctx={ctx} />}
+        {tab === "recipes" && <Recipes ctx={ctx} />}
+        {tab === "plan" && <MealPlan ctx={ctx} />}
+        {tab === "chef" && <AIChef ctx={ctx} />}
+        {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} />}
+      </main>
+      {toastMsg && <div className="toast">{toastMsg}</div>}
+      <datalist id="ingredient-names">
+        {catalog.map((i) => <option key={i.id} value={i.name} />)}
+      </datalist>
+    </div>
+  );
+}

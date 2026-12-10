@@ -1,0 +1,55 @@
+import { useEffect, useState } from "react";
+import type { Ctx } from "../App";
+import { supabase, errMsg } from "../supabase";
+
+export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () => void }) {
+  const [house, setHouse] = useState<{ name: string; invite_code: string } | null>(null);
+  const [members, setMembers] = useState<{ display_name: string | null; user_id: string }[]>([]);
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [me, setMe] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.from("households").select("name, invite_code").eq("id", ctx.householdId).single()
+      .then(({ data }) => { setHouse(data); setName(data?.name ?? ""); });
+    supabase.from("household_members").select("display_name, user_id").eq("household_id", ctx.householdId)
+      .then(({ data }) => setMembers(data ?? []));
+    supabase.auth.getUser().then(({ data }) => setMe(data.user?.email ?? "guest"));
+  }, [ctx.householdId, ctx.version]);
+
+  async function join(e: React.FormEvent) {
+    e.preventDefault();
+    const { error } = await supabase.rpc("join_household", { p_code: code });
+    if (error) return ctx.toast(errMsg(error));
+    ctx.toast("Joined! Your lists are now shared."); setCode(""); onJoined(); ctx.refresh();
+  }
+
+  async function rename() {
+    await supabase.from("households").update({ name }).eq("id", ctx.householdId);
+    ctx.toast("Saved"); ctx.refresh();
+  }
+
+  return (
+    <section className="two-col">
+      <div className="card">
+        <h3>🏠 Your household</h3>
+        <div className="row gap"><input value={name} onChange={(e) => setName(e.target.value)} /><button onClick={rename}>Rename</button></div>
+        <p>Invite code</p>
+        <div className="code">{house?.invite_code}</div>
+        <p className="muted small">Share this code with your partner or roommates. Everyone sees the same pantry, market list and meal plan, updated live.</p>
+        <h4>Members</h4>
+        <ul>{members.map((m) => <li key={m.user_id}>{m.display_name ?? "member"}</li>)}</ul>
+      </div>
+      <div className="card">
+        <h3>🔑 Join a household</h3>
+        <form className="row gap" onSubmit={join}>
+          <input placeholder="Invite code" value={code} onChange={(e) => setCode(e.target.value)} />
+          <button className="primary">Join</button>
+        </form>
+        <hr />
+        <p className="muted small">Signed in as {me}</p>
+        <button className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
+      </div>
+    </section>
+  );
+}

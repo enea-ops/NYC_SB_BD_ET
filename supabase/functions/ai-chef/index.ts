@@ -1,0 +1,160 @@
+// AI Chef: recipe ideas from what's expiring + receipt/fridge photo scanning.
+// Runs on Supabase Edge Functions; calls Claude with the ANTHROPIC_API_KEY secret.
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import Anthropic from "npm:@anthropic-ai/sdk";
+
+const MODEL = "claude-opus-5-5";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const RECIPE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["recipes"],
+  properties: {
+    recipes: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title", "description", "meal_type", "audiences", "minutes", "servings", "emoji", "ingredients", "steps", "uses_expiring", "why"],
+        properties: {
+          title: { type: "string" },
+          description: { type: "string" },
+          meal_type: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"] },
+          audiences: { type: "array", items: { type: "string", enum: ["adults", "kids", "toddlers", "infants"] } },
+          minutes: { type: "integer" },
+          servings: { type: "integer" },
+          emoji: { type: "string" },
+          ingredients: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["name", "quantity"],
+              properties: { name: { type: "string" }, quantity: { type: "string" } },
+            },
+          },
+          steps: { type: "array", items: { type: "string" } },
+          uses_expiring: { type: "array", items: { type: "string" } },
+          why: { type: "string" },
+        },
+      },
+    },
+  },
+};
+
+const SCAN_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["items"],
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "quantity", "category", "shelf_life_days"],
+        properties: {
+          name: { type: "string" },
+          quantity: { type: "string" },
+          category: { type: "string" },
+          shelf_life_days: { type: "integer" },
+        },
+      },
+    },
+  },
+};
+
+async function askClaude(content: Anthropic.ContentBlockParam[], system: string, schema: object) {
+  const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
+  const res = await client.beta.messages.create({
+    model: MODEL,
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "low", format: { type: "json_schema", schema } },
+    system,
+    messages: [{ role: "user", content }],
+  } as any);
+  if (res.stop_reason === "refusal") throw new Error("The AI chef declined this request.");
+  const text = res.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
+  return JSON.parse(text);
+}
+
+function bytesToBase64(bytes: Uint8Array) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  return btoa(bin);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    if (!Deno.env.get("ANTHROPIC_API_KEY")) {
+      return json({ error: "AI is not configured yet: add the ANTHROPIC_API_KEY secret in Supabase." }, 503);
+    }
+    // Act as the signed-in user so RLS applies to everything we read.
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+    });
+    const { data: { user }, error: authErr } = await supabase.auth.getUser();
+    if (authErr || !user) return json({ error: "Please sign in." }, 401);
+
+    const body = await req.json();
+    const household = body.household_id as string;
+
+    if (body.action === "suggest") {
+      const [{ data: pantry }, { data: list }] = await Promise.all([
+        supabase.from("pantry_items").select("expires_on, quantity, ingredients(name)").eq("household_id", household).order("expires_on"),
+        supabase.from("shopping_items").select("ingredients(name)").eq("household_id", household),
+      ]);
+      const today = new Date().toISOString().slice(0, 10);
+      const pantryLines = (pantry ?? []).map((p: any) =>
+        `- ${p.ingredients?.name}${p.quantity ? ` (${p.quantity})` : ""}, expires ${p.expires_on ?? "unknown"}`).join("\n") || "(empty)";
+      const listLines = (list ?? []).map((s: any) => `- ${s.ingredients?.name}`).join("\n") || "(empty)";
+      const prompt = `Today is ${today}.
+Pantry:
+${pantryLines}
+
+Shopping list (about to be bought):
+${listLines}
+
+Meal: ${body.meal_type || "any"}. Cooking for: ${body.audience || "adults"}.
+${body.notes ? `Extra requests: ${body.notes}` : ""}
+
+Suggest 3 recipes. Prioritise using items that expire soonest so nothing is wasted, then other pantry items, then list items. Keep extra purchases to a minimum. Use simple lowercase ingredient names (e.g. "spinach", "eggs"). For toddlers and infants follow age-appropriate guidance (no honey under 12 months, no whole nuts, soft textures, low salt). "why" is one short sentence on how it reduces waste.`;
+      const out = await askClaude([{ type: "text", text: prompt }],
+        "You are a practical home cook and family nutrition assistant who helps households cut food waste.", RECIPE_SCHEMA);
+      return json(out);
+    }
+
+    if (body.action === "scan") {
+      const path = body.path as string;
+      if (!path?.startsWith(`${household}/`)) return json({ error: "Bad photo path" }, 400);
+      const { data: file, error } = await supabase.storage.from("receipts").download(path);
+      if (error || !file) return json({ error: "Could not read photo" }, 404);
+      const mediaType = (file.type || "image/jpeg") as "image/jpeg" | "image/png" | "image/webp";
+      const b64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
+      const out = await askClaude([
+        { type: "image", source: { type: "base64", media_type: mediaType, data: b64 } },
+        { type: "text", text: "This is a grocery receipt or a photo of food in a fridge or pantry. List each distinct food item. Use simple lowercase generic names (e.g. \"strawberries\", not brand names or SKU codes), a quantity if visible, a category (produce, fruit, dairy, meat, seafood, bakery, pantry, frozen, deli, other), and a typical shelf life in days from today for how it is normally stored. Skip non-food items." },
+      ], "You extract grocery items from photos accurately.", SCAN_SCHEMA);
+      return json(out);
+    }
+
+    return json({ error: "Unknown action" }, 400);
+  } catch (e) {
+    console.error(e);
+    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+  }
+});
