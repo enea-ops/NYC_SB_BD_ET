@@ -72,7 +72,7 @@ export default function App() {
   const toast = useCallback((m: string) => {
     setToastMsg(m);
     window.clearTimeout((toast as unknown as { t?: number }).t);
-    (toast as unknown as { t?: number }).t = window.setTimeout(() => setToastMsg(null), 3200);
+    (toast as unknown as { t?: number }).t = window.setTimeout(() => setToastMsg(null), /error|not |could|declined|please|failed/i.test(m) ? 8000 : 3200);
   }, []);
 
   if (!ready) return <div className="splash">🥕</div>;

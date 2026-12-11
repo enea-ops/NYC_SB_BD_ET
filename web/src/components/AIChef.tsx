@@ -14,16 +14,17 @@ export default function AIChef({ ctx }: { ctx: Ctx }) {
   const [busy, setBusy] = useState(false);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [saved, setSaved] = useState<Set<number>>(new Set());
+  const [error, setError] = useState<string | null>(null);
 
   async function ask() {
-    setBusy(true); setIdeas([]); setSaved(new Set());
+    setBusy(true); setIdeas([]); setSaved(new Set()); setError(null);
     try {
       const { data, error } = await supabase.functions.invoke("ai-chef", {
         body: { action: "suggest", household_id: ctx.householdId, meal_type: meal, audience: aud, notes },
       });
       if (error) throw new Error((await error.context?.json?.())?.error ?? error.message);
       setIdeas(data.recipes);
-    } catch (e) { ctx.toast(errMsg(e)); } finally { setBusy(false); }
+    } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   }
 
   async function save(i: number) {
@@ -40,7 +41,8 @@ export default function AIChef({ ctx }: { ctx: Ctx }) {
         <div className="chips">{MEALS.map((m) => <button key={m} className={meal === m ? "chip on" : "chip"} onClick={() => setMeal(m)}>{MEAL_LABEL[m]}</button>)}</div>
         <div className="chips">{AUDIENCES.map((a) => <button key={a} className={aud === a ? "chip on" : "chip"} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}</div>
         <input placeholder="Anything else? e.g. vegetarian, under 20 minutes, no dairy" value={notes} onChange={(e) => setNotes(e.target.value)} />
-        <button className="primary" onClick={ask} disabled={busy}>{busy ? "Cooking up ideas…" : "Suggest meals"}</button>
+        <button className="primary" onClick={ask} disabled={busy}>{busy ? "Cooking up ideas… (about 20 seconds)" : "Suggest meals"}</button>
+        {error && <p className="note">⚠️ {error}</p>}
       </div>
       <div className="recipes">
         {ideas.map((r, i) => (
