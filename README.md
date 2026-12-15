@@ -65,6 +65,18 @@ The recipe side is a normalized discovery and meal-planning database:
 
 To add or edit recipes: change the files in `supabase/library/`, run `node supabase/library/build.mjs`, and apply the regenerated seed migrations (`20261215000007` to `20261215000010` for the first batch, `20261216000011` to `20261216000015` for the second). They upsert by title, so it is safe to re-run.
 
+## Your own recipes and the catalog
+
+Recipes > My recipes lets anyone write a recipe in the library's structure: ingredients in US measures (tsp, tbsp, cups, oz, lb or a count), steps with optional timers, prep, cook and waiting time kept separate, overnight recipes, skill level, who it's for, hand-picked diet tags (vegetarian, gluten-free and the allergens are still worked out from the ingredients), "may contain" warnings, and nutrition per serving including fiber, sugar, sodium and protein.
+
+- A recipe lives in your household, so only your household sees it. It shows up in your recipe matches like any library recipe.
+- Share with followers posts a copy to the Community feed (followers or everyone), using the same posts and audiences as the rest of the feed.
+- Submit to catalog asks the author to confirm it is their own recipe and to accept the contributor terms (the exact text and version are stored with the submission). An app admin reviews a frozen snapshot in Recipes > Review queue, then approves it (a separate catalog copy, credited to the author under the `community` source) or sends it back with a note. Both sides get an in-app notification.
+- Recipes tagged for babies need the same safety record as the seeded infant recipes, and the app refuses ingredients that aren't safe at the stated age (honey, salt and others). Approving an infant recipe also needs the admin to say what guidance they checked it against.
+- Nothing can write to the catalog directly: `recipes` and its detail tables have no insert or update policies, and only `review_submission` (admin only) creates catalog rows. `supabase/tests/user_recipes_test.sql` checks this.
+
+Add an admin in the SQL editor: `insert into private.app_admins(user_id) values ('<auth user id>');`
+
 ## Community and events
 
 - **Profiles are private by default.** A private profile is left out of search and suggestions. People find it by exact handle and ask to follow, and you approve each request. A public profile can be followed straight away.

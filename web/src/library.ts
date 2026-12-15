@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 
 // Lookup tables that drive the recipe library filters. Loaded once per page load.
-export interface Option { slug: string; label: string; emoji?: string; is_primary?: boolean; kind?: string; tag_group?: string; note?: string | null }
+export interface Option { slug: string; label: string; emoji?: string; is_primary?: boolean; kind?: string; tag_group?: string; note?: string | null; derived?: boolean }
 export interface Taxonomy {
   categories: Option[]; audiences: Option[]; diets: Option[]; allergens: Option[];
   cuisines: Option[]; methods: Option[]; equipment: Option[];
@@ -15,7 +15,7 @@ function load(): Promise<Taxonomy> {
   return Promise.all([
     q("meal_categories", "slug,label,emoji,is_primary"),
     q("audiences", "slug,label,kind,note"),
-    q("dietary_tags", "slug,label,tag_group"),
+    q("dietary_tags", "slug,label,tag_group,derived"),
     q("allergens", "slug,label"),
     q("cuisines", "slug,label"),
     q("cooking_methods", "slug,label,emoji"),
@@ -37,6 +37,13 @@ export const labelOf = (list: Option[] | undefined, slug: string) =>
   list?.find((o) => o.slug === slug)?.label ?? slug.replace(/_/g, " ");
 
 export const SKILLS = ["beginner", "easy", "intermediate", "advanced"] as const;
+// What each level asks of the cook, shown when someone picks a level for their own recipe.
+export const SKILL_HINT: Record<string, string> = {
+  beginner: "Little or no knife work, one pan or no cooking, steps anyone can follow.",
+  easy: "Basic chopping, boiling, baking or pan-frying, a handful of steps.",
+  intermediate: "Several things at once, timing matters, techniques like searing, roux or kneading.",
+  advanced: "Precise technique: tempering, laminating, deep-frying, butchery or long multi-stage cooking.",
+};
 export const SKILL_LABEL: Record<string, string> = {
   beginner: "Beginner", easy: "Easy", intermediate: "Intermediate", advanced: "Advanced",
 };
