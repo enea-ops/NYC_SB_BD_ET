@@ -15,7 +15,7 @@ export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () =>
       .then(({ data }) => { setHouse(data); setName(data?.name ?? ""); });
     supabase.from("household_members").select("display_name, user_id").eq("household_id", ctx.householdId)
       .then(({ data }) => setMembers(data ?? []));
-    supabase.auth.getUser().then(({ data }) => setMe(data.user?.email ?? "guest"));
+    supabase.auth.getUser().then(({ data }) => setMe(data.user?.email ?? null));
   }, [ctx.householdId, ctx.version]);
 
   async function join(e: React.FormEvent) {
@@ -54,7 +54,7 @@ export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () =>
           <button type="submit" className="primary">Join</button>
         </form>
         <hr />
-        <p className="muted small">Signed in as {me}</p>
+        {me && <p className="muted small">Signed in as {me}</p>}
         <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
       </div>

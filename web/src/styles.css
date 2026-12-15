@@ -304,8 +304,6 @@ button.chip.on { background: var(--color-accent-soft); color: var(--color-ink); 
 .auth-card h2 { font-size: var(--text-2xl); margin-bottom: var(--space-xs); }
 .auth-card label { display: flex; flex-direction: column; gap: var(--space-2xs); font-size: var(--text-sm); color: var(--color-ink-2); }
 .auth-card button { min-height: 44px; }
-.divider { display: flex; align-items: center; gap: var(--space-sm); color: var(--color-muted); font-size: var(--text-sm); }
-.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--color-rule); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 70rem) {

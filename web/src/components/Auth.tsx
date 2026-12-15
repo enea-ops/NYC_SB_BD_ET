@@ -26,13 +26,6 @@ export default function Auth() {
     } catch (err) { setMsg(errMsg(err)); } finally { setBusy(false); }
   }
 
-  async function guest() {
-    setBusy(true); setMsg(null);
-    const { error } = await supabase.auth.signInAnonymously();
-    if (error) setMsg(`Guest mode is off for this project (${error.message}). Sign up with email instead.`);
-    setBusy(false);
-  }
-
   return (
     <div className="auth">
       <div className="auth-hero">
@@ -48,8 +41,6 @@ export default function Auth() {
         <button type="button" className="ghost" onClick={() => setMode(mode === "up" ? "in" : "up")}>
           {mode === "up" ? "Have an account? Sign in" : "New here? Create an account"}
         </button>
-        <div className="divider">or</div>
-        <button type="button" onClick={guest} disabled={busy}>Try it as a guest</button>
         {msg && <p className="note" role="status">{msg}</p>}
       </form>
     </div>
