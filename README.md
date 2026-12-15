@@ -75,6 +75,15 @@ To add or edit recipes: change the files in `supabase/library/`, run `node supab
 - **Safety:** location is a neighborhood from a fixed NYC list, never an address. Block hides two people from each other everywhere. Reports go to `public.reports`, which you read in the Supabase dashboard.
 - All of this is enforced in the database (`supabase/migrations/20261216000017_social.sql`). `supabase/tests/social_rls_test.sql` checks the privacy rules against a scratch database.
 
+## Cooking profile, group meals and first-run setup
+
+- **First-run setup:** new accounts get a short setup (cooking level, how many people they cook for, allergies and diet), a staples checklist that stocks the pantry in one tap, and a tour of each tab. Household has buttons to stock staples, take the tour or run setup again.
+- **Cooking levels:** Beginner, Easy, Intermediate and Advanced, each explained in plain words. Recipes above your level say so and what makes them harder. With tips on, an open recipe shows a few tips from the next levels up that match its cooking methods (`web/src/cooking.ts`).
+- **Scaling:** ingredient amounts scale to the number of people you cook for, or to the group you picked, and can be changed on any recipe.
+- **Timing:** prep, cook and waiting time are shown separately. Overnight recipes say to start the day before, and long rests say to plan ahead.
+- **Nutrition per serving:** calories, protein, carbs, fat, fiber, sugar, sodium and the salt it works out to.
+- **Cooking for a group:** pick yourself, your household (plus family members without an account) or an event, and recipes are filtered to fit everyone's allergies and diets, pantry-ready first. `public.group_needs()` returns one combined list, never whose need is whose, and other people's needs only count when they leave sharing on. Cooking profiles are readable only by their owner; household diners only by that household (`supabase/migrations/20261217000001_cooking_profile.sql`, checked by `supabase/tests/cooking_profile_test.sql`).
+
 ## Install it on your iPhone
 
 Tote & Table is an installable home-screen web app, so it opens full screen with its own icon and no App Store.

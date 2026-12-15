@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import type { Ctx } from "../App";
 import { supabase, errMsg } from "../supabase";
 import { PageHead } from "./Figure";
+import CookingSettings from "./CookingSettings";
 
-export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () => void }) {
+export default function Household({ ctx, onJoined, onSetup }: { ctx: Ctx; onJoined: () => void; onSetup: () => void }) {
   const [house, setHouse] = useState<{ name: string; invite_code: string } | null>(null);
   const [members, setMembers] = useState<{ display_name: string | null; user_id: string }[]>([]);
   const [code, setCode] = useState("");
@@ -57,6 +58,9 @@ export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () =>
         {me && <p className="muted small">Signed in as {me}</p>}
         <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
+      </div>
+      <div className="two-col">
+        <CookingSettings ctx={ctx} onSetup={onSetup} />
       </div>
     </section>
   );

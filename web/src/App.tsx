@@ -12,6 +12,9 @@ import Illustration from "./components/Illustrations";
 import Community from "./components/Community";
 import Events from "./components/Events";
 import Notifications from "./components/Notifications";
+import Onboarding from "./components/Onboarding";
+import Tour from "./components/Tour";
+import { useCookingProfile, DEFAULT_PROFILE, type CookingProfile } from "./profile";
 
 const TABS = [
   { id: "pantry", label: "Pantry" },
@@ -32,7 +35,15 @@ export interface Ctx {
   toast: (msg: string) => void;
   catalog: Ingredient[];
   go: (t: Tab) => void;
+  cooking: CookingProfile;
+  saveCooking: (p: Partial<CookingProfile>) => Promise<unknown>;
+  startTour: () => void;
+  // Who the next meal is for: set from an event page to find dishes that fit its guests
+  cookFor: CookFor;
+  setCookFor: (c: CookFor) => void;
 }
+
+export type CookFor = { kind: "anyone" | "me" | "household" } | { kind: "event"; event: string; title: string };
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -47,6 +58,10 @@ export default function App() {
   const [openHandle, setOpenHandle] = useState<string | null>(null);
   const [openEvent, setOpenEvent] = useState<string | null>(null);
   // True after someone opens a password reset link: they choose a new password before anything else.
+  const { profile, save: saveCooking } = useCookingProfile(session?.user.id);
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [cookFor, setCookFor] = useState<CookFor | null>(null);
   const [recovering, setRecovering] = useState(() => /type=recovery/.test(window.location.hash));
 
   useEffect(() => {
@@ -94,12 +109,26 @@ export default function App() {
     (toast as unknown as { t?: number }).t = window.setTimeout(() => setToastMsg(null), /error|not |could|declined|please|failed/i.test(m) ? 8000 : 3200);
   }, []);
 
+  // First visit (no cooking profile yet): open setup. It stays open while the answers are saved.
+  useEffect(() => { if (profile === null) setSetupOpen(true); }, [profile]);
+
+  const goTab = useCallback((t: string) => { setTab(t as Tab); setOpenHandle(null); setOpenEvent(null); }, []);
+
   if (!ready) return <div className="splash"><Illustration name="market" className="splash-ill" />Tote &amp; Table</div>;
   if (!session) return <Auth />;
   if (recovering) return <SetPassword onDone={() => { setRecovering(false); history.replaceState(null, "", window.location.pathname); }} />;
   if (!householdId) return <div className="splash">Setting up your kitchen…</div>;
 
-  const ctx: Ctx = { householdId, version, refresh: () => setVersion((v) => v + 1), toast, catalog, go: setTab };
+  const cooking = profile ?? DEFAULT_PROFILE;
+  // Anyone can reopen setup from Household.
+  const showSetup = setupOpen;
+  const hasNeeds = cooking.avoid_allergens.length + cooking.diets.length > 0;
+  const ctx: Ctx = {
+    householdId, version, refresh: () => setVersion((v) => v + 1), toast, catalog, go: setTab,
+    cooking, saveCooking, startTour: () => setTourStep(0),
+    cookFor: cookFor ?? { kind: hasNeeds ? "me" : "anyone" }, setCookFor,
+  };
+  const endTour = () => { setTourStep(null); if (!cooking.tour_done_at) saveCooking({ tour_done_at: new Date().toISOString() }); };
 
   return (
     <div className="app">
@@ -116,7 +145,7 @@ export default function App() {
         </div>
         <nav className="tabs container" aria-label="Sections">
           {TABS.map((t) => (
-            <button type="button" key={t.id} className={tab === t.id ? "active" : ""} aria-current={tab === t.id ? "page" : undefined} onClick={() => { setTab(t.id); setOpenHandle(null); setOpenEvent(null); }}>
+            <button type="button" key={t.id} className={`${tab === t.id ? "active" : ""}${tourStep !== null && tab === t.id ? " tour-on" : ""}`} aria-current={tab === t.id ? "page" : undefined} onClick={() => { setTab(t.id); setOpenHandle(null); setOpenEvent(null); }}>
               {t.label}
             </button>
           ))}
@@ -130,8 +159,15 @@ export default function App() {
         {tab === "chef" && <AIChef ctx={ctx} />}
         {tab === "social" && <Community ctx={ctx} openHandle={openHandle} />}
         {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
-        {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} />}
+        {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} onSetup={() => setSetupOpen(true)} />}
       </main>
+      {showSetup && profile !== undefined && (
+        <Onboarding ctx={ctx} profile={cooking} save={saveCooking} onDone={(tour) => {
+          setSetupOpen(false);
+          if (tour) setTourStep(0);
+        }} />
+      )}
+      {tourStep !== null && !showSetup && <Tour step={tourStep} setStep={setTourStep} go={goTab} done={endTour} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       <datalist id="ingredient-names">
         {catalog.map((i) => <option key={i.id} value={i.name} />)}

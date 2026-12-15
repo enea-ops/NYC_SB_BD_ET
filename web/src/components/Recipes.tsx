@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Ctx } from "../App";
+import type { Ctx, CookFor } from "../App";
 import { supabase, AUDIENCES, AUDIENCE_LABEL, type Audience, type RecipeMatch } from "../supabase";
 import { useTaxonomy, SKILLS, SKILL_LABEL, TIME_BUCKETS, COST_LABEL } from "../library";
-import RecipeCard from "./RecipeCard";
+import RecipeCard, { type CardRecipe } from "./RecipeCard";
+import { needsText, type GroupNeeds } from "./Needs";
 import { PageHead } from "./Figure";
 
 interface Filters {
@@ -27,39 +28,87 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<RecipeMatch[] | null>(null);
+  const [sugar, setSugar] = useState<Map<number, number | null>>(new Map());
+  const [needs, setNeeds] = useState<GroupNeeds | null>(null);
+  const [diners, setDiners] = useState<{ id: string; name: string }[]>([]);
+  const [pickedDiners, setPickedDiners] = useState<string[]>([]);
+  const [events, setEvents] = useState<{ id: string; title: string; starts_at: string }[]>([]);
+  const cf = ctx.cookFor;
+  const cfKey = cf.kind === "event" ? `event:${cf.event}` : cf.kind;
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
   const toggle = (k: "diets" | "free_from", slug: string) =>
     setF((p) => ({ ...p, [k]: p[k].includes(slug) ? p[k].filter((x) => x !== slug) : [...p[k], slug] }));
 
   useEffect(() => { const t = setTimeout(() => set("query", query.trim()), 300); return () => clearTimeout(t); }, [query]);
 
+  // Sugar isn't part of recipe_matches; read it once from the library view.
   useEffect(() => {
+    supabase.from("recipe_library").select("id,sugar_g").then(({ data }) =>
+      setSugar(new Map((data ?? []).map((x) => [x.id as number, x.sugar_g as number | null]))));
+  }, [ctx.householdId]);
+
+  // Who's eating: people without an account in this household, and upcoming events
+  useEffect(() => {
+    supabase.from("household_diners").select("id,name").eq("household_id", ctx.householdId).order("created_at")
+      .then(({ data }) => setDiners((data ?? []) as { id: string; name: string }[]));
+    supabase.rpc("my_events").then(({ data }) => setEvents(((data ?? []) as { id: string; title: string; starts_at: string; my_rsvp: string | null }[])
+      .filter((e) => new Date(e.starts_at).getTime() > Date.now() - 86400000 && e.my_rsvp !== "declined")));
+  }, [ctx.householdId, ctx.version]);
+
+  // Combined needs of everyone at the table (never per person)
+  useEffect(() => {
+    if (cf.kind === "anyone") { setNeeds(null); return; }
     let stale = false;
+    supabase.rpc("group_needs", {
+      p_household: ctx.householdId, p_members: cf.kind === "household",
+      p_diners: cf.kind === "household" ? pickedDiners : [], p_event: cf.kind === "event" ? cf.event : null,
+    }).then(({ data, error }) => {
+      if (stale) return;
+      // If the table can't be read, still respect your own needs
+      if (error) { setNeeds({ people: ctx.cooking.servings, unknown: 0, allergens: ctx.cooking.avoid_allergens, diets: ctx.cooking.diets }); return; }
+      setNeeds(((data ?? []) as GroupNeeds[])[0] ?? null);
+    });
+    return () => { stale = true; };
+  }, [ctx.householdId, cfKey, pickedDiners, ctx.cooking.avoid_allergens, ctx.cooking.diets]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (cf.kind !== "anyone" && !needs) return;   // wait for the table's needs before filtering
+    let stale = false;
+    const freeFrom = [...new Set([...f.free_from, ...(needs?.allergens ?? [])])];
+    const diets = [...new Set([...f.diets, ...(needs?.diets ?? [])])];
     supabase.rpc("recipe_matches", {
       p_household: ctx.householdId, p_audience: aud, p_category: f.category, p_query: f.query || null,
       p_max_prep: f.max_prep, p_time_bucket: f.time_bucket, p_skill: f.skill, p_life_stage: f.life_stage,
-      p_diets: f.diets.length ? f.diets : null, p_free_from: f.free_from.length ? f.free_from : null,
+      p_diets: diets.length ? diets : null, p_free_from: freeFrom.length ? freeFrom : null,
       p_cuisine: f.cuisine, p_method: f.method, p_max_cost: f.max_cost, p_max_calories: f.max_calories,
       p_min_protein: f.min_protein, p_max_ingredients: f.max_ingredients,
       p_freezer: f.freezer || null, p_basic_equipment: f.basic_equipment || null,
     }).then(({ data }) => { if (!stale) setRows((data ?? []) as RecipeMatch[]); });
     return () => { stale = true; };
-  }, [ctx.householdId, ctx.version, aud, f]);
+  }, [ctx.householdId, ctx.version, aud, f, needs, cf.kind]);
 
   const active = useMemo(() => Object.entries(f).filter(([k, v]) =>
     k !== "category" && k !== "query" && (Array.isArray(v) ? v.length > 0 : v !== null && v !== false)).length, [f]);
 
-  const list = rows ?? [];
+  const list: CardRecipe[] = (rows ?? []).map((r) => ({ ...r, sugar_g: sugar.get(r.id) ?? null }));
+  const serves = cf.kind === "anyone" || cf.kind === "me" ? ctx.cooking.servings : Math.max(1, needs?.people ?? ctx.cooking.servings);
+  const needLine = needs ? needsText(needs, tax) : "";
+  const pickCookFor = (v: string) => {
+    if (v.startsWith("event:")) {
+      const e = events.find((x) => x.id === v.slice(6));
+      ctx.setCookFor({ kind: "event", event: v.slice(6), title: e?.title ?? "Event" });
+    } else ctx.setCookFor({ kind: v as Exclude<CookFor["kind"], "event"> });
+  };
   const ready = list.filter((r) => r.ready_now);
   const unlocked = list.filter((r) => !r.ready_now && r.coverage >= 1);
   const close = list.filter((r) => r.coverage < 1 && r.missing.length <= 2 && r.coverage > 0);
   const rest = list.filter((r) => !ready.includes(r) && !unlocked.includes(r) && !close.includes(r));
 
-  const Section = ({ title, hint, items }: { title: string; hint: string; items: RecipeMatch[] }) =>
+  const Section = ({ title, hint, items }: { title: string; hint: string; items: CardRecipe[] }) =>
     items.length ? (
       <>
         <div className="section"><h2>{title}</h2>{hint && <small>{hint}</small>}</div>
-        <div className="recipes">{items.map((r) => <RecipeCard key={r.id} r={r} ctx={ctx} tax={tax} />)}</div>
+        <div className="recipes">{items.map((r) => <RecipeCard key={r.id} r={r} ctx={ctx} tax={tax} serves={serves} />)}</div>
       </>
     ) : null;
 
@@ -77,6 +126,37 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
           <div className="figure"><b>{close.length}</b><span>almost there</span></div>
         </div>
       </PageHead>
+      <div className="panel cook-for">
+        <div className="row gap wrap">
+          <label className="cook-for-pick">Cooking for
+            <select value={cfKey} onChange={(e) => pickCookFor(e.target.value)}>
+              <option value="anyone">Anyone (no needs applied)</option>
+              <option value="me">Me ({ctx.cooking.servings} {ctx.cooking.servings === 1 ? "serving" : "servings"})</option>
+              <option value="household">My household</option>
+              {cf.kind === "event" && !events.some((e) => e.id === cf.event) && <option value={cfKey}>{cf.title}</option>}
+              {events.length > 0 && <optgroup label="Events">{events.map((e) => <option key={e.id} value={`event:${e.id}`}>{e.title}</option>)}</optgroup>}
+            </select>
+          </label>
+          {cf.kind === "household" && diners.length > 0 && (
+            <div className="chips" role="group" aria-label="Also eating">
+              {diners.map((d) => {
+                const on = pickedDiners.includes(d.id);
+                return <button type="button" key={d.id} className={on ? "chip on" : "chip"} aria-pressed={on}
+                  onClick={() => setPickedDiners(on ? pickedDiners.filter((x) => x !== d.id) : [...pickedDiners, d.id])}>{d.name}</button>;
+              })}
+            </div>
+          )}
+        </div>
+        {cf.kind !== "anyone" && needs && (
+          <p className="small">
+            {cf.kind === "me" ? "Your needs" : `${needs.people} ${needs.people === 1 ? "person" : "people"}`}
+            {needLine ? `: only recipes with ${needLine}.` : ": no allergies or diets to work around."}
+            {cf.kind !== "me" && " Amounts scale to everyone."}
+            {needs.unknown > 0 && <span className="muted"> {needs.unknown} {needs.unknown === 1 ? "person hasn't" : "people haven't"} shared their needs, so check with them.</span>}
+          </p>
+        )}
+        {cf.kind !== "anyone" && <p className="muted small">Needs are combined, so nobody sees whose they are. Ready-to-cook recipes from your pantry come first.</p>}
+      </div>
       <div className="row gap search-row">
         <input className="grow" type="search" aria-label="Search recipes" placeholder="Search recipes by name" value={query} onChange={(e) => setQuery(e.target.value)} />
         <button type="button" className={open ? "on" : ""} aria-expanded={open} onClick={() => setOpen(!open)}>Filters{active ? ` (${active})` : ""}</button>
@@ -161,7 +241,9 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
         <span className="mono">{rows === null ? "Loading" : `${list.length} recipe${list.length === 1 ? "" : "s"}.`}</span>
         <span className="sw pantry" /> In pantry <span className="sw sw-list" /> On your list. Recipes that use food about to expire rank first.
       </p>
-      {rows !== null && list.length === 0 && <div className="empty"><p>No recipes match these filters.</p></div>}
+      {rows !== null && list.length === 0 && (
+        <div className="empty"><p>{needs && needLine ? `No recipes fit everyone (${needLine}) with these filters. Try clearing filters, or cook two dishes.` : "No recipes match these filters."}</p></div>
+      )}
       <Section title="Ready to cook" hint="Everything is in your pantry" items={ready} />
       <Section title="Unlocked by your list" hint="Cookable once you shop" items={unlocked} />
       <Section title="Almost there" hint="1 or 2 items away" items={close} />
