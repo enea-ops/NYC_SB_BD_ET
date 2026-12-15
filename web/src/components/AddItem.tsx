@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { Ctx } from "../App";
+import type { Ingredient } from "../supabase";
 import { SECTION_LABEL, guessAisle, type Section } from "../shopping";
+import { KITCHEN, UNITS, formatAmount, formatQty, parseAmount, profileFor } from "../units";
 
 // Simple singular / plural forms, mirroring public.ensure_ingredient in the database.
 export function nameForms(raw: string): string[] {
@@ -16,36 +18,66 @@ export function nameForms(raw: string): string[] {
 
 const AISLE_CHOICES = (Object.keys(SECTION_LABEL) as Section[]).filter((s) => s !== "bulk");
 
-// The add bar for the pantry and the market list. Anything can be added: when the name isn't one the app
-// knows, a store section picker appears (pre-filled with a guess) so the item still lands in the right aisle.
-export default function AddItem({ ctx, placeholder, qtyPlaceholder = "Qty", onAdd }: {
-  ctx: Ctx; placeholder: string; qtyPlaceholder?: string;
+// The add bar for the pantry and the market list.
+// - Anything can be added. When the name isn't one the app knows, a store section picker appears
+//   (pre-filled with a guess) so the item still lands in the right aisle.
+// - Quantity is an amount plus a US unit that fits the item (eggs by the dozen, milk by the gallon,
+//   flour by the pound, herbs by the bunch). Left blank, the usual store size is used.
+export default function AddItem({ ctx, placeholder, kitchenUnits = false, onAdd }: {
+  ctx: Ctx; placeholder: string; kitchenUnits?: boolean;
   onAdd: (name: string, qty: string | null, aisle: Section | null) => Promise<boolean>;
 }) {
   const [name, setName] = useState("");
-  const [qty, setQty] = useState("");
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState<string | null>(null);
   const [aisle, setAisle] = useState<Section | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const known = useMemo(() => new Set([...ctx.catalog.map((i) => i.name), ...ctx.aliases]), [ctx.catalog, ctx.aliases]);
+  const byName = useMemo(() => {
+    const m = new Map<string, Ingredient>();
+    const byId = new Map<number, Ingredient>();
+    for (const i of ctx.catalog) { m.set(i.name, i); byId.set(i.id, i); }
+    for (const [a, id] of Object.entries(ctx.aliases)) { const i = byId.get(id); if (i && !m.has(a)) m.set(a, i); }
+    return m;
+  }, [ctx.catalog, ctx.aliases]);
+
   const trimmed = name.trim();
-  const isNew = trimmed.length >= 2 && !nameForms(trimmed).some((f) => known.has(f));
+  const match = trimmed ? nameForms(trimmed).map((f) => byName.get(f)).find(Boolean) ?? null : null;
+  const isNew = trimmed.length >= 2 && !match;
   const picked = aisle ?? guessAisle(trimmed);
+  const profile = profileFor(match);
+  const units = kitchenUnits ? [...new Set([...profile.units, ...KITCHEN])] : profile.units;
+  const u = unit && units.includes(unit) ? unit : units[0];
+  const typed = parseAmount(amount);
+  const badAmount = amount.trim() !== "" && typed === null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || badAmount) return;
     setBusy(true);
-    const ok = await onAdd(trimmed, qty.trim() || null, isNew ? picked : null);
+    const qty = formatQty(typed ?? profile.amount, u);
+    const ok = await onAdd(trimmed, qty, isNew ? picked : null);
     setBusy(false);
-    if (ok) { setName(""); setQty(""); setAisle(null); }
+    if (ok) { setName(""); setAmount(""); setUnit(null); setAisle(null); }
   }
+
+  const unitLabel = (id: string) => {
+    const x = UNITS[id];
+    return id === "count" ? "count" : (typed ?? profile.amount) > 1 ? x?.many ?? id : x?.one ?? id;
+  };
 
   return (
     <form className="addrow" onSubmit={submit}>
       <input list="ingredient-names" aria-label="Item" placeholder={placeholder} value={name}
-        onChange={(e) => { setName(e.target.value); setAisle(null); }} />
-      <input aria-label="Quantity" placeholder={qtyPlaceholder} value={qty} onChange={(e) => setQty(e.target.value)} className="qty" />
+        onChange={(e) => { setName(e.target.value); setAisle(null); setUnit(null); }} />
+      <div className="qty-pick">
+        <input aria-label="Amount" inputMode="decimal" placeholder={formatAmount(profile.amount)} value={amount}
+          onChange={(e) => setAmount(e.target.value)} className="amount" aria-invalid={badAmount}
+          title="A number, a fraction like 1/2, or a mix like 1 1/2" />
+        <select aria-label="Unit" value={u} onChange={(e) => setUnit(e.target.value)}>
+          {units.map((id) => <option key={id} value={id}>{unitLabel(id)}</option>)}
+        </select>
+      </div>
       {isNew && (
         <label className="aisle-pick">
           <span>New item. Aisle</span>
@@ -54,7 +86,7 @@ export default function AddItem({ ctx, placeholder, qtyPlaceholder = "Qty", onAd
           </select>
         </label>
       )}
-      <button type="submit" className="primary" disabled={busy}>Add</button>
+      <button type="submit" className="primary" disabled={busy || badAmount}>Add</button>
     </form>
   );
 }

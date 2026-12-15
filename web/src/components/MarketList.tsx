@@ -4,6 +4,7 @@ import type { Ctx } from "../App";
 import Figure, { PageHead } from "./Figure";
 import AddItem from "./AddItem";
 import { StorageNote } from "./Storage";
+import { shownQty } from "../units";
 import { supabase, errMsg, ING_COLS, type ShoppingItem } from "../supabase";
 import { RETAILERS, SECTION_LABEL, STORES, download, mailto, route, sectionOf, toCSV, toText, type Section } from "../shopping";
 
@@ -23,6 +24,13 @@ function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
     try { const raw = localStorage.getItem(key); return raw ? (JSON.parse(raw) as T) : initial; } catch { return initial; }
   });
   return [v, (next: T) => { setV(next); try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* private mode */ } }];
+}
+
+// The amount to buy, in store units. A recipe measure ("2 tbsp") shows the usual store size plus the recipe amount.
+function Qty({ i }: { i: ShoppingItem }) {
+  const q = shownQty(i.ingredients, i.quantity);
+  if (!q.main) return null;
+  return <><small>{q.main}</small>{q.note && <small className="for">{q.note}</small>}</>;
 }
 
 export default function MarketList({ ctx }: { ctx: Ctx }) {
@@ -169,7 +177,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
                   <div key={i.id} className="list-row has-keep">
                     <button type="button" className="tick" onClick={() => bought(i)} title="Bought it" aria-label={`Bought ${i.ingredients.name}`} />
                     <div className="grow">
-                      <span>{i.ingredients.name}{i.quantity && <small>{i.quantity}</small>}
+                      <span>{i.ingredients.name}<Qty i={i} />
                         {i.for_recipe && <small className="for">for {i.for_recipe}</small>}</span>
                       <StorageNote ing={i.ingredients} guides={ctx.guides} compact />
                     </div>
@@ -206,7 +214,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
                     return (
                       <button type="button" key={i.id} className={`list-row basket-row ${got ? "got" : ""}`} aria-pressed={got} onClick={() => toggleBasket(i.id)}>
                         <span className="tick-mark" aria-hidden="true" />
-                        <span className="grow">{i.ingredients.name}{i.quantity && <small>{i.quantity}</small>}
+                        <span className="grow">{i.ingredients.name}<Qty i={i} />
                           {i.for_recipe && <small className="for">for {i.for_recipe}</small>}</span>
                       </button>
                     );
@@ -235,7 +243,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
                   const seen = opened.includes(i.id);
                   return (
                     <div key={i.id} className={`list-row ${seen ? "seen" : ""}`}>
-                      <span className="grow">{i.ingredients.name}{i.quantity && <small>{i.quantity}</small>}</span>
+                      <span className="grow">{i.ingredients.name}<Qty i={i} /></span>
                       <a className="button sm" href={retailer.url(i.ingredients.name)} target="_blank" rel="noopener noreferrer"
                         onClick={() => setOpened([...opened, i.id])} aria-label={`Search ${retailer.name} for ${i.ingredients.name}`}>
                         {seen ? "Opened" : "Find"}

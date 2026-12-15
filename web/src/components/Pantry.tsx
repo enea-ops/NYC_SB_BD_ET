@@ -4,6 +4,7 @@ import type { Ctx } from "../App";
 import Figure, { PageHead } from "./Figure";
 import AddItem from "./AddItem";
 import { StorageNote, STORE_ORDER, guideFor } from "./Storage";
+import { shownQty } from "../units";
 import { supabase, errMsg, ING_COLS, STORE_IN_LABEL, type PantryItem, type StoreIn } from "../supabase";
 
 interface Scanned { name: string; quantity: string; category: string; shelf_life_days: number; keep: boolean }
@@ -89,7 +90,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
       </PageHead>
 
       <div className="col gap">
-        <AddItem ctx={ctx} placeholder="Add anything, e.g. strawberries" qtyPlaceholder="Qty (optional)" onAdd={add} />
+        <AddItem ctx={ctx} placeholder="Add anything, e.g. strawberries" kitchenUnits onAdd={add} />
         <div className="actions">
           <button type="button" onClick={() => fileRef.current?.click()} disabled={scanning}>{scanning ? "Reading photo…" : "Scan receipt or fridge photo"}</button>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
@@ -122,7 +123,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
               <div key={i.id} className="label">
                 <div className="label-main">
                   <div className="grow">
-                    <div className="name">{i.ingredients.name}<small>{i.quantity ? `${i.quantity}, ` : ""}{i.ingredients.category}</small></div>
+                    <div className="name">{i.ingredients.name}<small>{shownQty(i.ingredients, i.quantity).main ? `${shownQty(i.ingredients, i.quantity).main}, ` : ""}{i.ingredients.category}</small></div>
                   </div>
                 </div>
                 <StorageNote ing={i.ingredients} guides={ctx.guides} />

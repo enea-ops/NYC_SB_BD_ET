@@ -3,6 +3,7 @@
 // that shoppers can still scan quickly.
 
 import type { ShoppingItem } from "./supabase";
+import { shownQty } from "./units";
 
 export type Section =
   | "produce" | "bulk" | "bakery" | "deli" | "cheese" | "meat" | "seafood" | "dairy" | "fridge"
@@ -144,7 +145,11 @@ export function route(items: ShoppingItem[], store: StoreLayout): Stop[] {
   }));
 }
 
-const line = (i: ShoppingItem) => `${i.ingredients.name}${i.quantity ? ` (${i.quantity})` : ""}`;
+const qtyText = (i: ShoppingItem) => {
+  const q = shownQty(i.ingredients, i.quantity);
+  return q.main ? (q.note ? `${q.main}; ${q.note}` : q.main) : "";
+};
+const line = (i: ShoppingItem) => `${i.ingredients.name}${qtyText(i) ? ` (${qtyText(i)})` : ""}`;
 
 export function toText(stops: Stop[], title: string, checkboxes = false): string {
   const parts = [title];
@@ -159,7 +164,7 @@ const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` 
 
 export function toCSV(stops: Stop[]): string {
   const rows = [["section", "item", "quantity", "for_recipe"]];
-  for (const s of stops) for (const i of s.items) rows.push([s.label, i.ingredients.name, i.quantity ?? "", i.for_recipe ?? ""]);
+  for (const s of stops) for (const i of s.items) rows.push([s.label, i.ingredients.name, qtyText(i), i.for_recipe ?? ""]);
   return rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
 }
 

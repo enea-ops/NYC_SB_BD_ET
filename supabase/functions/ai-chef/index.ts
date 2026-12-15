@@ -132,7 +132,7 @@ ${listLines}
 Meal: ${body.meal_type || "any"}. Cooking for: ${body.audience || "adults"}.
 ${body.notes ? `Extra requests: ${body.notes}` : ""}
 
-Suggest 3 recipes. Prioritise fresh (perishable) pantry items, oldest first, so nothing is wasted, then other pantry items, then list items. Put the pantry items each recipe uses up in "uses_expiring". Keep extra purchases to a minimum. Use simple lowercase ingredient names (e.g. "spinach", "eggs"). For toddlers and infants follow age-appropriate guidance (no honey under 12 months, no whole nuts, soft textures, low salt). "why" is one short sentence on how it reduces waste.`;
+Suggest 3 recipes. Prioritise fresh (perishable) pantry items, oldest first, so nothing is wasted, then other pantry items, then list items. Put the pantry items each recipe uses up in "uses_expiring". Keep extra purchases to a minimum. Use simple lowercase ingredient names (e.g. "spinach", "eggs") and US kitchen measures for quantities (cups, tbsp, tsp, oz, lb, or a count such as "2 eggs"). For toddlers and infants follow age-appropriate guidance (no honey under 12 months, no whole nuts, soft textures, low salt). "why" is one short sentence on how it reduces waste.`;
       const out = await askClaude([{ type: "text", text: prompt }],
         "You are a practical home cook and family nutrition assistant who helps households cut food waste.", RECIPE_SCHEMA);
       return json(out);
@@ -147,7 +147,7 @@ Suggest 3 recipes. Prioritise fresh (perishable) pantry items, oldest first, so 
       const b64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
       const out = await askClaude([
         { type: "image", source: { type: "base64", media_type: mediaType, data: b64 } },
-        { type: "text", text: "This is a grocery receipt or a photo of food in a fridge or pantry. List each distinct food item. Use simple lowercase generic names (e.g. \"strawberries\", not brand names or SKU codes), a quantity if visible, a category (produce, fruit, dairy, meat, seafood, bakery, pantry, frozen, deli, other), and a typical shelf life in days from today for how it is normally stored. Skip non-food items." },
+        { type: "text", text: "This is a grocery receipt or a photo of food in a fridge or pantry. List each distinct food item. Use simple lowercase generic names (e.g. \"strawberries\", not brand names or SKU codes), a quantity if visible in US store units that fit the item (e.g. "1 dozen" eggs, "1 gallon" milk, "2 lb" chicken, "1 bunch" cilantro, "1 can", "1 jar"), a category (produce, fruit, dairy, meat, seafood, bakery, pantry, frozen, deli, other), and a typical shelf life in days from today for how it is normally stored. Skip non-food items." },
       ], "You extract grocery items from photos accurately.", SCAN_SCHEMA);
       return json(out);
     }

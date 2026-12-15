@@ -31,7 +31,7 @@ export interface Ctx {
   refresh: () => void;
   toast: (msg: string) => void;
   catalog: Ingredient[];      // shared catalog plus this household's own items
-  aliases: string[];          // other names people type for catalog items
+  aliases: Record<string, number>; // other names people type -> catalog ingredient id
   guides: Record<string, StorageGuide>;
   go: (t: Tab) => void;
 }
@@ -44,7 +44,7 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Ingredient[]>([]);
-  const [aliases, setAliases] = useState<string[]>([]);
+  const [aliases, setAliases] = useState<Record<string, number>>({});
   const [guides, setGuides] = useState<Record<string, StorageGuide>>({});
   const [live, setLive] = useState(false);
   // Deep links from notifications: a person's profile or an event.
@@ -84,8 +84,8 @@ export default function App() {
     if (!session) return;
     supabase.from("storage_guides").select("slug,label,store_in,keeps,tip")
       .then(({ data }) => setGuides(Object.fromEntries(((data ?? []) as StorageGuide[]).map((g) => [g.slug, g]))));
-    supabase.from("ingredient_aliases").select("alias").range(0, 4999)
-      .then(({ data }) => setAliases(((data ?? []) as { alias: string }[]).map((a) => a.alias)));
+    supabase.from("ingredient_aliases").select("alias,ingredient_id").range(0, 4999)
+      .then(({ data }) => setAliases(Object.fromEntries(((data ?? []) as { alias: string; ingredient_id: number }[]).map((a) => [a.alias, a.ingredient_id]))));
   }, [session]);
 
   // Supabase Realtime: everyone in the household sees list/pantry/plan changes instantly.
@@ -148,7 +148,7 @@ export default function App() {
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       <datalist id="ingredient-names">
         {catalog.map((i) => <option key={i.id} value={i.name} />)}
-        {aliases.map((a) => <option key={`a-${a}`} value={a} />)}
+        {Object.keys(aliases).map((a) => <option key={`a-${a}`} value={a} />)}
       </datalist>
     </div>
   );
