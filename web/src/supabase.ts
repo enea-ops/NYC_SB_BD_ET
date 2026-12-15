@@ -21,10 +21,24 @@ export const MEAL_LABEL: Record<Meal, string> = {
 export interface Ingredient { id: number; name: string; emoji: string; category: string; shelf_life_days: number }
 export interface PantryItem { id: string; quantity: string | null; expires_on: string | null; ingredients: Ingredient }
 export interface ShoppingItem { id: string; quantity: string | null; for_recipe: string | null; ingredients: Ingredient }
+export interface InfantSafety {
+  min_age_months: number; texture: string; choking_notes: string; allergen_notes: string | null;
+  added_salt: boolean; added_sugar: boolean; excluded_foods: string[]; prep_storage: string;
+  reviewed_against: string; reviewed_on: string;
+}
 export interface RecipeMatch {
   id: number; title: string; description: string | null; meal_type: Meal; audiences: Audience[];
   minutes: number; servings: number; emoji: string; source: string; needed: number; in_pantry: number;
   on_list: number; coverage: number; missing: string[]; uses_expiring: string[]; ready_now: boolean;
+  // recipe library fields
+  prep_minutes: number; cook_minutes: number; rest_minutes: number; active_minutes: number; overnight: boolean;
+  time_bucket: string; skill_level: string; cuisine: string | null; cost_per_serving: number | null;
+  cost_tier: string | null; categories: string[]; life_stages: string[]; diet_tags: string[];
+  allergens: string[]; may_contain: string[]; allergen_data_complete: boolean; methods: string[];
+  equipment: string[]; ingredient_count: number; calories: number | null; protein_g: number | null;
+  carbs_g: number | null; fat_g: number | null; fiber_g: number | null; sodium_mg: number | null;
+  freezer_friendly: boolean; keeps_days: number | null; infant_safety: InfantSafety | null;
+  source_name: string | null; license: string | null; attribution: string | null;
 }
 
 export function daysUntil(date: string | null): number | null {

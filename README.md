@@ -11,6 +11,8 @@ Pantry Pal is a market-list and pantry app where **recipes unlock as your shoppi
 | 🧺 **Pantry** | Add what you have. Expiry dates auto-fill from typical shelf life (berries ~4 days, eggs ~4 weeks, rice ~1 year) and are editable. Items are colour-coded by freshness. |
 | 🛒 **Market list** | Build your list. Tick an item when it's in your basket and it moves to the pantry with its expiry date. Shared live across the household. |
 | 📖 **Recipes unlock** | Every recipe shows how much of it you already have (pantry) and will have (list). Sections: *Ready to cook*, *Unlocked by your list*, *Almost there*. Recipes that use expiring food rank first. One tap adds missing ingredients to the list; "Cooked it" uses up the earliest-expiring items. |
+| 🔎 **Recipe library** | 95 original recipes you can filter by meal type (breakfast to drinks and desserts, plus sides, soups, sauces, baking, freezer meals), name, prep and total time, skill level, who you're cooking for (infant stages to older adults, plus groups like picky eaters or athletes), diet, allergens, cuisine, cooking method, cost per serving, calories and protein, ingredient count, freezer-friendly and basic equipment. Pantry ranking still applies to every result. |
+| 👶 **Infant recipes** | A separately reviewed category: each recipe has a minimum age, texture, choking and allergen notes, storage guidance and excluded foods. The database refuses infant recipes that use honey, added salt or added sugar below the safe age. |
 | 🗓️ **Meal plan** | A 7-day planner by meal and audience (adults, kids, toddlers, infants). "Shop for this week" adds everything missing to the list. |
 | ✨ **AI chef** | Suggests 3 meals that prioritise soon-to-expire food, with age-appropriate rules for little ones. Save any idea to your cookbook. |
 | 📸 **Receipt / fridge scan** | Snap a receipt or your fridge; AI turns it into pantry items with shelf lives. |
@@ -31,10 +33,37 @@ Pantry Pal is a market-list and pantry app where **recipes unlock as your shoppi
 ## Project layout
 
 ```
-supabase/migrations/   schema, RLS, RPC functions, cron + storage, seed data (28 recipes, 63 ingredients)
+supabase/migrations/   schema, RLS, RPC functions, cron + storage, seed data
+supabase/library/      recipe library source data (ingredients.mjs, recipes.mjs) and build.mjs, which generates the seed migration
 supabase/functions/ai-chef/   Edge Function (Deno) for AI suggestions and photo scanning
 web/                   React + Vite + TypeScript front end
 ```
+
+## Recipe library
+
+The recipe side is a normalized discovery and meal-planning database:
+
+| Table | Holds |
+|---|---|
+| `recipes` | name, description, prep / cook / rest / active minutes, overnight flag, skill level, cuisine, cost per serving (tier derived), servings, freezer / make-ahead / leftovers, seasons, occasions, source and licensing |
+| `meal_categories` + `recipe_meal_categories` | 6 primary (breakfast, lunch, dinner, snacks, drinks, desserts) and 10 secondary categories |
+| `audiences` + `recipe_audiences` | 9 life stages (infant 0–5 months to 65+) and 10 groups (family-friendly, pregnancy, athletes…) |
+| `recipe_ingredients`, `recipe_steps` | ingredients with quantity, note, optional flag and order; numbered steps |
+| `ingredients` + `ingredient_allergens` | allergen (contains / may contain), animal product, added sugar, alcohol and infant minimum age per ingredient |
+| `dietary_tags` + `recipe_diet_tags` | 19 tags. Most are **derived** from ingredients or nutrition (vegan, gluten-free, high-protein…), so they can't drift; a few are curated (Mediterranean) |
+| `recipe_allergens` | extra recipe-level warnings beyond what ingredients imply |
+| `recipe_nutrition` | per-serving calories, protein, carbs, fat, fiber, sugar, sodium (estimates) |
+| `cooking_methods`, `equipment`, `cuisines` (+ join tables) | method, equipment (basic or not) and cuisine lookups |
+| `recipe_infant_safety` | min age, texture, choking notes, allergen notes, added salt / sugar flags, excluded foods, prep and storage, what it was checked against |
+| `recipe_sources` | publisher, license, whether it can be republished, attribution and share-alike rules |
+
+`recipe_library` (a view) puts every derived fact on one row, and `recipe_matches(...)` combines the library filters with pantry ranking. `private.library_issues()` lists data problems (missing nutrition, infant recipes without a safety record or using an unsuitable ingredient, and so on); the seed migration fails if it finds any.
+
+**Allergen filters are not a safety guarantee.** "Free from" hides recipes whose ingredients contain or may contain an allergen, and hides recipes with unreviewed ingredients (such as AI-created ones), but brands and kitchens vary. The app says so next to the filter.
+
+**Licensing.** Every seeded recipe is an original written for Pantry Pal. A trigger refuses any public catalog recipe whose source can't be republished, so content from commercial sites (Allrecipes, BBC Good Food…) can't be added by mistake. Sources for USDA MyPlate (public domain) and the Wikibooks Cookbook (CC BY-SA 4.0, attribution and share-alike) are set up for future imports.
+
+To add or edit recipes: change `supabase/library/recipes.mjs` (or `ingredients.mjs`), run `node supabase/library/build.mjs`, and apply the regenerated seed migration. It upserts by title, so it is safe to re-run.
 
 ## Run it locally
 

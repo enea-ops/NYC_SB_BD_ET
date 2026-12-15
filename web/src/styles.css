@@ -137,3 +137,22 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
   .stat.action { grid-column: 1 / -1; }
   .brand .tag { display: none; }
 }
+
+/* Recipe library */
+.search-row { margin-bottom: 10px; }
+.search-row button.on { border-color: var(--green); background: var(--green-soft); }
+.chip-select { border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.chip.sm { padding: 4px 10px; font-size: 13px; }
+.filters { margin-top: 4px; }
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.filter-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.filter-label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 12px 0 6px; }
+.toggles { margin-top: 10px; }
+.toggles .check-row { text-transform: none; font-size: 14px; }
+.meta.wrap { flex-wrap: wrap; gap: 4px; }
+.pill.infant { background: #e6f0ff; color: #1f4f9c; }
+.allergen-line { color: #8a4b00; }
+.safety { background: #eef4ff; border: 1px solid #cfdcf5; border-radius: 10px; padding: 10px; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.nutrition { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0; }
+.nutrition caption { text-align: left; color: var(--muted); font-size: 12px; padding-bottom: 4px; }
+.nutrition td { border: 1px solid var(--line); padding: 4px 6px; text-align: center; background: #fff; }

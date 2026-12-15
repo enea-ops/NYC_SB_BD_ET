@@ -1,46 +1,161 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Ctx } from "../App";
-import { supabase, MEALS, AUDIENCES, MEAL_LABEL, AUDIENCE_LABEL, type Meal, type Audience, type RecipeMatch } from "../supabase";
+import { supabase, AUDIENCES, AUDIENCE_LABEL, type Audience, type RecipeMatch } from "../supabase";
+import { useTaxonomy, SKILLS, SKILL_LABEL, TIME_BUCKETS, COST_LABEL } from "../library";
 import RecipeCard from "./RecipeCard";
 
+interface Filters {
+  category: string | null; query: string; max_prep: number | null; time_bucket: string | null; skill: string | null;
+  life_stage: string | null; diets: string[]; free_from: string[]; cuisine: string | null; method: string | null;
+  max_cost: string | null; max_calories: number | null; min_protein: number | null; max_ingredients: number | null;
+  freezer: boolean; basic_equipment: boolean;
+}
+const EMPTY: Filters = {
+  category: null, query: "", max_prep: null, time_bucket: null, skill: null, life_stage: null, diets: [], free_from: [],
+  cuisine: null, method: null, max_cost: null, max_calories: null, min_protein: null, max_ingredients: null,
+  freezer: false, basic_equipment: false,
+};
+
+const num = (v: string) => (v === "" ? null : Number(v));
+const str = (v: string) => (v === "" ? null : v);
+
 export default function Recipes({ ctx }: { ctx: Ctx }) {
-  const [meal, setMeal] = useState<Meal | null>(null);
+  const tax = useTaxonomy();
   const [aud, setAud] = useState<Audience | null>(null);
-  const [rows, setRows] = useState<RecipeMatch[]>([]);
+  const [f, setF] = useState<Filters>(EMPTY);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<RecipeMatch[] | null>(null);
+  const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
+  const toggle = (k: "diets" | "free_from", slug: string) =>
+    setF((p) => ({ ...p, [k]: p[k].includes(slug) ? p[k].filter((x) => x !== slug) : [...p[k], slug] }));
+
+  useEffect(() => { const t = setTimeout(() => set("query", query.trim()), 300); return () => clearTimeout(t); }, [query]);
 
   useEffect(() => {
-    supabase.rpc("recipe_matches", { p_household: ctx.householdId, p_meal_type: meal, p_audience: aud })
-      .then(({ data }) => setRows((data ?? []) as RecipeMatch[]));
-  }, [ctx.householdId, ctx.version, meal, aud]);
+    let stale = false;
+    supabase.rpc("recipe_matches", {
+      p_household: ctx.householdId, p_audience: aud, p_category: f.category, p_query: f.query || null,
+      p_max_prep: f.max_prep, p_time_bucket: f.time_bucket, p_skill: f.skill, p_life_stage: f.life_stage,
+      p_diets: f.diets.length ? f.diets : null, p_free_from: f.free_from.length ? f.free_from : null,
+      p_cuisine: f.cuisine, p_method: f.method, p_max_cost: f.max_cost, p_max_calories: f.max_calories,
+      p_min_protein: f.min_protein, p_max_ingredients: f.max_ingredients,
+      p_freezer: f.freezer || null, p_basic_equipment: f.basic_equipment || null,
+    }).then(({ data }) => { if (!stale) setRows((data ?? []) as RecipeMatch[]); });
+    return () => { stale = true; };
+  }, [ctx.householdId, ctx.version, aud, f]);
 
-  const ready = rows.filter((r) => r.ready_now);
-  const unlocked = rows.filter((r) => !r.ready_now && r.coverage >= 1);
-  const close = rows.filter((r) => r.coverage < 1 && r.missing.length <= 2 && r.coverage > 0);
-  const rest = rows.filter((r) => !ready.includes(r) && !unlocked.includes(r) && !close.includes(r));
+  const active = useMemo(() => Object.entries(f).filter(([k, v]) =>
+    k !== "category" && k !== "query" && (Array.isArray(v) ? v.length > 0 : v !== null && v !== false)).length, [f]);
 
-  const Section = ({ title, hint, list }: { title: string; hint: string; list: RecipeMatch[] }) =>
-    list.length ? (
+  const list = rows ?? [];
+  const ready = list.filter((r) => r.ready_now);
+  const unlocked = list.filter((r) => !r.ready_now && r.coverage >= 1);
+  const close = list.filter((r) => r.coverage < 1 && r.missing.length <= 2 && r.coverage > 0);
+  const rest = list.filter((r) => !ready.includes(r) && !unlocked.includes(r) && !close.includes(r));
+
+  const Section = ({ title, hint, items }: { title: string; hint: string; items: RecipeMatch[] }) =>
+    items.length ? (
       <>
         <h3 className="section">{title} <small>{hint}</small></h3>
-        <div className="recipes">{list.map((r) => <RecipeCard key={r.id} r={r} ctx={ctx} />)}</div>
+        <div className="recipes">{items.map((r) => <RecipeCard key={r.id} r={r} ctx={ctx} tax={tax} />)}</div>
       </>
     ) : null;
 
+  const primary = tax?.categories.filter((c) => c.is_primary) ?? [];
+  const secondary = tax?.categories.filter((c) => !c.is_primary) ?? [];
+  const stageNote = tax?.audiences.find((a) => a.slug === f.life_stage)?.note;
+
   return (
     <section>
+      <div className="row gap wrap search-row">
+        <input className="grow" type="search" placeholder="Search recipes by name…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <button className={open ? "on" : ""} onClick={() => setOpen(!open)}>⚙️ Filters{active ? ` (${active})` : ""}</button>
+        {(active > 0 || f.category || query) && <button className="ghost" onClick={() => { setF(EMPTY); setQuery(""); setAud(null); }}>Clear</button>}
+      </div>
       <div className="chips">
-        <button className={!meal ? "chip on" : "chip"} onClick={() => setMeal(null)}>All meals</button>
-        {MEALS.map((m) => <button key={m} className={meal === m ? "chip on" : "chip"} onClick={() => setMeal(m)}>{MEAL_LABEL[m]}</button>)}
+        <button className={!f.category ? "chip on" : "chip"} onClick={() => set("category", null)}>All meals</button>
+        {primary.map((c) => (
+          <button key={c.slug} className={f.category === c.slug ? "chip on" : "chip"} onClick={() => set("category", c.slug)}>{c.emoji} {c.label}</button>
+        ))}
+        <select className="chip-select" value={secondary.some((c) => c.slug === f.category) ? f.category! : ""} onChange={(e) => set("category", str(e.target.value))}>
+          <option value="">More categories…</option>
+          {secondary.map((c) => <option key={c.slug} value={c.slug}>{c.emoji} {c.label}</option>)}
+        </select>
       </div>
       <div className="chips">
         <button className={!aud ? "chip on" : "chip"} onClick={() => setAud(null)}>Everyone</button>
         {AUDIENCES.map((a) => <button key={a} className={aud === a ? "chip on" : "chip"} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}
       </div>
-      <p className="hint"><span className="sw pantry" /> in pantry <span className="sw list" /> on your list. Recipes that use food about to expire rank first.</p>
-      <Section title="✅ Ready to cook" hint="everything is in your pantry" list={ready} />
-      <Section title="🔓 Unlocked by your list" hint="cookable once you shop" list={unlocked} />
-      <Section title="🤏 Almost there" hint="1 or 2 items away" list={close} />
-      <Section title="📖 More ideas" hint="" list={rest} />
+
+      {open && tax && (
+        <div className="card filters">
+          <div className="filter-grid">
+            <label>Prep time<select value={f.max_prep ?? ""} onChange={(e) => set("max_prep", num(e.target.value))}>
+              <option value="">Any</option>{[5, 10, 15, 20, 30].map((m) => <option key={m} value={m}>{m} min or less</option>)}
+            </select></label>
+            <label>Total time<select value={f.time_bucket ?? ""} onChange={(e) => set("time_bucket", str(e.target.value))}>
+              <option value="">Any</option>{TIME_BUCKETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select></label>
+            <label>Skill level<select value={f.skill ?? ""} onChange={(e) => set("skill", str(e.target.value))}>
+              <option value="">Any</option>{SKILLS.map((s) => <option key={s} value={s}>{SKILL_LABEL[s]} and easier</option>)}
+            </select></label>
+            <label>Cooking for<select value={f.life_stage ?? ""} onChange={(e) => set("life_stage", str(e.target.value))}>
+              <option value="">Anyone</option>
+              <optgroup label="Age / life stage">{tax.audiences.filter((a) => a.kind === "life_stage").map((a) => <option key={a.slug} value={a.slug}>{a.label}</option>)}</optgroup>
+              <optgroup label="Groups">{tax.audiences.filter((a) => a.kind === "group").map((a) => <option key={a.slug} value={a.slug}>{a.label}</option>)}</optgroup>
+            </select></label>
+            <label>Cuisine<select value={f.cuisine ?? ""} onChange={(e) => set("cuisine", str(e.target.value))}>
+              <option value="">Any</option>{tax.cuisines.map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}
+            </select></label>
+            <label>Cooking method<select value={f.method ?? ""} onChange={(e) => set("method", str(e.target.value))}>
+              <option value="">Any</option>{tax.methods.map((m) => <option key={m.slug} value={m.slug}>{m.emoji} {m.label}</option>)}
+            </select></label>
+            <label>Cost per serving<select value={f.max_cost ?? ""} onChange={(e) => set("max_cost", str(e.target.value))}>
+              <option value="">Any</option>
+              <option value="budget">{COST_LABEL.budget} (≤ $2)</option>
+              <option value="moderate">{COST_LABEL.moderate} or less (≤ $5)</option>
+              <option value="premium">Any, including premium</option>
+            </select></label>
+            <label>Calories / serving<select value={f.max_calories ?? ""} onChange={(e) => set("max_calories", num(e.target.value))}>
+              <option value="">Any</option>{[200, 300, 400, 500, 600].map((c) => <option key={c} value={c}>{c} kcal or less</option>)}
+            </select></label>
+            <label>Protein / serving<select value={f.min_protein ?? ""} onChange={(e) => set("min_protein", num(e.target.value))}>
+              <option value="">Any</option>{[10, 15, 20, 30].map((p) => <option key={p} value={p}>{p} g or more</option>)}
+            </select></label>
+            <label>Ingredients<select value={f.max_ingredients ?? ""} onChange={(e) => set("max_ingredients", num(e.target.value))}>
+              <option value="">Any number</option><option value={5}>5 or fewer</option><option value={10}>10 or fewer</option>
+            </select></label>
+          </div>
+          <div className="row gap wrap toggles">
+            <label className="check-row"><input type="checkbox" checked={f.freezer} onChange={(e) => set("freezer", e.target.checked)} /> Freezer-friendly</label>
+            <label className="check-row"><input type="checkbox" checked={f.basic_equipment} onChange={(e) => set("basic_equipment", e.target.checked)} /> Basic kitchen only</label>
+          </div>
+          <div className="filter-label">Dietary needs</div>
+          <div className="chips">
+            {tax.diets.map((d) => <button key={d.slug} className={f.diets.includes(d.slug) ? "chip sm on" : "chip sm"} onClick={() => toggle("diets", d.slug)}>{d.label}</button>)}
+          </div>
+          <div className="filter-label">Free from</div>
+          <div className="chips">
+            {tax.allergens.map((a) => <button key={a.slug} className={f.free_from.includes(a.slug) ? "chip sm on" : "chip sm"} onClick={() => toggle("free_from", a.slug)}>No {a.label.toLowerCase()}</button>)}
+          </div>
+          <p className="hint">⚠️ "Free from" hides recipes whose ingredients contain or may contain that allergen. It is not a safety guarantee: brands differ, and cross-contact can happen in your kitchen. Always check labels. Diet tags, nutrition and costs are estimates.</p>
+        </div>
+      )}
+
+      {stageNote && <div className="note">{stageNote}</div>}
+      {(aud === "infants" || f.life_stage?.startsWith("infant_")) && (
+        <p className="hint">👶 Infant recipes are a separate, reviewed category: each one has a minimum age, texture and choking notes, and no honey, added salt or added sugar. Check with your pediatrician, especially about allergens.</p>
+      )}
+      <p className="hint">
+        {rows === null ? "Loading…" : `${list.length} recipe${list.length === 1 ? "" : "s"}.`}
+        <span className="sw pantry" /> in pantry <span className="sw list" /> on your list. Recipes that use food about to expire rank first.
+      </p>
+      {rows !== null && list.length === 0 && <div className="empty">No recipes match these filters.</div>}
+      <Section title="✅ Ready to cook" hint="everything is in your pantry" items={ready} />
+      <Section title="🔓 Unlocked by your list" hint="cookable once you shop" items={unlocked} />
+      <Section title="🤏 Almost there" hint="1 or 2 items away" items={close} />
+      <Section title="📖 More ideas" hint="" items={rest} />
     </section>
   );
 }
