@@ -8,6 +8,7 @@ import Recipes from "./components/Recipes";
 import MealPlan from "./components/MealPlan";
 import AIChef from "./components/AIChef";
 import Household from "./components/Household";
+import Illustration from "./components/Illustrations";
 
 const TABS = [
   { id: "pantry", label: "Pantry" },
@@ -75,7 +76,7 @@ export default function App() {
     (toast as unknown as { t?: number }).t = window.setTimeout(() => setToastMsg(null), /error|not |could|declined|please|failed/i.test(m) ? 8000 : 3200);
   }, []);
 
-  if (!ready) return <div className="splash">Pantry Pal</div>;
+  if (!ready) return <div className="splash"><Illustration name="market" className="splash-ill" />Tote &amp; Table</div>;
   if (!session) return <Auth />;
   if (!householdId) return <div className="splash">Setting up your kitchen…</div>;
 
@@ -85,7 +86,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="topbar-inner container">
-          <div className="brand"><span className="wordmark">Pantry Pal</span><span className="tag">Shop smarter, waste less</span></div>
+          <div className="brand"><span className="wordmark">Tote &amp; Table</span><span className="tag">Shop smarter, waste less</span></div>
           <div className={`live ${live ? "on" : ""}`} title="Supabase Realtime" role="status">{live ? "Live with your household" : "Connecting"}</div>
         </div>
         <nav className="tabs container" aria-label="Sections">

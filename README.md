@@ -1,8 +1,8 @@
-# 🥕 Pantry Pal — shop smarter, waste less
+# Tote & Table: shop smarter, waste less
 
 Built at **Supabase Builder Day NYC** (Dec 10, 2026).
 
-Pantry Pal is a market-list and pantry app where **recipes unlock as your shopping list grows**. It knows what is already in your pantry, when each item expires, and ranks meals that use up food before it goes bad. Plan breakfast, lunch, dinner and snacks for adults, kids, toddlers and infants, and let an AI chef invent meals from whatever is about to expire.
+Tote & Table is a market-list and pantry app where **recipes unlock as your shopping list grows**. It knows what is already in your pantry, when each item expires, and ranks meals that use up food before it goes bad. Plan breakfast, lunch, dinner and snacks for adults, kids, toddlers and infants, and let an AI chef invent meals from whatever is about to expire.
 
 ## What it does
 

@@ -29,7 +29,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <PageHead title="Recipes" lede="Ranked by what you already have and what’s about to expire." figure="Riffle" label="A tray of recipe cards; the one under the pointer stands up" tint="wed">
+      <PageHead title="Recipes" lede="Ranked by what you already have and what’s about to expire" figure="recipes" tint="wed">
         <div className="summary">
           <div className="figure signal"><b>{ready.length}</b><span>ready to cook</span></div>
           <div className="figure"><b>{unlocked.length}</b><span>once you shop</span></div>

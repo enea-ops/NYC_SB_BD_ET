@@ -85,7 +85,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <PageHead title="Your pantry" lede="What’s in your kitchen, soonest to expire first." figure="Drawer" label="A cabinet of drawers, one sliding out" tint="thu">
+      <PageHead title="Your pantry" lede="What’s in your kitchen, soonest to expire first" figure="pantry" tint="thu">
         <div className="summary">
           <div className="figure"><b>{items.length}</b><span>items in pantry</span></div>
           <div className="figure signal"><b>{soon.length}</b><span>use in the next 3 days</span></div>
@@ -130,15 +130,14 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
       )}
 
       <div className="shelf">
-        {items.length === 0 && <div className="empty"><Figure name="Drawer" label="An empty drawer" className="empty-figure" /><p>Your pantry is empty. Add what you have, or tick items off your market list and they land here automatically.</p></div>}
+        {items.length === 0 && <div className="empty"><Figure name="emptyShelf" className="empty-figure" /><p>Your pantry is empty. Add what you have, or tick items off your market list and they land here automatically.</p></div>}
         {items.map((i) => {
           const f = freshness(i.expires_on);
           return (
             <div key={i.id} className={`label is-${f.cls}`}>
               <div className="label-main">
-                <div className="tile" aria-hidden="true">{i.ingredients.emoji}</div>
                 <div className="grow">
-                  <div className="name">{i.ingredients.name} {i.quantity && <small>{i.quantity}</small>}</div>
+                  <div className="name">{i.ingredients.name}<small>{i.quantity ? `${i.quantity}, ` : ""}{i.ingredients.category}</small></div>
                   <span className={`use is-${f.cls}`}>{f.label}</span>
                 </div>
               </div>
