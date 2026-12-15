@@ -65,6 +65,16 @@ The recipe side is a normalized discovery and meal-planning database:
 
 To add or edit recipes: change the files in `supabase/library/`, run `node supabase/library/build.mjs`, and apply the regenerated seed migrations (`20261215000007` to `20261215000010` for the first batch, `20261216000011` to `20261216000015` for the second). They upsert by title, so it is safe to re-run.
 
+## Community and events
+
+- **Profiles are private by default.** A private profile is left out of search and suggestions. People find it by exact handle and ask to follow, and you approve each request. A public profile can be followed straight away.
+- **Feed:** publish a recipe (one of yours, or write one), a copy of your market list, or a note, with tags, a neighborhood, a market, and an audience (followers or everyone). People can like posts, save a recipe to their own household, or add a list to their own market list.
+- **Cooks like you:** suggests public profiles that share your diets, cuisines, markets and neighborhood. It also matches on who you cook for (kids, toddlers, infants), but only for people who turned that on.
+- **Parties and potlucks:** a calendar, invites (to followers, people you follow, or your household), RSVPs, a dish sign-up where a dish can only be claimed once, chat for guests, an .ics "add to my calendar" file, and a button that puts your dishes on the market list.
+- **Notifications are in-app only.** Follows, likes, invites, RSVPs, dish claims and event messages show up under the bell. Nothing is emailed or pushed.
+- **Safety:** location is a neighborhood from a fixed NYC list, never an address. Block hides two people from each other everywhere. Reports go to `public.reports`, which you read in the Supabase dashboard.
+- All of this is enforced in the database (`supabase/migrations/20261216000017_social.sql`). `supabase/tests/social_rls_test.sql` checks the privacy rules against a scratch database.
+
 ## Install it on your iPhone
 
 Tote & Table is an installable home-screen web app, so it opens full screen with its own icon and no App Store.
