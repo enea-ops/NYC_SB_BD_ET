@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { Ctx } from "../App";
+
+// Loaded only when the empty state shows, so the figures stay out of the main bundle.
+const Basket = lazy(() => import("@lucasmarkes/hairline/react").then((m) => ({ default: m.Basket })));
 import { supabase, errMsg, type ShoppingItem } from "../supabase";
 
 const ORDER = ["produce", "fruit", "bakery", "dairy", "meat", "seafood", "protein", "deli", "frozen", "grains", "pantry", "spices", "other"];
@@ -59,7 +62,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
         </form>
         <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry with an expiry date.</p>
       </div>
-      {items.length === 0 && <p className="empty">Your list is empty. Add items here, or use “Add missing to list” on any recipe.</p>}
+      {items.length === 0 && <div className="empty"><Suspense fallback={<div className="empty-figure" />}><Basket className="empty-figure" aria-label="An empty basket" intensity={0.6} /></Suspense><p>Your list is empty. Add items here, or use “Add missing to list” on any recipe.</p></div>}
       {items.length > 0 && (
         <div className="panel list">
           {cats.map((c) => (

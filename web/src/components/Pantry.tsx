@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Ctx } from "../App";
+
+// Loaded only when the empty state shows, so the figures stay out of the main bundle.
+const Drawer = lazy(() => import("@lucasmarkes/hairline/react").then((m) => ({ default: m.Drawer })));
 import { supabase, freshness, errMsg, type PantryItem } from "../supabase";
 
 interface Alert { id: number; message: string }
@@ -127,7 +130,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
       )}
 
       <div className="shelf">
-        {items.length === 0 && <p className="empty">Your pantry is empty. Add what you have, or tick items off your market list and they land here automatically.</p>}
+        {items.length === 0 && <div className="empty"><Suspense fallback={<div className="empty-figure" />}><Drawer className="empty-figure" aria-label="An empty drawer" intensity={0.6} /></Suspense><p>Your pantry is empty. Add what you have, or tick items off your market list and they land here automatically.</p></div>}
         {items.map((i) => {
           const f = freshness(i.expires_on);
           return (
