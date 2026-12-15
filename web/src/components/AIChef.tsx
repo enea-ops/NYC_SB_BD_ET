@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Ctx } from "../App";
+import { PageHead } from "./Figure";
 import { supabase, errMsg, MEALS, AUDIENCES, MEAL_LABEL, AUDIENCE_LABEL, type Meal, type Audience } from "../supabase";
 
 interface Idea {
@@ -35,9 +36,11 @@ export default function AIChef({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
+      <PageHead title="AI chef" lede="Looks at your pantry (soonest-expiring first) and your market list, then invents meals that waste nothing." figure="Phosphor" label="A dot matrix playing a loop" tint="sat">
+        <p className="small muted">Runs in a Supabase Edge Function.</p>
+      </PageHead>
       <div className="tray chef">
-        <h2>AI chef</h2>
-        <p>Looks at your pantry (soonest-expiring first) and your market list, then invents meals that waste nothing. Runs in a Supabase Edge Function.</p>
+        <h2>What are you cooking?</h2>
         <div className="chips" role="group" aria-label="Meal">{MEALS.map((m) => <button type="button" key={m} className={meal === m ? "chip on" : "chip"} aria-pressed={meal === m} onClick={() => setMeal(m)}>{MEAL_LABEL[m]}</button>)}</div>
         <div className="chips" role="group" aria-label="Who it is for">{AUDIENCES.map((a) => <button type="button" key={a} className={aud === a ? "chip on" : "chip"} aria-pressed={aud === a} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}</div>
         <input aria-label="Anything else?" placeholder="Anything else? e.g. vegetarian, under 20 minutes, no dairy" value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -46,7 +49,7 @@ export default function AIChef({ ctx }: { ctx: Ctx }) {
       </div>
       <div className="recipes">
         {ideas.map((r, i) => (
-          <div key={i} className="recipe">
+          <div key={i} className={`recipe meal-${r.meal_type}`}>
             <div className="recipe-head">
               <div className="tile lg" aria-hidden="true">{r.emoji}</div>
               <div className="grow">

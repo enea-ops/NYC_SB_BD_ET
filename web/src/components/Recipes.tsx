@@ -3,6 +3,7 @@ import type { Ctx } from "../App";
 import { supabase, AUDIENCES, AUDIENCE_LABEL, type Audience, type RecipeMatch } from "../supabase";
 import { useTaxonomy, SKILLS, SKILL_LABEL, TIME_BUCKETS, COST_LABEL } from "../library";
 import RecipeCard from "./RecipeCard";
+import { PageHead } from "./Figure";
 
 interface Filters {
   category: string | null; query: string; max_prep: number | null; time_bucket: string | null; skill: string | null;
@@ -69,6 +70,13 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
+      <PageHead title="Recipes" lede="Ranked by what you already have and what’s about to expire." figure="Riffle" label="A tray of recipe cards; the one under the pointer stands up" tint="wed">
+        <div className="summary">
+          <div className="figure signal"><b>{ready.length}</b><span>ready to cook</span></div>
+          <div className="figure"><b>{unlocked.length}</b><span>once you shop</span></div>
+          <div className="figure"><b>{close.length}</b><span>almost there</span></div>
+        </div>
+      </PageHead>
       <div className="row gap search-row">
         <input className="grow" type="search" aria-label="Search recipes" placeholder="Search recipes by name" value={query} onChange={(e) => setQuery(e.target.value)} />
         <button type="button" className={open ? "on" : ""} aria-expanded={open} onClick={() => setOpen(!open)}>Filters{active ? ` (${active})` : ""}</button>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Ctx } from "../App";
 import { supabase, errMsg } from "../supabase";
+import { PageHead } from "./Figure";
 
 export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () => void }) {
   const [house, setHouse] = useState<{ name: string; invite_code: string } | null>(null);
@@ -30,7 +31,13 @@ export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () =>
   }
 
   return (
-    <section className="two-col">
+    <section>
+      <PageHead title={house?.name || "Household"} lede="Everyone here sees the same pantry, market list and meal plan, updated live." figure="Hub" label="A hub with tiles linked around it" tint="sun">
+        <div className="summary">
+          <div className="figure"><b>{members.length}</b><span>{members.length === 1 ? "member" : "members"}</span></div>
+        </div>
+      </PageHead>
+      <div className="two-col">
       <div className="panel">
         <h2>Your household</h2>
         <div className="row gap"><input aria-label="Household name" className="grow" value={name} onChange={(e) => setName(e.target.value)} /><button type="button" onClick={rename}>Rename</button></div>
@@ -49,6 +56,7 @@ export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () =>
         <hr />
         <p className="muted small">Signed in as {me}</p>
         <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
+      </div>
       </div>
     </section>
   );

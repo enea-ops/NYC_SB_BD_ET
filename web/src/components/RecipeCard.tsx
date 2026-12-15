@@ -63,7 +63,7 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
   const inf = r.infant_safety;
 
   return (
-    <div className={`recipe ${r.ready_now ? "ready" : ""}`}>
+    <div className={`recipe meal-${r.meal_type} ${r.ready_now ? "ready" : ""}`}>
       <div className="recipe-head" onClick={toggle}>
         <div className="tile lg" aria-hidden="true">{r.emoji}</div>
         <div className="grow">
