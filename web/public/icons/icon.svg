@@ -1,11 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Tote & Table app icon: warm paper, one green. Art stays inside the maskable safe zone. -->
+  <!-- Tote & Table app icon: warm paper, one green. All art sits inside the maskable safe zone (r = 204). -->
   <rect width="512" height="512" fill="#faf7ef"/>
-  <g fill="none" stroke="#007948" stroke-width="20" stroke-linecap="round">
-    <path d="M200 222v-30a56 56 0 0 1 112 0v30"/>
+  <g transform="translate(256 256) scale(1.1) translate(-256 -271)">
+    <path d="M186 236v-40c0-92 140-92 140 0v40" fill="none" stroke="#007948" stroke-width="22" stroke-linecap="round"/>
+    <g transform="translate(256 234) scale(.72) translate(-256 -234)">
+      <path d="M256 232v-46" stroke="#007948" stroke-width="10" stroke-linecap="round"/>
+      <path d="M256 196c-4-28-24-42-50-40 2 28 22 44 50 40z" fill="#007948"/>
+      <path d="M256 184c6-30 28-46 56-42-4 30-26 46-56 42z" fill="#007948"/>
+    </g>
+    <path d="M132 228h248l-22 178a18 18 0 0 1-18 16H172a18 18 0 0 1-18-16z" fill="#007948"/>
+    <path d="M152 264h208" stroke="#faf7ef" stroke-width="10" stroke-linecap="round"/>
+    <rect x="216" y="306" width="80" height="44" rx="8" fill="none" stroke="#faf7ef" stroke-width="10"/>
   </g>
-  <path d="M276 196c8-40 40-62 78-58-4 38-32 64-78 58z" fill="#007948"/>
-  <path d="M282 190c18-18 36-30 56-38" fill="none" stroke="#faf7ef" stroke-width="5" stroke-linecap="round"/>
-  <path d="M150 214h212l-14 178a14 14 0 0 1-14 13H178a14 14 0 0 1-14-13z" fill="#007948"/>
-  <path d="M174 248h164" stroke="#faf7ef" stroke-width="6" stroke-linecap="round" opacity=".9"/>
 </svg>

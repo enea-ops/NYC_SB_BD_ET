@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Tote & Table favicon: green tile, paper tote, drawn on a 32px grid so it stays crisp at 16px. -->
+  <rect width="32" height="32" rx="7" fill="#007948"/>
+  <path d="M12 12v-2a4 4 0 0 1 8 0v2" fill="none" stroke="#faf7ef" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M7 12h18l-1.6 12.4A1.8 1.8 0 0 1 21.6 26H10.4a1.8 1.8 0 0 1-1.8-1.6z" fill="#faf7ef"/>
+  <path d="M9 15h14" stroke="#007948" stroke-width="1.6" stroke-linecap="round"/>
+</svg>
