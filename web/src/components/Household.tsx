@@ -22,7 +22,7 @@ export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () =>
     e.preventDefault();
     const { error } = await supabase.rpc("join_household", { p_code: code });
     if (error) return ctx.toast(errMsg(error));
-    ctx.toast("Joined! Your lists are now shared."); setCode(""); onJoined(); ctx.refresh();
+    ctx.toast("Joined. Your lists are now shared"); setCode(""); onJoined(); ctx.refresh();
   }
 
   async function rename() {
@@ -32,7 +32,7 @@ export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () =>
 
   return (
     <section>
-      <PageHead title={house?.name || "Household"} lede="Everyone here sees the same pantry, market list and meal plan, updated live." figure="Hub" label="A hub with tiles linked around it" tint="sun">
+      <PageHead title={house?.name || "Household"} lede="Everyone here sees the same pantry, market list and meal plan, updated live" figure="Hub" label="A hub with tiles linked around it" tint="sun">
         <div className="summary">
           <div className="figure"><b>{members.length}</b><span>{members.length === 1 ? "member" : "members"}</span></div>
         </div>

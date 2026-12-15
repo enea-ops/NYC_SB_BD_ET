@@ -32,7 +32,7 @@ export default function RecipeCard({ r, ctx }: { r: RecipeMatch; ctx: Ctx }) {
   async function cooked() {
     const { data, error } = await supabase.rpc("cook_recipe", { p_household: ctx.householdId, p_recipe: r.id });
     if (error) return ctx.toast(errMsg(error));
-    ctx.toast(`Enjoy! Used up ${data} pantry item(s)`); ctx.refresh();
+    ctx.toast(`Used up ${data} pantry item(s)`); ctx.refresh();
   }
 
   async function plan() {
@@ -47,7 +47,6 @@ export default function RecipeCard({ r, ctx }: { r: RecipeMatch; ctx: Ctx }) {
   return (
     <div className={`recipe meal-${r.meal_type} ${r.ready_now ? "ready" : ""}`}>
       <div className="recipe-head" onClick={toggle}>
-        <div className="tile lg" aria-hidden="true">{r.emoji}</div>
         <div className="grow">
           <h3 className="name">{r.title} {r.source === "ai" && <span className="pill ai">AI</span>}</h3>
           <div className="meta"><span className="cap">{r.meal_type}</span><span className="mono">{r.minutes} min</span><span>serves {r.servings}</span></div>
@@ -79,7 +78,7 @@ export default function RecipeCard({ r, ctx }: { r: RecipeMatch; ctx: Ctx }) {
       )}
       {open && detail && (
         <div className="detail">
-          <ul>{detail.ingredients.map((i) => <li key={i.ingredients.name}>{i.ingredients.emoji} {i.ingredients.name} {i.quantity && <small className="muted">{i.quantity}</small>}</li>)}</ul>
+          <ul>{detail.ingredients.map((i) => <li key={i.ingredients.name}>{i.ingredients.name} {i.quantity && <small className="muted">{i.quantity}</small>}</li>)}</ul>
           <ol>{detail.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
         </div>
       )}

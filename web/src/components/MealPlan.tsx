@@ -36,7 +36,7 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <PageHead title="Meal plan" lede="A week of meals for everyone at the table, adults to infants." figure="Lockers" label="A bank of lockers; the one under the pointer opens" tint="fri">
+      <PageHead title="Meal plan" lede="A week of meals for everyone at the table, adults to infants" figure="Lockers" label="A bank of lockers; the one under the pointer opens" tint="fri">
         <div className="summary">
           <div className="figure"><b>{entries.length}</b><span>meals planned this week</span></div>
           <div className="figure signal"><b>{7 - new Set(entries.map((e) => e.day)).size}</b><span>days still open</span></div>
@@ -64,7 +64,7 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
                     {list.length === 0 && <div className="slot-empty">Nothing planned</div>}
                     {list.map((e) => (
                       <div key={e.id} className="planned">
-                        <span>{e.recipes.emoji} {e.recipes.title}</span>
+                        <span>{e.recipes.title}</span>
                         <div className="planned-foot">
                           <small>{AUDIENCE_LABEL[e.audience]}</small>
                           <button type="button" className="ghost sm" onClick={() => remove(e.id)} aria-label={`Remove ${e.recipes.title}`}>Remove</button>

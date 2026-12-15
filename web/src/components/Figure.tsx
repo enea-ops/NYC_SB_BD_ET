@@ -24,13 +24,12 @@ export function PageHead({ title, lede, figure, label, tint, children }: {
 }) {
   return (
     <header className={`page-head tint-${tint}`}>
-      <div className="window-light" aria-hidden="true"><span /><span /><span /></div>
       <div className="page-head-text">
         <h1>{title}</h1>
         <p className="lead">{lede}</p>
         {children}
       </div>
-      <Figure name={figure} label={label} className="page-figure" play />
+      <Figure name={figure} label={label} className="page-figure" />
     </header>
   );
 }

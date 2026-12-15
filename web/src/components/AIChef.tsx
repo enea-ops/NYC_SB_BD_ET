@@ -36,7 +36,7 @@ export default function AIChef({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <PageHead title="AI chef" lede="Looks at your pantry (soonest-expiring first) and your market list, then invents meals that waste nothing." figure="Phosphor" label="A dot matrix playing a loop" tint="sat">
+      <PageHead title="AI chef" lede="Looks at your pantry (soonest-expiring first) and your market list, then invents meals that waste nothing" figure="Phosphor" label="A dot matrix playing a loop" tint="sat">
         <p className="small muted">Runs in a Supabase Edge Function.</p>
       </PageHead>
       <div className="tray chef">
@@ -51,7 +51,6 @@ export default function AIChef({ ctx }: { ctx: Ctx }) {
         {ideas.map((r, i) => (
           <div key={i} className={`recipe meal-${r.meal_type}`}>
             <div className="recipe-head">
-              <div className="tile lg" aria-hidden="true">{r.emoji}</div>
               <div className="grow">
                 <h3 className="name">{r.title}</h3>
                 <div className="meta"><span className="cap">{r.meal_type}</span><span className="mono">{r.minutes} min</span><span>serves {r.servings}</span></div>

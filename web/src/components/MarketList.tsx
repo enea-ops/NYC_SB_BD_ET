@@ -48,7 +48,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <PageHead title="Market list" lede="One list for the whole household, updated live." figure="Basket" label="A wire basket tilting toward the pointer" tint="tue">
+      <PageHead title="Market list" lede="One list for the whole household, updated live" figure="Basket" label="A wire basket tilting toward the pointer" tint="tue">
         <div className="summary">
           <div className="figure"><b>{items.length}</b><span>on the list</span></div>
           <div className="figure signal"><b>{unlock.now}</b><span>recipes you can cook now</span></div>
@@ -72,7 +72,6 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
               {groups.get(c)!.map((i) => (
                 <div key={i.id} className="list-row">
                   <button type="button" className="tick" onClick={() => bought(i)} title="Bought it" aria-label={`Bought ${i.ingredients.name}`} />
-                  <span className="tile" aria-hidden="true">{i.ingredients.emoji}</span>
                   <span className="grow">{i.ingredients.name}{i.quantity && <small>{i.quantity}</small>}
                     {i.for_recipe && <small className="for">for {i.for_recipe}</small>}</span>
                   <button type="button" className="ghost sm" onClick={() => remove(i.id)} aria-label={`Remove ${i.ingredients.name}`}>Remove</button>

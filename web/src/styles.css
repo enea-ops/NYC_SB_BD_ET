@@ -4,11 +4,12 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: P, a pantry app could be calm and generic; made the use-by date the voice (mono labels, a green stamp for cook-it-first, grey for gone) instead of a red alarm palette */
 /* Hallmark · reworded toasts "used up 🎉" to "used up" and "Enjoy! Used up N pantry item(s) 🎉" to drop the emoji, same handlers · 30a names the emoji */
 /* Hallmark · answered F4: button.chip.on is a selected filter key (mint), not a second primary action */
-/* Hallmark · answered emoji: ingredient and recipe emoji are rows from the ingredients and recipes tables (the product's own data), shown as content in a tile; every emoji used as a UI icon was removed */
+/* unslop by @heydamir (CC BY 4.0) polish pass: no emoji left in the interface (ingredient category shown as text), display weight 500, no looping motion, quieter bands, neutral recipe heads */
 @import url("./tokens.css");
 @import url("./base.css");
 
 :root {
+  --display-weight: 500;
   --container: 1200px;
   --gutter: 40px;
   --control: 40px;
@@ -54,12 +55,12 @@ input[type="checkbox"] { min-height: 0; width: 18px; height: 18px; accent-color:
 
 /* ---------- shell ---------- */
 .container { max-width: var(--container); }
-.splash { display: grid; place-items: center; min-height: 100vh; font: 700 var(--text-xl) var(--font-display); letter-spacing: var(--tracking-display); color: var(--color-ink-2); }
+.splash { display: grid; place-items: center; min-height: 100vh; font: 500 var(--text-xl) var(--font-display); letter-spacing: var(--tracking-display); color: var(--color-ink-2); }
 
 .topbar { position: sticky; top: 0; z-index: var(--z-sticky-nav); background: color-mix(in oklab, var(--color-paper) 92%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--color-rule); }
 .topbar-inner { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-md); padding-top: var(--space-md); }
 .brand { display: flex; align-items: baseline; gap: var(--space-sm); min-width: 0; }
-.wordmark { font: 700 var(--text-xl) / 1 var(--font-display); letter-spacing: var(--tracking-display); }
+.wordmark { font: 500 var(--text-xl) / 1 var(--font-display); letter-spacing: var(--tracking-display); }
 .brand .tag { font-size: var(--text-sm); color: var(--color-muted); }
 .live { font-size: var(--text-sm); color: var(--color-muted); white-space: nowrap; }
 .live.on { color: var(--color-accent-deep); }
@@ -99,13 +100,11 @@ main > section { display: flex; flex-direction: column; gap: var(--space-lg); }
 .note.error { background: color-mix(in oklab, var(--color-error) 10%, var(--color-paper)); color: var(--color-ink); box-shadow: inset 3px 0 0 var(--color-error); }
 hr { border: 0; border-top: 1px solid var(--color-rule); margin: var(--space-md) 0; }
 
-.tile { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-input); background: var(--color-paper-2); box-shadow: inset 0 1px 0 var(--glint), inset 0 0 0 1px var(--color-rule); font-size: 24px; line-height: 1; }
-.tile.lg { width: 56px; height: 56px; font-size: 30px; }
 
 /* figures row */
 .summary { display: flex; align-items: flex-end; gap: var(--space-xl); flex-wrap: wrap; padding-bottom: var(--space-lg); border-bottom: 1px solid var(--color-rule); }
 .figure { display: flex; flex-direction: column; gap: var(--space-3xs); }
-.figure b { font: 700 var(--text-3xl) / 1 var(--font-display); letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
+.figure b { font: 500 var(--text-3xl) / 1 var(--font-display); letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
 .figure span { font-size: var(--text-sm); color: var(--color-muted); white-space: nowrap; }
 .figure.signal b { color: var(--color-accent-deep); }
 .summary .spacer { flex: 1; }
@@ -121,7 +120,7 @@ button.figure:hover span { color: var(--color-ink); text-decoration: underline; 
 
 /* ---------- page head: a plastic band per screen, a hairline figure on it ---------- */
 .page-head {
-  --t: var(--p-thu); --band: color-mix(in oklab, var(--t) 62%, var(--color-paper));
+  --t: var(--p-thu); --band: color-mix(in oklab, var(--t) 42%, var(--color-paper));
   position: relative; overflow: hidden; isolation: isolate;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); align-items: center; gap: var(--space-xl);
   min-height: 280px; padding: var(--space-xl) var(--space-xl) var(--space-lg); border-radius: var(--radius-card);
@@ -140,12 +139,6 @@ button.figure:hover span { color: var(--color-ink); text-decoration: underline; 
   --hairline-plate: var(--band); --hairline-hi: var(--color-accent-deep); --hairline-edge: var(--color-ink);
   --hairline-mid: var(--color-ink-2); --hairline-lo: color-mix(in oklab, var(--color-ink) 28%, var(--band)); --hairline-stroke: 1;
 }
-/* window light drifting across the band; still under reduced motion */
-.window-light { position: absolute; inset: -20% -10%; z-index: 0; pointer-events: none; filter: blur(18px); opacity: 0.55; animation: light-drift 90s var(--ease-in-out) infinite alternate; }
-.window-light span { position: absolute; top: 0; width: 14%; height: 140%; background: var(--light); transform: skewX(-24deg); }
-.window-light span:nth-child(1) { left: 38%; } .window-light span:nth-child(2) { left: 56%; } .window-light span:nth-child(3) { left: 74%; width: 8%; }
-@keyframes light-drift { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
-@media (prefers-reduced-motion: reduce) { .window-light { animation: none; } }
 
 /* ---------- pantry: the shelf of labels ---------- */
 .alerts { background: var(--color-ink); color: var(--color-paper); box-shadow: none; }
@@ -183,14 +176,13 @@ button.figure:hover span { color: var(--color-ink); text-decoration: underline; 
 .label:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--color-rule), var(--shadow-lift); }
 .label.is-urgent { box-shadow: 0 0 0 1.5px var(--color-accent), var(--shadow-lift); }
 .label.is-expired { background: transparent; box-shadow: inset 0 0 0 1px var(--color-rule); }
-.label.is-expired .name, .label.is-expired .tile { opacity: 0.6; }
+.label.is-expired .name { opacity: 0.6; }
 
 /* ---------- market list ---------- */
 .list { padding: var(--space-xs) var(--space-lg) var(--space-md); }
 .list-group + .list-group { margin-top: var(--space-md); }
 .list-group h2 { padding: var(--space-sm) 0 var(--space-2xs); font: 500 var(--text-sm) var(--font-body); letter-spacing: 0; color: var(--color-muted); text-transform: capitalize; }
 .list-row { display: flex; align-items: center; gap: var(--space-sm); min-height: 56px; border-top: 1px solid var(--color-rule); text-transform: capitalize; }
-.list-row .tile { width: 36px; height: 36px; font-size: 20px; }
 .list-row small { font-family: var(--font-outlier); color: var(--color-muted); text-transform: none; margin-left: var(--space-xs); }
 .list-row .for { font-family: var(--font-body); }
 button.tick { width: 28px; min-height: 28px; height: 28px; padding: 0; border-radius: var(--radius-pill); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--color-muted); }
@@ -215,13 +207,10 @@ button.chip.on { background: var(--color-accent-soft); color: var(--color-ink); 
 .recipe.ready { box-shadow: 0 0 0 1.5px var(--color-accent), var(--shadow-lift); }
 .recipe { transition: transform var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out); }
 .recipe:hover { transform: translateY(-2px); }
-.recipe-head { --t: var(--p-thu); display: flex; gap: var(--space-sm); cursor: pointer; margin: calc(var(--space-md) * -1) calc(var(--space-md) * -1) 0; padding: var(--space-md); border-radius: var(--radius-card) var(--radius-card) 0 0; background: linear-gradient(color-mix(in oklab, var(--glint) 34%, transparent), transparent 40%), color-mix(in oklab, var(--t) 55%, var(--color-paper)); box-shadow: inset 0 1.5px 0 var(--glint); }
-.meal-breakfast .recipe-head { --t: var(--p-wed); } .meal-lunch .recipe-head { --t: var(--p-tue); }
-.meal-dinner .recipe-head { --t: var(--p-fri); } .meal-snack .recipe-head { --t: var(--p-sun); }
-.recipe-head .tile { background: var(--surface); }
+.recipe-head { --t: var(--p-thu); display: flex; gap: var(--space-sm); cursor: pointer; margin: calc(var(--space-md) * -1) calc(var(--space-md) * -1) 0; padding: var(--space-md); border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--color-paper); box-shadow: inset 0 -1px 0 var(--color-rule); }
 .recipe-head .meta, .recipe-head .pill { color: var(--color-ink-2); }
 .recipe-head .pill { background: color-mix(in oklab, var(--surface) 70%, transparent); }
-.recipe .name { font: 700 var(--text-lg) / 1.15 var(--font-display); letter-spacing: -0.01em; text-transform: none; }
+.recipe .name { font: 500 var(--text-lg) / 1.15 var(--font-display); letter-spacing: -0.01em; text-transform: none; }
 .meta { display: flex; gap: var(--space-xs); align-items: center; flex-wrap: wrap; margin-top: var(--space-2xs); font-size: var(--text-sm); color: var(--color-muted); }
 .meta .cap::first-letter { text-transform: uppercase; }
 .meta .cap { display: inline-block; }
@@ -266,7 +255,7 @@ button.chip.on { background: var(--color-accent-soft); color: var(--color-ink); 
 .planned button { min-height: 24px; padding: 0 var(--space-2xs); font-size: var(--text-xs); }
 
 /* ---------- AI chef: the tray ---------- */
-.tray { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-lg); border-radius: var(--radius-card); background: var(--color-paper-2); box-shadow: inset 0 2px 6px color-mix(in oklab, var(--color-ink) 8%, transparent), inset 0 0 0 1px var(--color-rule); }
+.tray { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-lg); border-radius: var(--radius-card); background: var(--surface); box-shadow: inset 0 2px 6px color-mix(in oklab, var(--color-ink) 8%, transparent), inset 0 0 0 1px var(--color-rule); }
 .tray h2 { font-size: var(--text-2xl); }
 .tray p { max-width: 62ch; color: var(--color-ink-2); }
 .tray input { width: 100%; }
