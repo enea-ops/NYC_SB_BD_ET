@@ -9,6 +9,9 @@ import MealPlan from "./components/MealPlan";
 import AIChef from "./components/AIChef";
 import Household from "./components/Household";
 import Illustration from "./components/Illustrations";
+import Community from "./components/Community";
+import Events from "./components/Events";
+import Notifications from "./components/Notifications";
 
 const TABS = [
   { id: "pantry", label: "Pantry" },
@@ -16,6 +19,8 @@ const TABS = [
   { id: "recipes", label: "Recipes" },
   { id: "plan", label: "Meal plan" },
   { id: "chef", label: "AI chef" },
+  { id: "social", label: "Community" },
+  { id: "events", label: "Events" },
   { id: "home", label: "Household" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -38,6 +43,9 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Ingredient[]>([]);
   const [live, setLive] = useState(false);
+  // Deep links from notifications: a person's profile or an event.
+  const [openHandle, setOpenHandle] = useState<string | null>(null);
+  const [openEvent, setOpenEvent] = useState<string | null>(null);
   // True after someone opens a password reset link: they choose a new password before anything else.
   const [recovering, setRecovering] = useState(() => /type=recovery/.test(window.location.hash));
 
@@ -98,11 +106,17 @@ export default function App() {
       <header className="topbar">
         <div className="topbar-inner container">
           <div className="brand"><span className="wordmark">Tote &amp; Table</span><span className="tag">Shop smarter, waste less</span></div>
-          <div className={`live ${live ? "on" : ""}`} title="Supabase Realtime" role="status">{live ? "Live with your household" : "Connecting"}</div>
+          <div className="topbar-right">
+            <div className={`live ${live ? "on" : ""}`} title="Supabase Realtime" role="status">{live ? "Live with your household" : "Connecting"}</div>
+            <Notifications onOpen={(t) => {
+              if (t.event) { setOpenEvent(t.event); setTab("events"); }
+              else { setOpenHandle(t.handle ?? null); setTab("social"); }
+            }} />
+          </div>
         </div>
         <nav className="tabs container" aria-label="Sections">
           {TABS.map((t) => (
-            <button type="button" key={t.id} className={tab === t.id ? "active" : ""} aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>
+            <button type="button" key={t.id} className={tab === t.id ? "active" : ""} aria-current={tab === t.id ? "page" : undefined} onClick={() => { setTab(t.id); setOpenHandle(null); setOpenEvent(null); }}>
               {t.label}
             </button>
           ))}
@@ -114,6 +128,8 @@ export default function App() {
         {tab === "recipes" && <Recipes ctx={ctx} />}
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "chef" && <AIChef ctx={ctx} />}
+        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} />}
+        {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
         {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} />}
       </main>
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
