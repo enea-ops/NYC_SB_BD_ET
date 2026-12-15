@@ -65,6 +65,22 @@ The recipe side is a normalized discovery and meal-planning database:
 
 To add or edit recipes: change the files in `supabase/library/`, run `node supabase/library/build.mjs`, and apply the regenerated seed migrations (`20261215000007` to `20261215000010` for the first batch, `20261216000011` to `20261216000015` for the second). They upsert by title, so it is safe to re-run.
 
+## Install it on your iPhone
+
+Tote & Table is an installable home-screen web app, so it opens full screen with its own icon and no App Store.
+
+1. On your iPhone, open **Safari** and go to https://enea-ops.github.io/NYC_SB_BD_ET/
+2. Tap the **Share** button (the square with an arrow; on iOS 26 it is under the **...** menu at the bottom right).
+3. Scroll down and tap **Add to Home Screen**. Keep **Open as Web App** switched on if you see it.
+4. Check the name says **Tote**, then tap **Add**.
+5. Open Tote from your home screen and sign in once. You stay signed in from then on.
+
+The app shell (pages, styles, icons, fonts) works offline. Your pantry, list and plan always load live from Supabase and are never cached by the service worker, so you never see another session's or stale household data. New deploys show up the next time you open the app with a connection.
+
+Password reset links from email open in Safari, not the home-screen app (iOS keeps their sign-ins separate). Set the new password there, then sign in with it in the home-screen app.
+
+PWA files live in `web/public/`: `manifest.webmanifest`, `sw.js` (offline shell), `icons/` (source `icon.svg`, PNGs for iOS and Android) and `splash/` (iPhone launch screens). Paths are relative, so the same build works on the GitHub Pages subpath or wrapped later with Capacitor (the service worker is skipped there).
+
 ## Run it locally
 
 ```bash

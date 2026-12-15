@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><clipPath id="c"><rect width="32" height="32" rx="7"/></clipPath><g clip-path="url(#c)">
+<rect width="32" height="32" fill="#faf7ef"/><rect x="0" y="0" width="8" height="7" fill="#007948"/><path d="M0 7a4 3 0 0 0 8 0z" fill="#007948"/><rect x="8" y="0" width="8" height="7" fill="#fffdf1"/><path d="M8 7a4 3 0 0 0 8 0z" fill="#fffdf1"/><rect x="16" y="0" width="8" height="7" fill="#007948"/><path d="M16 7a4 3 0 0 0 8 0z" fill="#007948"/><rect x="24" y="0" width="8" height="7" fill="#fffdf1"/><path d="M24 7a4 3 0 0 0 8 0z" fill="#fffdf1"/><path d="M0 7a4 3 0 0 0 8 0a4 3 0 0 0 8 0a4 3 0 0 0 8 0a4 3 0 0 0 8 0" fill="none" stroke="#26342f" stroke-width="1.4"/>
+<path d="M12.5 17v-1.5a3.5 3.5 0 0 1 7 0V17" fill="none" stroke="#26342f" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M6.5 17h19l-1.6 10.5H8.1z" fill="#007948" stroke="#26342f" stroke-width="1.4" stroke-linejoin="round"/></g>
+<rect x=".5" y=".5" width="31" height="31" rx="6.5" fill="none" stroke="#26342f" stroke-opacity=".35"/></svg>

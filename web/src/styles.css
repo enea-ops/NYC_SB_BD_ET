@@ -394,3 +394,14 @@ button.basket-row:active { transform: none; box-shadow: none; }
   .panel { box-shadow: none; padding: 0; }
   .list-row { min-height: 0; padding: 4px 0; }
 }
+
+/* ---------- home-screen app (iPhone standalone, notch and home indicator) ---------- */
+html { -webkit-text-size-adjust: 100%; }
+body { padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color: transparent; }
+.container { padding-left: max(var(--gutter), env(safe-area-inset-left)); padding-right: max(var(--gutter), env(safe-area-inset-right)); }
+.topbar { padding-top: env(safe-area-inset-top); }
+.trip-bar { top: calc(104px + env(safe-area-inset-top)); }
+.toast { bottom: calc(var(--space-lg) + env(safe-area-inset-bottom)); }
+.auth { padding-top: calc(var(--space-xl) + env(safe-area-inset-top)); padding-left: max(var(--gutter), env(safe-area-inset-left)); padding-right: max(var(--gutter), env(safe-area-inset-right)); }
+.splash { min-height: 100dvh; }
+@media (display-mode: standalone) { html, body { overscroll-behavior-y: none; } }
