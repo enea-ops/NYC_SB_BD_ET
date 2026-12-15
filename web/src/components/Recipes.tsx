@@ -21,26 +21,28 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
   const Section = ({ title, hint, list }: { title: string; hint: string; list: RecipeMatch[] }) =>
     list.length ? (
       <>
-        <h3 className="section">{title} <small>{hint}</small></h3>
+        <div className="section"><h2>{title}</h2>{hint && <small>{hint}</small>}</div>
         <div className="recipes">{list.map((r) => <RecipeCard key={r.id} r={r} ctx={ctx} />)}</div>
       </>
     ) : null;
 
   return (
     <section>
-      <div className="chips">
-        <button className={!meal ? "chip on" : "chip"} onClick={() => setMeal(null)}>All meals</button>
-        {MEALS.map((m) => <button key={m} className={meal === m ? "chip on" : "chip"} onClick={() => setMeal(m)}>{MEAL_LABEL[m]}</button>)}
+      <div className="filters">
+        <div className="chips" role="group" aria-label="Meal">
+          <button type="button" className={!meal ? "chip on" : "chip"} aria-pressed={!meal} onClick={() => setMeal(null)}>All meals</button>
+          {MEALS.map((m) => <button type="button" key={m} className={meal === m ? "chip on" : "chip"} aria-pressed={meal === m} onClick={() => setMeal(m)}>{MEAL_LABEL[m]}</button>)}
+        </div>
+        <div className="chips" role="group" aria-label="Who it is for">
+          <button type="button" className={!aud ? "chip on" : "chip"} aria-pressed={!aud} onClick={() => setAud(null)}>Everyone</button>
+          {AUDIENCES.map((a) => <button type="button" key={a} className={aud === a ? "chip on" : "chip"} aria-pressed={aud === a} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}
+        </div>
       </div>
-      <div className="chips">
-        <button className={!aud ? "chip on" : "chip"} onClick={() => setAud(null)}>Everyone</button>
-        {AUDIENCES.map((a) => <button key={a} className={aud === a ? "chip on" : "chip"} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}
-      </div>
-      <p className="hint"><span className="sw pantry" /> in pantry <span className="sw list" /> on your list. Recipes that use food about to expire rank first.</p>
-      <Section title="✅ Ready to cook" hint="everything is in your pantry" list={ready} />
-      <Section title="🔓 Unlocked by your list" hint="cookable once you shop" list={unlocked} />
-      <Section title="🤏 Almost there" hint="1 or 2 items away" list={close} />
-      <Section title="📖 More ideas" hint="" list={rest} />
+      <p className="hint legend"><span className="sw pantry" /> In pantry <span className="sw sw-list" /> On your list. Recipes that use food about to expire rank first.</p>
+      <Section title="Ready to cook" hint="Everything is in your pantry" list={ready} />
+      <Section title="Unlocked by your list" hint="Cookable once you shop" list={unlocked} />
+      <Section title="Almost there" hint="1 or 2 items away" list={close} />
+      <Section title="More ideas" hint="" list={rest} />
     </section>
   );
 }

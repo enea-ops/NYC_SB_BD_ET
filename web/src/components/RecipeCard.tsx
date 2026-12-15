@@ -32,7 +32,7 @@ export default function RecipeCard({ r, ctx }: { r: RecipeMatch; ctx: Ctx }) {
   async function cooked() {
     const { data, error } = await supabase.rpc("cook_recipe", { p_household: ctx.householdId, p_recipe: r.id });
     if (error) return ctx.toast(errMsg(error));
-    ctx.toast(`Enjoy! Used up ${data} pantry item(s) 🎉`); ctx.refresh();
+    ctx.toast(`Enjoy! Used up ${data} pantry item(s)`); ctx.refresh();
   }
 
   async function plan() {
@@ -47,10 +47,10 @@ export default function RecipeCard({ r, ctx }: { r: RecipeMatch; ctx: Ctx }) {
   return (
     <div className={`recipe ${r.ready_now ? "ready" : ""}`}>
       <div className="recipe-head" onClick={toggle}>
-        <div className="emoji big">{r.emoji}</div>
+        <div className="tile lg" aria-hidden="true">{r.emoji}</div>
         <div className="grow">
-          <div className="name">{r.title} {r.source === "ai" && <span className="pill ai">AI</span>}</div>
-          <div className="meta muted">{r.meal_type} · {r.minutes} min · serves {r.servings}</div>
+          <h3 className="name">{r.title} {r.source === "ai" && <span className="pill ai">AI</span>}</h3>
+          <div className="meta"><span className="cap">{r.meal_type}</span><span className="mono">{r.minutes} min</span><span>serves {r.servings}</span></div>
           <div className="tags">{r.audiences.map((a) => <span key={a} className="pill">{AUDIENCE_LABEL[a]}</span>)}</div>
         </div>
       </div>
@@ -59,22 +59,22 @@ export default function RecipeCard({ r, ctx }: { r: RecipeMatch; ctx: Ctx }) {
         <div className="bar-list" style={{ width: `${pct - pantryPct}%` }} />
       </div>
       <div className="meta">
-        {r.ready_now ? <b className="good-text">Ready to cook now</b> : <span>{r.in_pantry + r.on_list}/{r.needed} ingredients{r.on_list ? ` (${r.on_list} on list)` : ""}</span>}
+        {r.ready_now ? <span className="ready-text">Ready to cook now</span> : <span className="mono">{r.in_pantry + r.on_list}/{r.needed} ingredients{r.on_list ? ` (${r.on_list} on list)` : ""}</span>}
       </div>
-      {r.uses_expiring.length > 0 && <div className="pill urgent block">♻️ Uses up: {r.uses_expiring.join(", ")}</div>}
+      {r.uses_expiring.length > 0 && <div className="uses"><b>Uses up:</b> {r.uses_expiring.join(", ")}</div>}
       {r.missing.length > 0 && <div className="muted small">Need: {r.missing.join(", ")}</div>}
       <div className="row gap wrap">
-        {r.missing.length > 0 && <button className="sm" onClick={addMissing}>🛒 Add missing to list</button>}
-        <button className="sm" onClick={() => setPlanning(!planning)}>🗓️ Plan</button>
-        {r.ready_now && <button className="sm primary" onClick={cooked}>🍳 Cooked it</button>}
-        <button className="sm ghost" onClick={toggle}>{open ? "Hide" : "Recipe"}</button>
+        {r.ready_now && <button type="button" className="sm primary" onClick={cooked}>Cooked it</button>}
+        {r.missing.length > 0 && <button type="button" className="sm" onClick={addMissing}>Add missing to list</button>}
+        <button type="button" className="sm" aria-expanded={planning} onClick={() => setPlanning(!planning)}>Plan</button>
+        <button type="button" className="sm ghost" aria-expanded={open} onClick={toggle}>{open ? "Hide" : "Recipe"}</button>
       </div>
       {planning && (
         <div className="plan-form">
-          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
-          <select value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>{MEALS.map((m) => <option key={m}>{m}</option>)}</select>
-          <select value={aud} onChange={(e) => setAud(e.target.value as Audience)}>{r.audiences.map((a) => <option key={a}>{a}</option>)}</select>
-          <button className="sm primary" onClick={plan}>Save</button>
+          <input type="date" aria-label="Day" value={day} onChange={(e) => setDay(e.target.value)} />
+          <select aria-label="Meal" value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>{MEALS.map((m) => <option key={m}>{m}</option>)}</select>
+          <select aria-label="Who it is for" value={aud} onChange={(e) => setAud(e.target.value as Audience)}>{r.audiences.map((a) => <option key={a}>{a}</option>)}</select>
+          <button type="button" className="sm primary" onClick={plan}>Save</button>
         </div>
       )}
       {open && detail && (
