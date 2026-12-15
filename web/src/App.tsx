@@ -10,12 +10,12 @@ import AIChef from "./components/AIChef";
 import Household from "./components/Household";
 
 const TABS = [
-  { id: "pantry", label: "Pantry", icon: "🧺" },
-  { id: "list", label: "Market list", icon: "🛒" },
-  { id: "recipes", label: "Recipes", icon: "📖" },
-  { id: "plan", label: "Meal plan", icon: "🗓️" },
-  { id: "chef", label: "AI chef", icon: "✨" },
-  { id: "home", label: "Household", icon: "🏠" },
+  { id: "pantry", label: "Pantry" },
+  { id: "list", label: "Market list" },
+  { id: "recipes", label: "Recipes" },
+  { id: "plan", label: "Meal plan" },
+  { id: "chef", label: "AI chef" },
+  { id: "home", label: "Household" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -75,7 +75,7 @@ export default function App() {
     (toast as unknown as { t?: number }).t = window.setTimeout(() => setToastMsg(null), /error|not |could|declined|please|failed/i.test(m) ? 8000 : 3200);
   }, []);
 
-  if (!ready) return <div className="splash">🥕</div>;
+  if (!ready) return <div className="splash">Pantry Pal</div>;
   if (!session) return <Auth />;
   if (!householdId) return <div className="splash">Setting up your kitchen…</div>;
 
@@ -84,17 +84,19 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">🥕 Pantry Pal <span className="tag">shop smarter · waste less</span></div>
-        <div className={`live ${live ? "on" : ""}`} title="Supabase Realtime">{live ? "● live" : "○ connecting"}</div>
+        <div className="topbar-inner container">
+          <div className="brand"><span className="wordmark">Pantry Pal</span><span className="tag">Shop smarter, waste less</span></div>
+          <div className={`live ${live ? "on" : ""}`} title="Supabase Realtime" role="status">{live ? "Live with your household" : "Connecting"}</div>
+        </div>
+        <nav className="tabs container" aria-label="Sections">
+          {TABS.map((t) => (
+            <button type="button" key={t.id} className={tab === t.id ? "active" : ""} aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </nav>
       </header>
-      <nav className="tabs">
-        {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>
-            <span>{t.icon}</span> {t.label}
-          </button>
-        ))}
-      </nav>
-      <main>
+      <main className="container">
         {tab === "pantry" && <Pantry ctx={ctx} />}
         {tab === "list" && <MarketList ctx={ctx} />}
         {tab === "recipes" && <Recipes ctx={ctx} />}
@@ -102,7 +104,7 @@ export default function App() {
         {tab === "chef" && <AIChef ctx={ctx} />}
         {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} />}
       </main>
-      {toastMsg && <div className="toast">{toastMsg}</div>}
+      {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       <datalist id="ingredient-names">
         {catalog.map((i) => <option key={i.id} value={i.name} />)}
       </datalist>

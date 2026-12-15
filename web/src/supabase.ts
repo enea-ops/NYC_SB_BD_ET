@@ -12,10 +12,10 @@ export type Meal = (typeof MEALS)[number];
 export type Audience = (typeof AUDIENCES)[number];
 
 export const AUDIENCE_LABEL: Record<Audience, string> = {
-  adults: "🧑 Adults", kids: "🧒 Kids", toddlers: "🧸 Toddlers", infants: "👶 Infants",
+  adults: "Adults", kids: "Kids", toddlers: "Toddlers", infants: "Infants",
 };
 export const MEAL_LABEL: Record<Meal, string> = {
-  breakfast: "🌅 Breakfast", lunch: "🥪 Lunch", dinner: "🍽️ Dinner", snack: "🍎 Snack",
+  breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack",
 };
 
 export interface Ingredient { id: number; name: string; emoji: string; category: string; shelf_life_days: number }

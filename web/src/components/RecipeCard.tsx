@@ -45,7 +45,7 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
   async function cooked() {
     const { data, error } = await supabase.rpc("cook_recipe", { p_household: ctx.householdId, p_recipe: r.id });
     if (error) return ctx.toast(errMsg(error));
-    ctx.toast(`Enjoy! Used up ${data} pantry item(s) 🎉`); ctx.refresh();
+    ctx.toast(`Enjoy! Used up ${data} pantry item(s)`); ctx.refresh();
   }
 
   async function plan() {
@@ -57,29 +57,29 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
   const pct = Math.round(r.coverage * 100);
   const pantryPct = r.needed ? Math.round((r.in_pantry / r.needed) * 100) : 100;
   const time = r.overnight
-    ? `${r.active_minutes} min active + overnight`
-    : r.prep_minutes || r.rest_minutes ? `${fmtMinutes(r.prep_minutes)} prep · ${fmtMinutes(r.cook_minutes)} cook${r.rest_minutes ? ` · ${fmtMinutes(r.rest_minutes)} rest` : ""}` : fmtMinutes(r.minutes);
+    ? `${fmtMinutes(r.active_minutes)} active, then overnight`
+    : `${fmtMinutes(r.prep_minutes)} prep · ${fmtMinutes(r.cook_minutes)} cook${r.rest_minutes ? ` · ${fmtMinutes(r.rest_minutes)} rest` : ""}`;
   const diets = (r.diet_tags ?? []).filter((d) => HEADLINE_DIETS.includes(d)).slice(0, 3);
   const inf = r.infant_safety;
 
   return (
     <div className={`recipe ${r.ready_now ? "ready" : ""}`}>
       <div className="recipe-head" onClick={toggle}>
-        <div className="emoji big">{r.emoji}</div>
+        <div className="tile lg" aria-hidden="true">{r.emoji}</div>
         <div className="grow">
-          <div className="name">{r.title} {r.source === "ai" && <span className="pill ai">AI</span>}</div>
-          <div className="meta muted wrap">
-            <span>⏱️ {r.overnight ? "Overnight" : fmtMinutes(r.minutes)}</span>
-            <span>· {SKILL_LABEL[r.skill_level] ?? r.skill_level}</span>
-            {r.cuisine && <span>· {labelOf(tax?.cuisines, r.cuisine)}</span>}
-            {r.cost_tier && <span title={`About $${r.cost_per_serving} per serving (estimate)`}>· {COST_LABEL[r.cost_tier].split(" ")[0]}</span>}
-            <span>· serves {r.servings}</span>
+          <h3 className="name">{r.title} {r.source === "ai" && <span className="pill ai">AI</span>}</h3>
+          <div className="meta">
+            <span className="mono">{r.overnight ? "Overnight" : fmtMinutes(r.minutes)}</span>
+            <span>{SKILL_LABEL[r.skill_level] ?? r.skill_level}</span>
+            {r.cuisine && <span>{labelOf(tax?.cuisines, r.cuisine)}</span>}
+            {r.cost_tier && <span className="mono" title={`About $${r.cost_per_serving} per serving (estimate)`}>{COST_LABEL[r.cost_tier].split(" ")[0]}</span>}
+            <span>serves {r.servings}</span>
           </div>
           <div className="tags">
-            {inf ? <span className="pill infant">👶 {inf.min_age_months} months+ · {TEXTURE_LABEL[inf.texture] ?? inf.texture}</span>
+            {inf ? <span className="pill infant">From {inf.min_age_months} months · {TEXTURE_LABEL[inf.texture] ?? inf.texture}</span>
               : r.audiences.map((a) => <span key={a} className="pill">{AUDIENCE_LABEL[a]}</span>)}
-            {diets.map((d) => <span key={d} className="pill ok">{labelOf(tax?.diets, d)}</span>)}
-            {r.freezer_friendly && <span className="pill">🧊 Freezer</span>}
+            {diets.map((d) => <span key={d} className="pill diet">{labelOf(tax?.diets, d)}</span>)}
+            {r.freezer_friendly && <span className="pill">Freezer-friendly</span>}
           </div>
         </div>
       </div>
@@ -88,38 +88,38 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
         <div className="bar-list" style={{ width: `${pct - pantryPct}%` }} />
       </div>
       <div className="meta">
-        {r.ready_now ? <b className="good-text">Ready to cook now</b> : <span>{r.in_pantry + r.on_list}/{r.needed} ingredients{r.on_list ? ` (${r.on_list} on list)` : ""}</span>}
-        {r.calories != null && <span className="muted">· {r.calories} kcal · {r.protein_g} g protein</span>}
+        {r.ready_now ? <span className="ready-text">Ready to cook now</span> : <span className="mono">{r.in_pantry + r.on_list}/{r.needed} ingredients{r.on_list ? ` (${r.on_list} on list)` : ""}</span>}
+        {r.calories != null && <span className="mono">{r.calories} kcal · {r.protein_g} g protein</span>}
       </div>
-      {r.uses_expiring.length > 0 && <div className="pill urgent block">♻️ Uses up: {r.uses_expiring.join(", ")}</div>}
+      {r.uses_expiring.length > 0 && <div className="uses"><b>Uses up:</b> {r.uses_expiring.join(", ")}</div>}
       {r.missing.length > 0 && <div className="muted small">Need: {r.missing.join(", ")}</div>}
       {(r.allergens?.length > 0 || r.may_contain?.length > 0) && (
         <div className="small allergen-line">
-          {r.allergens.length > 0 && <>⚠️ Contains: {r.allergens.map((a) => labelOf(tax?.allergens, a)).join(", ")}</>}
-          {r.may_contain.length > 0 && <span className="muted">{r.allergens.length ? " · " : "⚠️ "}May contain: {r.may_contain.map((a) => labelOf(tax?.allergens, a)).join(", ")}</span>}
+          {r.allergens.length > 0 && <span><b>Contains:</b> {r.allergens.map((a) => labelOf(tax?.allergens, a)).join(", ")}</span>}
+          {r.may_contain.length > 0 && <span className="muted"><b>May contain:</b> {r.may_contain.map((a) => labelOf(tax?.allergens, a)).join(", ")}</span>}
         </div>
       )}
-      {r.allergen_data_complete === false && <div className="muted small">Allergen info not yet reviewed for every ingredient.</div>}
+      {r.allergen_data_complete === false && <div className="muted small">Allergen info not reviewed for every ingredient.</div>}
       <div className="row gap wrap">
-        {r.missing.length > 0 && <button className="sm" onClick={addMissing}>🛒 Add missing to list</button>}
-        <button className="sm" onClick={() => setPlanning(!planning)}>🗓️ Plan</button>
-        {r.ready_now && <button className="sm primary" onClick={cooked}>🍳 Cooked it</button>}
-        <button className="sm ghost" onClick={toggle}>{open ? "Hide" : "Recipe"}</button>
+        {r.ready_now && <button type="button" className="sm primary" onClick={cooked}>Cooked it</button>}
+        {r.missing.length > 0 && <button type="button" className="sm" onClick={addMissing}>Add missing to list</button>}
+        <button type="button" className="sm" aria-expanded={planning} onClick={() => setPlanning(!planning)}>Plan</button>
+        <button type="button" className="sm ghost" aria-expanded={open} onClick={toggle}>{open ? "Hide" : "Recipe"}</button>
       </div>
       {planning && (
         <div className="plan-form">
-          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
-          <select value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>{MEALS.map((m) => <option key={m}>{m}</option>)}</select>
-          <select value={aud} onChange={(e) => setAud(e.target.value as Audience)}>{r.audiences.map((a) => <option key={a}>{a}</option>)}</select>
-          <button className="sm primary" onClick={plan}>Save</button>
+          <input type="date" aria-label="Day" value={day} onChange={(e) => setDay(e.target.value)} />
+          <select aria-label="Meal" value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>{MEALS.map((m) => <option key={m}>{m}</option>)}</select>
+          <select aria-label="Who it is for" value={aud} onChange={(e) => setAud(e.target.value as Audience)}>{r.audiences.map((a) => <option key={a}>{a}</option>)}</select>
+          <button type="button" className="sm primary" onClick={plan}>Save</button>
         </div>
       )}
       {open && detail && (
         <div className="detail">
-          <p className="muted small">{time}{r.description ? ` · ${r.description}` : ""}</p>
+          <p className="muted"><span className="mono">{time}</span>{r.description ? ` · ${r.description}` : ""}</p>
           {inf && (
             <div className="safety">
-              <b>👶 Infant safety · from {inf.min_age_months} months · {TEXTURE_LABEL[inf.texture] ?? inf.texture}</b>
+              <b>Infant safety · from {inf.min_age_months} months · {TEXTURE_LABEL[inf.texture] ?? inf.texture}</b>
               <div><b>Choking:</b> {inf.choking_notes}</div>
               {inf.allergen_notes && <div><b>Allergens:</b> {inf.allergen_notes}</div>}
               <div><b>No added salt or sugar.</b> Never include: {inf.excluded_foods.join(", ")}.</div>
@@ -128,29 +128,31 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
             </div>
           )}
           <ul>{detail.ingredients.map((i) => (
-            <li key={i.ingredients.name}>{i.ingredients.emoji} {i.ingredients.name} {i.quantity && <small className="muted">{i.quantity}</small>}
+            <li key={i.ingredients.name}>{i.ingredients.name} {i.quantity && <small className="muted mono">{i.quantity}</small>}
               {i.note && <small className="muted"> ({i.note})</small>}{i.optional && <small className="muted"> optional</small>}</li>
           ))}</ul>
           <ol>{detail.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
           {r.calories != null && (
-            <table className="nutrition">
-              <caption>Per serving (estimate)</caption>
-              <tbody><tr>
-                <td><b>{r.calories}</b> kcal</td><td><b>{r.protein_g}</b> g protein</td><td><b>{r.carbs_g}</b> g carbs</td>
-                <td><b>{r.fat_g}</b> g fat</td><td><b>{r.fiber_g}</b> g fiber</td><td><b>{r.sodium_mg}</b> mg sodium</td>
-              </tr></tbody>
-            </table>
+            <dl className="nutrition" aria-label="Nutrition per serving (estimate)">
+              <div><dt>kcal</dt><dd>{r.calories}</dd></div>
+              <div><dt>Protein</dt><dd>{r.protein_g} g</dd></div>
+              <div><dt>Carbs</dt><dd>{r.carbs_g} g</dd></div>
+              <div><dt>Fat</dt><dd>{r.fat_g} g</dd></div>
+              <div><dt>Fiber</dt><dd>{r.fiber_g} g</dd></div>
+              <div><dt>Sodium</dt><dd>{r.sodium_mg} mg</dd></div>
+            </dl>
           )}
-          {r.diet_tags?.length > 0 && <div className="tags">{r.diet_tags.map((d) => <span key={d} className="pill ok">{labelOf(tax?.diets, d)}</span>)}</div>}
-          <p className="small muted">
+          {r.calories != null && <p className="muted">Per serving, estimated.</p>}
+          {r.diet_tags?.length > 0 && <div className="tags">{r.diet_tags.map((d) => <span key={d} className="pill diet">{labelOf(tax?.diets, d)}</span>)}</div>}
+          <p className="muted">
             {r.methods?.length > 0 && <>Method: {r.methods.map((m) => labelOf(tax?.methods, m)).join(", ")}. </>}
             {r.equipment?.length > 0 && <>Equipment: {r.equipment.map((e) => labelOf(tax?.equipment, e)).join(", ")}. </>}
-            {r.keeps_days != null && <>Leftovers keep {r.keeps_days === 0 ? "best eaten fresh" : `${r.keeps_days} day${r.keeps_days === 1 ? "" : "s"} in the fridge`}. </>}
+            {r.keeps_days != null && <>Leftovers: {r.keeps_days === 0 ? "best eaten fresh" : `keep ${r.keeps_days} day${r.keeps_days === 1 ? "" : "s"} in the fridge`}. </>}
           </p>
-          {detail.storage && <p className="small muted">🧊 {detail.storage}</p>}
-          {detail.allergy_note && <p className="small">⚠️ {detail.allergy_note}</p>}
+          {detail.storage && <p className="muted">Storage: {detail.storage}</p>}
+          {detail.allergy_note && <p><b>Allergy note:</b> {detail.allergy_note}</p>}
           {r.source_name && (
-            <p className="small muted">Source: {detail.source_url ? <a href={detail.source_url} target="_blank" rel="noreferrer">{r.source_name}</a> : r.source_name}
+            <p className="muted">Source: {detail.source_url ? <a href={detail.source_url} target="_blank" rel="noreferrer">{r.source_name}</a> : r.source_name}
               {r.license ? ` · ${r.license}` : ""}{r.attribution ? ` · ${r.attribution}` : ""}</p>
           )}
         </div>

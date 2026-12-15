@@ -57,7 +57,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
   const Section = ({ title, hint, items }: { title: string; hint: string; items: RecipeMatch[] }) =>
     items.length ? (
       <>
-        <h3 className="section">{title} <small>{hint}</small></h3>
+        <div className="section"><h2>{title}</h2>{hint && <small>{hint}</small>}</div>
         <div className="recipes">{items.map((r) => <RecipeCard key={r.id} r={r} ctx={ctx} tax={tax} />)}</div>
       </>
     ) : null;
@@ -65,31 +65,34 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
   const primary = tax?.categories.filter((c) => c.is_primary) ?? [];
   const secondary = tax?.categories.filter((c) => !c.is_primary) ?? [];
   const stageNote = tax?.audiences.find((a) => a.slug === f.life_stage)?.note;
+  const babies = aud === "infants" || !!f.life_stage?.startsWith("infant_");
 
   return (
     <section>
-      <div className="row gap wrap search-row">
-        <input className="grow" type="search" placeholder="Search recipes by name…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <button className={open ? "on" : ""} onClick={() => setOpen(!open)}>⚙️ Filters{active ? ` (${active})` : ""}</button>
-        {(active > 0 || f.category || query) && <button className="ghost" onClick={() => { setF(EMPTY); setQuery(""); setAud(null); }}>Clear</button>}
+      <div className="row gap search-row">
+        <input className="grow" type="search" aria-label="Search recipes" placeholder="Search recipes by name" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <button type="button" className={open ? "on" : ""} aria-expanded={open} onClick={() => setOpen(!open)}>Filters{active ? ` (${active})` : ""}</button>
+        {(active > 0 || f.category || query || aud) && <button type="button" className="ghost" onClick={() => { setF(EMPTY); setQuery(""); setAud(null); }}>Clear</button>}
       </div>
-      <div className="chips">
-        <button className={!f.category ? "chip on" : "chip"} onClick={() => set("category", null)}>All meals</button>
-        {primary.map((c) => (
-          <button key={c.slug} className={f.category === c.slug ? "chip on" : "chip"} onClick={() => set("category", c.slug)}>{c.emoji} {c.label}</button>
-        ))}
-        <select className="chip-select" value={secondary.some((c) => c.slug === f.category) ? f.category! : ""} onChange={(e) => set("category", str(e.target.value))}>
-          <option value="">More categories…</option>
-          {secondary.map((c) => <option key={c.slug} value={c.slug}>{c.emoji} {c.label}</option>)}
-        </select>
-      </div>
-      <div className="chips">
-        <button className={!aud ? "chip on" : "chip"} onClick={() => setAud(null)}>Everyone</button>
-        {AUDIENCES.map((a) => <button key={a} className={aud === a ? "chip on" : "chip"} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}
+      <div className="filters">
+        <div className="chips" role="group" aria-label="Meal">
+          <button type="button" className={!f.category ? "chip on" : "chip"} aria-pressed={!f.category} onClick={() => set("category", null)}>All meals</button>
+          {primary.map((c) => (
+            <button type="button" key={c.slug} className={f.category === c.slug ? "chip on" : "chip"} aria-pressed={f.category === c.slug} onClick={() => set("category", c.slug)}>{c.label}</button>
+          ))}
+          <select className="chip-select" aria-label="More categories" value={secondary.some((c) => c.slug === f.category) ? f.category! : ""} onChange={(e) => set("category", str(e.target.value))}>
+            <option value="">More categories</option>
+            {secondary.map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}
+          </select>
+        </div>
+        <div className="chips" role="group" aria-label="Who it is for">
+          <button type="button" className={!aud ? "chip on" : "chip"} aria-pressed={!aud} onClick={() => setAud(null)}>Everyone</button>
+          {AUDIENCES.map((a) => <button type="button" key={a} className={aud === a ? "chip on" : "chip"} aria-pressed={aud === a} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}
+        </div>
       </div>
 
       {open && tax && (
-        <div className="card filters">
+        <div className="panel filter-panel">
           <div className="filter-grid">
             <label>Prep time<select value={f.max_prep ?? ""} onChange={(e) => set("max_prep", num(e.target.value))}>
               <option value="">Any</option>{[5, 10, 15, 20, 30].map((m) => <option key={m} value={m}>{m} min or less</option>)}
@@ -102,25 +105,24 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
             </select></label>
             <label>Cooking for<select value={f.life_stage ?? ""} onChange={(e) => set("life_stage", str(e.target.value))}>
               <option value="">Anyone</option>
-              <optgroup label="Age / life stage">{tax.audiences.filter((a) => a.kind === "life_stage").map((a) => <option key={a.slug} value={a.slug}>{a.label}</option>)}</optgroup>
+              <optgroup label="Age or life stage">{tax.audiences.filter((a) => a.kind === "life_stage").map((a) => <option key={a.slug} value={a.slug}>{a.label}</option>)}</optgroup>
               <optgroup label="Groups">{tax.audiences.filter((a) => a.kind === "group").map((a) => <option key={a.slug} value={a.slug}>{a.label}</option>)}</optgroup>
             </select></label>
             <label>Cuisine<select value={f.cuisine ?? ""} onChange={(e) => set("cuisine", str(e.target.value))}>
               <option value="">Any</option>{tax.cuisines.map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}
             </select></label>
             <label>Cooking method<select value={f.method ?? ""} onChange={(e) => set("method", str(e.target.value))}>
-              <option value="">Any</option>{tax.methods.map((m) => <option key={m.slug} value={m.slug}>{m.emoji} {m.label}</option>)}
+              <option value="">Any</option>{tax.methods.map((m) => <option key={m.slug} value={m.slug}>{m.label}</option>)}
             </select></label>
             <label>Cost per serving<select value={f.max_cost ?? ""} onChange={(e) => set("max_cost", str(e.target.value))}>
               <option value="">Any</option>
-              <option value="budget">{COST_LABEL.budget} (≤ $2)</option>
-              <option value="moderate">{COST_LABEL.moderate} or less (≤ $5)</option>
-              <option value="premium">Any, including premium</option>
+              <option value="budget">{COST_LABEL.budget} (up to $2)</option>
+              <option value="moderate">{COST_LABEL.moderate} or less (up to $5)</option>
             </select></label>
-            <label>Calories / serving<select value={f.max_calories ?? ""} onChange={(e) => set("max_calories", num(e.target.value))}>
+            <label>Calories per serving<select value={f.max_calories ?? ""} onChange={(e) => set("max_calories", num(e.target.value))}>
               <option value="">Any</option>{[200, 300, 400, 500, 600].map((c) => <option key={c} value={c}>{c} kcal or less</option>)}
             </select></label>
-            <label>Protein / serving<select value={f.min_protein ?? ""} onChange={(e) => set("min_protein", num(e.target.value))}>
+            <label>Protein per serving<select value={f.min_protein ?? ""} onChange={(e) => set("min_protein", num(e.target.value))}>
               <option value="">Any</option>{[10, 15, 20, 30].map((p) => <option key={p} value={p}>{p} g or more</option>)}
             </select></label>
             <label>Ingredients<select value={f.max_ingredients ?? ""} onChange={(e) => set("max_ingredients", num(e.target.value))}>
@@ -132,30 +134,30 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
             <label className="check-row"><input type="checkbox" checked={f.basic_equipment} onChange={(e) => set("basic_equipment", e.target.checked)} /> Basic kitchen only</label>
           </div>
           <div className="filter-label">Dietary needs</div>
-          <div className="chips">
-            {tax.diets.map((d) => <button key={d.slug} className={f.diets.includes(d.slug) ? "chip sm on" : "chip sm"} onClick={() => toggle("diets", d.slug)}>{d.label}</button>)}
+          <div className="chips" role="group" aria-label="Dietary needs">
+            {tax.diets.map((d) => <button type="button" key={d.slug} className={f.diets.includes(d.slug) ? "chip on" : "chip"} aria-pressed={f.diets.includes(d.slug)} onClick={() => toggle("diets", d.slug)}>{d.label}</button>)}
           </div>
           <div className="filter-label">Free from</div>
-          <div className="chips">
-            {tax.allergens.map((a) => <button key={a.slug} className={f.free_from.includes(a.slug) ? "chip sm on" : "chip sm"} onClick={() => toggle("free_from", a.slug)}>No {a.label.toLowerCase()}</button>)}
+          <div className="chips" role="group" aria-label="Free from">
+            {tax.allergens.map((a) => <button type="button" key={a.slug} className={f.free_from.includes(a.slug) ? "chip on" : "chip"} aria-pressed={f.free_from.includes(a.slug)} onClick={() => toggle("free_from", a.slug)}>No {a.label.toLowerCase()}</button>)}
           </div>
-          <p className="hint">⚠️ "Free from" hides recipes whose ingredients contain or may contain that allergen. It is not a safety guarantee: brands differ, and cross-contact can happen in your kitchen. Always check labels. Diet tags, nutrition and costs are estimates.</p>
+          <p className="note">"Free from" hides recipes whose ingredients contain or may contain that allergen. It is not a safety guarantee: brands differ, and cross-contact can happen in any kitchen. Always check labels. Diet tags, nutrition and costs are estimates.</p>
         </div>
       )}
 
-      {stageNote && <div className="note">{stageNote}</div>}
-      {(aud === "infants" || f.life_stage?.startsWith("infant_")) && (
-        <p className="hint">👶 Infant recipes are a separate, reviewed category: each one has a minimum age, texture and choking notes, and no honey, added salt or added sugar. Check with your pediatrician, especially about allergens.</p>
+      {stageNote && <p className="note">{stageNote}</p>}
+      {babies && (
+        <p className="hint">Infant recipes are a separate, reviewed category. Each one has a minimum age, texture and choking notes, and no honey, added salt or added sugar. Check with your pediatrician, especially about allergens.</p>
       )}
-      <p className="hint">
-        {rows === null ? "Loading…" : `${list.length} recipe${list.length === 1 ? "" : "s"}.`}
-        <span className="sw pantry" /> in pantry <span className="sw list" /> on your list. Recipes that use food about to expire rank first.
+      <p className="hint legend">
+        <span className="mono">{rows === null ? "Loading" : `${list.length} recipe${list.length === 1 ? "" : "s"}.`}</span>
+        <span className="sw pantry" /> In pantry <span className="sw sw-list" /> On your list. Recipes that use food about to expire rank first.
       </p>
-      {rows !== null && list.length === 0 && <div className="empty">No recipes match these filters.</div>}
-      <Section title="✅ Ready to cook" hint="everything is in your pantry" items={ready} />
-      <Section title="🔓 Unlocked by your list" hint="cookable once you shop" items={unlocked} />
-      <Section title="🤏 Almost there" hint="1 or 2 items away" items={close} />
-      <Section title="📖 More ideas" hint="" items={rest} />
+      {rows !== null && list.length === 0 && <div className="empty"><p>No recipes match these filters.</p></div>}
+      <Section title="Ready to cook" hint="Everything is in your pantry" items={ready} />
+      <Section title="Unlocked by your list" hint="Cookable once you shop" items={unlocked} />
+      <Section title="Almost there" hint="1 or 2 items away" items={close} />
+      <Section title="More ideas" hint="" items={rest} />
     </section>
   );
 }

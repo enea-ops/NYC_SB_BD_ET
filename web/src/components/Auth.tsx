@@ -35,21 +35,20 @@ export default function Auth() {
   return (
     <div className="auth">
       <div className="auth-hero">
-        <div className="big">🥕🛒🍳</div>
         <h1>Pantry Pal</h1>
-        <p>Build your market list, track what's in your pantry, and watch recipes unlock as you shop. Use food before it expires and plan meals for the whole family, from adults to infants.</p>
+        <p>Build your market list, track what’s in your pantry, and see which recipes you can cook as you shop. Use food before it expires and plan meals for the whole family, from adults to infants.</p>
       </div>
-      <form className="card auth-card" onSubmit={submit}>
+      <form className="auth-card" onSubmit={submit}>
         <h2>{mode === "up" ? "Create your kitchen" : "Welcome back"}</h2>
-        <input type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <input type="password" placeholder="Password (6+ characters)" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
-        <button className="primary" disabled={busy}>{mode === "up" ? "Sign up" : "Sign in"}</button>
+        <label>Email<input type="email" name="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+        <label>Password<input type="password" name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} placeholder="6+ characters" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+        <button type="submit" className="primary" disabled={busy}>{mode === "up" ? "Sign up" : "Sign in"}</button>
         <button type="button" className="ghost" onClick={() => setMode(mode === "up" ? "in" : "up")}>
           {mode === "up" ? "Have an account? Sign in" : "New here? Create an account"}
         </button>
         <div className="divider">or</div>
         <button type="button" onClick={guest} disabled={busy}>Try it as a guest</button>
-        {msg && <p className="note">{msg}</p>}
+        {msg && <p className="note" role="status">{msg}</p>}
       </form>
     </div>
   );
