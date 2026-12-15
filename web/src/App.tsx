@@ -40,8 +40,13 @@ export default function App() {
   const [live, setLive] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    // Guest (anonymous) access was removed: sign out any guest session left in the browser.
+    const accept = (s: Session | null) => {
+      if (s?.user.is_anonymous) { supabase.auth.signOut(); return null; }
+      return s;
+    };
+    supabase.auth.getSession().then(({ data }) => { setSession(accept(data.session)); setReady(true); });
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(accept(s)));
     return () => data.subscription.unsubscribe();
   }, []);
 

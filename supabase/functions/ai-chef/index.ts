@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
       global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
     });
     const { data: { user }, error: authErr } = await supabase.auth.getUser();
-    if (authErr || !user) return json({ error: "Please sign in." }, 401);
+    if (authErr || !user || user.is_anonymous) return json({ error: "Please sign in with an account." }, 401);
 
     const body = await req.json();
     const household = body.household_id as string;

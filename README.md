@@ -23,7 +23,7 @@ Tote & Table is a market-list and pantry app where **recipes unlock as your shop
 
 | Product | How |
 |---|---|
-| **Auth** | Email/password and guest (anonymous) sign-in. A trigger gives every new user a household. |
+| **Auth** | Email/password accounts (no guest access). A trigger gives every new user a household. |
 | **Database + RLS** | Households, pantry, list, recipes, meal plan. Every table is protected by row-level security scoped to household membership. Matching logic (`recipe_matches`) runs in Postgres. |
 | **Realtime** | `postgres_changes` on list, pantry, plan and alerts keeps every household member in sync. |
 | **Edge Functions** | `ai-chef` calls Claude for recipe ideas and photo scanning, acting as the signed-in user so RLS still applies. |
@@ -81,5 +81,5 @@ Add an `ANTHROPIC_API_KEY` secret under **Edge Functions → Secrets** in the Su
 
 ### Optional dashboard toggles for demos
 
-- **Authentication → Sign In / Providers → Allow anonymous sign-ins** enables "Try it as a guest".
+- Keep **Authentication → Sign In / Providers → Allow anonymous sign-ins** off. Guest access was removed, and the database refuses anonymous sessions anyway.
 - Turning off **Confirm email** lets new accounts sign in instantly.
