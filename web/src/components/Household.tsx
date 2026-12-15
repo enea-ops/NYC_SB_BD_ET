@@ -31,24 +31,24 @@ export default function Household({ ctx, onJoined }: { ctx: Ctx; onJoined: () =>
 
   return (
     <section className="two-col">
-      <div className="card">
-        <h3>🏠 Your household</h3>
-        <div className="row gap"><input value={name} onChange={(e) => setName(e.target.value)} /><button onClick={rename}>Rename</button></div>
-        <p>Invite code</p>
-        <div className="code">{house?.invite_code}</div>
+      <div className="panel">
+        <h2>Your household</h2>
+        <div className="row gap"><input aria-label="Household name" className="grow" value={name} onChange={(e) => setName(e.target.value)} /><button type="button" onClick={rename}>Rename</button></div>
+        <h3>Invite code</h3>
+        <div className="ticket"><span className="ticket-stub">Code</span><span className="code">{house?.invite_code}</span></div>
         <p className="muted small">Share this code with your partner or roommates. Everyone sees the same pantry, market list and meal plan, updated live.</p>
-        <h4>Members</h4>
-        <ul>{members.map((m) => <li key={m.user_id}>{m.display_name ?? "member"}</li>)}</ul>
+        <h3>Members</h3>
+        <ul className="members">{members.map((m) => <li key={m.user_id}>{m.display_name ?? "member"}</li>)}</ul>
       </div>
-      <div className="card">
-        <h3>🔑 Join a household</h3>
+      <div className="panel">
+        <h2>Join a household</h2>
         <form className="row gap" onSubmit={join}>
-          <input placeholder="Invite code" value={code} onChange={(e) => setCode(e.target.value)} />
-          <button className="primary">Join</button>
+          <input aria-label="Invite code" className="grow mono" placeholder="Invite code" value={code} onChange={(e) => setCode(e.target.value)} />
+          <button type="submit" className="primary">Join</button>
         </form>
         <hr />
         <p className="muted small">Signed in as {me}</p>
-        <button className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
     </section>
   );

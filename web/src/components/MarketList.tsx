@@ -46,32 +46,38 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <div className="stats">
-        <div className="stat"><b>{items.length}</b><span>on the list</span></div>
-        <div className="stat good"><b>{unlock.now}</b><span>recipes you can cook now</span></div>
-        <button className="stat action" onClick={() => ctx.go("recipes")}><b>{unlock.after}</b><span>unlocked once you shop →</span></button>
+      <div className="summary">
+        <div className="figure"><b>{items.length}</b><span>on the list</span></div>
+        <div className="figure signal"><b>{unlock.now}</b><span>recipes you can cook now</span></div>
+        <button type="button" className="figure" onClick={() => ctx.go("recipes")}><b>{unlock.after}</b><span>cookable once you shop</span></button>
       </div>
-      <form className="card addrow" onSubmit={add}>
-        <input list="ingredient-names" placeholder="Add to list, e.g. spinach" value={name} onChange={(e) => setName(e.target.value)} />
-        <input placeholder="Qty" value={qty} onChange={(e) => setQty(e.target.value)} className="qty" />
-        <button className="primary">Add</button>
-      </form>
-      <p className="hint">Shared live with your household. Tick an item when it's in your basket and it moves to the pantry with an expiry date.</p>
-      {items.length === 0 && <p className="empty">Your list is empty. Add items here, or use "Add missing to list" on any recipe.</p>}
-      {cats.map((c) => (
-        <div key={c} className="card list-group">
-          <h4>{c}</h4>
-          {groups.get(c)!.map((i) => (
-            <div key={i.id} className="list-row">
-              <button className="tick" onClick={() => bought(i)} title="Bought it">◯</button>
-              <span className="emoji-sm">{i.ingredients.emoji}</span>
-              <span className="grow">{i.ingredients.name} {i.quantity && <small>· {i.quantity}</small>}
-                {i.for_recipe && <small className="muted"> for {i.for_recipe}</small>}</span>
-              <button className="ghost sm" onClick={() => remove(i.id)}>✕</button>
+      <div className="col gap">
+        <form className="addrow" onSubmit={add}>
+          <input list="ingredient-names" aria-label="Item" placeholder="Add to list, e.g. spinach" value={name} onChange={(e) => setName(e.target.value)} />
+          <input aria-label="Quantity" placeholder="Qty" value={qty} onChange={(e) => setQty(e.target.value)} className="qty" />
+          <button type="submit" className="primary">Add</button>
+        </form>
+        <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry with an expiry date.</p>
+      </div>
+      {items.length === 0 && <p className="empty">Your list is empty. Add items here, or use “Add missing to list” on any recipe.</p>}
+      {items.length > 0 && (
+        <div className="panel list">
+          {cats.map((c) => (
+            <div key={c} className="list-group">
+              <h2>{c}</h2>
+              {groups.get(c)!.map((i) => (
+                <div key={i.id} className="list-row">
+                  <button type="button" className="tick" onClick={() => bought(i)} title="Bought it" aria-label={`Bought ${i.ingredients.name}`} />
+                  <span className="tile" aria-hidden="true">{i.ingredients.emoji}</span>
+                  <span className="grow">{i.ingredients.name}{i.quantity && <small>{i.quantity}</small>}
+                    {i.for_recipe && <small className="for">for {i.for_recipe}</small>}</span>
+                  <button type="button" className="ghost sm" onClick={() => remove(i.id)} aria-label={`Remove ${i.ingredients.name}`}>Remove</button>
+                </div>
+              ))}
             </div>
           ))}
         </div>
-      ))}
+      )}
     </section>
   );
 }

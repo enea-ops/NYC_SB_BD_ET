@@ -30,33 +30,38 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
 
   const shift = (n: number) => { const d = new Date(start); d.setDate(d.getDate() + n); setStart(d); };
 
+  const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const todayKey = isoDate(new Date());
+
   return (
     <section>
-      <div className="row gap wrap">
-        <button className="ghost" onClick={() => shift(-7)}>← Prev</button>
-        <b>{days[0].toLocaleDateString(undefined, { month: "short", day: "numeric" })} – {days[6].toLocaleDateString(undefined, { month: "short", day: "numeric" })}</b>
-        <button className="ghost" onClick={() => shift(7)}>Next →</button>
+      <div className="toolbar">
+        <button type="button" className="ghost" onClick={() => shift(-7)}>Previous week</button>
+        <b className="range">{fmt(days[0])} to {fmt(days[6])}</b>
+        <button type="button" className="ghost" onClick={() => shift(7)}>Next week</button>
         <span className="grow" />
-        <button className="primary" onClick={shopForWeek} disabled={!entries.length}>🛒 Shop for this week</button>
+        <button type="button" className="primary" onClick={shopForWeek} disabled={!entries.length}>Shop for this week</button>
       </div>
-      <p className="hint">Add meals from the Recipes tab or the AI chef with "Plan". Each meal can be for adults, kids, toddlers or infants.</p>
+      <p className="hint">Add meals from the Recipes tab or the AI chef with “Plan”. Each meal can be for adults, kids, toddlers or infants.</p>
       <div className="week">
         {days.map((d) => {
           const key = isoDate(d);
           return (
-            <div key={key} className="day card">
-              <h4>{d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</h4>
+            <div key={key} className={`day d${d.getDay()}${key === todayKey ? " today" : ""}`}>
+              <h2>{d.toLocaleDateString(undefined, { weekday: "short" })}<small>{fmt(d)}</small></h2>
               {MEALS.map((m) => {
                 const list = entries.filter((e) => e.day === key && e.meal_type === m);
                 return (
                   <div key={m} className="slot">
                     <div className="slot-label">{MEAL_LABEL[m]}</div>
-                    {list.length === 0 && <div className="muted small">—</div>}
+                    {list.length === 0 && <div className="slot-empty">Nothing planned</div>}
                     {list.map((e) => (
                       <div key={e.id} className="planned">
                         <span>{e.recipes.emoji} {e.recipes.title}</span>
-                        <small className="muted">{AUDIENCE_LABEL[e.audience]}</small>
-                        <button className="ghost sm" onClick={() => remove(e.id)}>✕</button>
+                        <div className="planned-foot">
+                          <small>{AUDIENCE_LABEL[e.audience]}</small>
+                          <button type="button" className="ghost sm" onClick={() => remove(e.id)} aria-label={`Remove ${e.recipes.title}`}>Remove</button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -66,7 +71,7 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
           );
         })}
       </div>
-      {!entries.length && <p className="empty">Nothing planned yet. <button className="link" onClick={() => ctx.go("recipes")}>Browse recipes</button></p>}
+      {!entries.length && <p className="empty">Nothing planned yet. <button type="button" className="link" onClick={() => ctx.go("recipes")}>Browse recipes</button></p>}
     </section>
   );
 }

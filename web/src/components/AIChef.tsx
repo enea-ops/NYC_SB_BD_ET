@@ -35,33 +35,33 @@ export default function AIChef({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <div className="card chef">
-        <h3>✨ AI chef</h3>
-        <p className="muted">Looks at your pantry (soonest-expiring first) and your market list, then invents meals that waste nothing. Runs in a Supabase Edge Function.</p>
-        <div className="chips">{MEALS.map((m) => <button key={m} className={meal === m ? "chip on" : "chip"} onClick={() => setMeal(m)}>{MEAL_LABEL[m]}</button>)}</div>
-        <div className="chips">{AUDIENCES.map((a) => <button key={a} className={aud === a ? "chip on" : "chip"} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}</div>
-        <input placeholder="Anything else? e.g. vegetarian, under 20 minutes, no dairy" value={notes} onChange={(e) => setNotes(e.target.value)} />
-        <button className="primary" onClick={ask} disabled={busy}>{busy ? "Cooking up ideas… (about 20 seconds)" : "Suggest meals"}</button>
-        {error && <p className="note">⚠️ {error}</p>}
+      <div className="tray chef">
+        <h2>AI chef</h2>
+        <p>Looks at your pantry (soonest-expiring first) and your market list, then invents meals that waste nothing. Runs in a Supabase Edge Function.</p>
+        <div className="chips" role="group" aria-label="Meal">{MEALS.map((m) => <button type="button" key={m} className={meal === m ? "chip on" : "chip"} aria-pressed={meal === m} onClick={() => setMeal(m)}>{MEAL_LABEL[m]}</button>)}</div>
+        <div className="chips" role="group" aria-label="Who it is for">{AUDIENCES.map((a) => <button type="button" key={a} className={aud === a ? "chip on" : "chip"} aria-pressed={aud === a} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}</div>
+        <input aria-label="Anything else?" placeholder="Anything else? e.g. vegetarian, under 20 minutes, no dairy" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <button type="button" className="primary" onClick={ask} disabled={busy}>{busy ? "Cooking up ideas… (about 20 seconds)" : "Suggest meals"}</button>
+        {error && <p className="note error" role="alert">{error}</p>}
       </div>
       <div className="recipes">
         {ideas.map((r, i) => (
           <div key={i} className="recipe">
             <div className="recipe-head">
-              <div className="emoji big">{r.emoji}</div>
+              <div className="tile lg" aria-hidden="true">{r.emoji}</div>
               <div className="grow">
-                <div className="name">{r.title}</div>
-                <div className="meta muted">{r.meal_type} · {r.minutes} min · serves {r.servings}</div>
+                <h3 className="name">{r.title}</h3>
+                <div className="meta"><span className="cap">{r.meal_type}</span><span className="mono">{r.minutes} min</span><span>serves {r.servings}</span></div>
               </div>
             </div>
             <p className="small">{r.description}</p>
-            {r.uses_expiring.length > 0 && <div className="pill urgent block">♻️ Uses up: {r.uses_expiring.join(", ")}</div>}
+            {r.uses_expiring.length > 0 && <div className="uses"><b>Uses up:</b> {r.uses_expiring.join(", ")}</div>}
             <p className="small muted">{r.why}</p>
             <div className="detail">
               <ul>{r.ingredients.map((x) => <li key={x.name}>{x.name} <small className="muted">{x.quantity}</small></li>)}</ul>
               <ol>{r.steps.map((s, j) => <li key={j}>{s}</li>)}</ol>
             </div>
-            <button className="sm primary" disabled={saved.has(i)} onClick={() => save(i)}>{saved.has(i) ? "Saved ✓" : "💾 Save to cookbook"}</button>
+            <button type="button" className="sm primary" disabled={saved.has(i)} onClick={() => save(i)}>{saved.has(i) ? "Saved" : "Save to cookbook"}</button>
           </div>
         ))}
       </div>

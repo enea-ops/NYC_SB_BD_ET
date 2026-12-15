@@ -1,0 +1,15 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "dose",
+  "axes": "light/grotesk-sans/chromatic-green",
+  "nav": "top bar with text tab row",
+  "signature": "pantry shelf as pharmacy labels with use-by stamps; week as a pill organiser",
+  "waived": [],
+  "prompt": "redesign the pantry app",
+  "date": "2026-12-15"
+ }
+]

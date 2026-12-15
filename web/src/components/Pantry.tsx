@@ -83,63 +83,68 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <div className="stats">
-        <div className="stat"><b>{items.length}</b><span>items in pantry</span></div>
-        <div className="stat warn"><b>{soon.length}</b><span>use in the next 3 days</span></div>
-        <button className="stat action" onClick={() => ctx.go("recipes")}><b>📖</b><span>What can I cook?</span></button>
+      <div className="summary">
+        <div className="figure"><b>{items.length}</b><span>items in pantry</span></div>
+        <div className="figure signal"><b>{soon.length}</b><span>use in the next 3 days</span></div>
+        <span className="spacer" />
+        <button type="button" onClick={() => ctx.go("recipes")}>What can I cook?</button>
       </div>
 
       {alerts.length > 0 && (
-        <div className="card alerts">
-          <h3>⏰ Expiry alerts <small>(checked nightly by Supabase Cron)</small></h3>
+        <div className="panel alerts">
+          <div className="panel-head"><h2>Expiry alerts</h2><small>Checked nightly by Supabase Cron</small></div>
           {alerts.map((a) => (
-            <div key={a.id} className="alert-row"><span>{a.message}</span><button className="ghost sm" onClick={() => dismiss(a.id)}>dismiss</button></div>
+            <div key={a.id} className="alert-row"><span>{a.message}</span><button type="button" className="ghost sm" onClick={() => dismiss(a.id)}>Dismiss</button></div>
           ))}
         </div>
       )}
 
-      <form className="card addrow" onSubmit={add}>
-        <input list="ingredient-names" placeholder="Add an item, e.g. strawberries" value={name} onChange={(e) => setName(e.target.value)} />
-        <input placeholder="Qty (optional)" value={qty} onChange={(e) => setQty(e.target.value)} className="qty" />
-        <input type="date" value={exp} onChange={(e) => setExp(e.target.value)} title="Expiry (auto-filled if blank)" />
-        <button className="primary">Add</button>
-      </form>
-      <div className="row gap">
-        <button onClick={() => fileRef.current?.click()} disabled={scanning}>{scanning ? "Reading photo…" : "📸 Scan receipt or fridge photo"}</button>
-        <button className="ghost" onClick={sweep}>⏰ Run expiry check now</button>
-        <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
+      <div className="col gap">
+        <form className="addrow" onSubmit={add}>
+          <input list="ingredient-names" aria-label="Item" placeholder="Add an item, e.g. strawberries" value={name} onChange={(e) => setName(e.target.value)} />
+          <input aria-label="Quantity" placeholder="Qty (optional)" value={qty} onChange={(e) => setQty(e.target.value)} className="qty" />
+          <input type="date" aria-label="Use by" value={exp} onChange={(e) => setExp(e.target.value)} title="Expiry (auto-filled if blank)" />
+          <button type="submit" className="primary">Add</button>
+        </form>
+        <div className="actions">
+          <button type="button" onClick={() => fileRef.current?.click()} disabled={scanning}>{scanning ? "Reading photo…" : "Scan receipt or fridge photo"}</button>
+          <button type="button" className="ghost" onClick={sweep}>Run expiry check now</button>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
+        </div>
       </div>
 
       {scanned && (
-        <div className="card">
-          <h3>Found {scanned.length} items. Add them to the pantry?</h3>
+        <div className="panel">
+          <div className="panel-head"><h2>Found {scanned.length} items. Add them to the pantry?</h2></div>
           {scanned.map((s, i) => (
             <label key={i} className="check-row">
               <input type="checkbox" checked={s.keep} onChange={() => setScanned(scanned.map((x, j) => j === i ? { ...x, keep: !x.keep } : x))} />
-              <span>{s.name}</span> <small>{s.quantity}</small> <small className="muted">~{s.shelf_life_days} days</small>
+              <span>{s.name}</span> <small className="mono">{s.quantity}</small> <small className="muted mono">~{s.shelf_life_days} days</small>
             </label>
           ))}
-          <div className="row gap"><button className="primary" onClick={addScanned}>Add selected</button><button className="ghost" onClick={() => setScanned(null)}>Cancel</button></div>
+          <div className="row gap"><button type="button" className="primary" onClick={addScanned}>Add selected</button><button type="button" className="ghost" onClick={() => setScanned(null)}>Cancel</button></div>
         </div>
       )}
 
-      <div className="grid">
+      <div className="shelf">
         {items.length === 0 && <p className="empty">Your pantry is empty. Add what you have, or tick items off your market list and they land here automatically.</p>}
         {items.map((i) => {
           const f = freshness(i.expires_on);
           return (
-            <div key={i.id} className={`item ${f.cls}`}>
-              <div className="emoji">{i.ingredients.emoji}</div>
-              <div className="grow">
-                <div className="name">{i.ingredients.name} {i.quantity && <small>· {i.quantity}</small>}</div>
-                <div className="meta">
-                  <span className={`pill ${f.cls}`}>{f.label}</span>
-                  <input type="date" className="mini-date" value={i.expires_on ?? ""} onChange={(e) => setExpiry(i.id, e.target.value)} />
+            <div key={i.id} className={`label is-${f.cls}`}>
+              <div className="label-main">
+                <div className="tile" aria-hidden="true">{i.ingredients.emoji}</div>
+                <div className="grow">
+                  <div className="name">{i.ingredients.name} {i.quantity && <small>{i.quantity}</small>}</div>
+                  <span className={`use is-${f.cls}`}>{f.label}</span>
                 </div>
               </div>
-              <div className="col">
-                <button className="ghost sm" title="Used it" onClick={() => remove(i.id, i.ingredients.name, "used up 🎉")}>✓</button>
-                <button className="ghost sm" title="Tossed it" onClick={() => remove(i.id, i.ingredients.name, "tossed")}>🗑</button>
+              <div className="label-foot">
+                <input type="date" className="mini-date" aria-label={`Use by date for ${i.ingredients.name}`} value={i.expires_on ?? ""} onChange={(e) => setExpiry(i.id, e.target.value)} />
+                <div className="actions">
+                  <button type="button" className="ghost sm" title="Used it" onClick={() => remove(i.id, i.ingredients.name, "used up")}>Used</button>
+                  <button type="button" className="ghost sm" title="Tossed it" onClick={() => remove(i.id, i.ingredients.name, "tossed")}>Tossed</button>
+                </div>
               </div>
             </div>
           );
