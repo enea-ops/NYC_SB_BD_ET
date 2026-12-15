@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type Ingredient } from "./supabase";
-import Auth from "./components/Auth";
+import Auth, { SetPassword } from "./components/Auth";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
 import Recipes from "./components/Recipes";
@@ -38,6 +38,8 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Ingredient[]>([]);
   const [live, setLive] = useState(false);
+  // True after someone opens a password reset link: they choose a new password before anything else.
+  const [recovering, setRecovering] = useState(() => /type=recovery/.test(window.location.hash));
 
   useEffect(() => {
     // Guest (anonymous) access was removed: sign out any guest session left in the browser.
@@ -46,7 +48,10 @@ export default function App() {
       return s;
     };
     supabase.auth.getSession().then(({ data }) => { setSession(accept(data.session)); setReady(true); });
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(accept(s)));
+    const { data } = supabase.auth.onAuthStateChange((e, s) => {
+      if (e === "PASSWORD_RECOVERY") setRecovering(true);
+      setSession(accept(s));
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -83,6 +88,7 @@ export default function App() {
 
   if (!ready) return <div className="splash"><Illustration name="market" className="splash-ill" />Tote &amp; Table</div>;
   if (!session) return <Auth />;
+  if (recovering) return <SetPassword onDone={() => { setRecovering(false); history.replaceState(null, "", window.location.pathname); }} />;
   if (!householdId) return <div className="splash">Setting up your kitchen…</div>;
 
   const ctx: Ctx = { householdId, version, refresh: () => setVersion((v) => v + 1), toast, catalog, go: setTab };
