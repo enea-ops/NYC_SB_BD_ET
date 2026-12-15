@@ -34,7 +34,7 @@ Pantry Pal is a market-list and pantry app where **recipes unlock as your shoppi
 
 ```
 supabase/migrations/   schema, RLS, RPC functions, cron + storage, seed data
-supabase/library/      recipe library source data (ingredients.mjs, recipes.mjs) and build.mjs, which generates the seed migration
+supabase/library/      recipe library source data (ingredients.mjs, recipes.mjs) and build.mjs, which generates the seed migrations
 supabase/functions/ai-chef/   Edge Function (Deno) for AI suggestions and photo scanning
 web/                   React + Vite + TypeScript front end
 ```
@@ -63,7 +63,7 @@ The recipe side is a normalized discovery and meal-planning database:
 
 **Licensing.** Every seeded recipe is an original written for Pantry Pal. A trigger refuses any public catalog recipe whose source can't be republished, so content from commercial sites (Allrecipes, BBC Good Food…) can't be added by mistake. Sources for USDA MyPlate (public domain) and the Wikibooks Cookbook (CC BY-SA 4.0, attribution and share-alike) are set up for future imports.
 
-To add or edit recipes: change `supabase/library/recipes.mjs` (or `ingredients.mjs`), run `node supabase/library/build.mjs`, and apply the regenerated seed migration. It upserts by title, so it is safe to re-run.
+To add or edit recipes: change `supabase/library/recipes.mjs` (or `ingredients.mjs`), run `node supabase/library/build.mjs`, and apply the regenerated seed migrations (`20261215000007` to `20261215000010`). They upsert by title, so it is safe to re-run.
 
 ## Run it locally
 
