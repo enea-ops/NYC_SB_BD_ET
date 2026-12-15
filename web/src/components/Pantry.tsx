@@ -1,8 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Ctx } from "../App";
 
-// Loaded only when the empty state shows, so the figures stay out of the main bundle.
-const Drawer = lazy(() => import("@lucasmarkes/hairline/react").then((m) => ({ default: m.Drawer })));
+import Figure, { PageHead } from "./Figure";
 import { supabase, freshness, errMsg, type PantryItem } from "../supabase";
 
 interface Alert { id: number; message: string }
@@ -86,12 +85,13 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <div className="summary">
-        <div className="figure"><b>{items.length}</b><span>items in pantry</span></div>
-        <div className="figure signal"><b>{soon.length}</b><span>use in the next 3 days</span></div>
-        <span className="spacer" />
-        <button type="button" onClick={() => ctx.go("recipes")}>What can I cook?</button>
-      </div>
+      <PageHead title="Your pantry" lede="What’s in your kitchen, soonest to expire first." figure="Drawer" label="A cabinet of drawers, one sliding out" tint="thu">
+        <div className="summary">
+          <div className="figure"><b>{items.length}</b><span>items in pantry</span></div>
+          <div className="figure signal"><b>{soon.length}</b><span>use in the next 3 days</span></div>
+          <button type="button" onClick={() => ctx.go("recipes")}>What can I cook?</button>
+        </div>
+      </PageHead>
 
       {alerts.length > 0 && (
         <div className="panel alerts">
@@ -130,7 +130,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
       )}
 
       <div className="shelf">
-        {items.length === 0 && <div className="empty"><Suspense fallback={<div className="empty-figure" />}><Drawer className="empty-figure" aria-label="An empty drawer" intensity={0.6} /></Suspense><p>Your pantry is empty. Add what you have, or tick items off your market list and they land here automatically.</p></div>}
+        {items.length === 0 && <div className="empty"><Figure name="Drawer" label="An empty drawer" className="empty-figure" /><p>Your pantry is empty. Add what you have, or tick items off your market list and they land here automatically.</p></div>}
         {items.map((i) => {
           const f = freshness(i.expires_on);
           return (

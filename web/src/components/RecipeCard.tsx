@@ -45,7 +45,7 @@ export default function RecipeCard({ r, ctx }: { r: RecipeMatch; ctx: Ctx }) {
   const pantryPct = r.needed ? Math.round((r.in_pantry / r.needed) * 100) : 100;
 
   return (
-    <div className={`recipe ${r.ready_now ? "ready" : ""}`}>
+    <div className={`recipe meal-${r.meal_type} ${r.ready_now ? "ready" : ""}`}>
       <div className="recipe-head" onClick={toggle}>
         <div className="tile lg" aria-hidden="true">{r.emoji}</div>
         <div className="grow">

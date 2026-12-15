@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Ctx } from "../App";
 import { supabase, MEALS, AUDIENCES, MEAL_LABEL, AUDIENCE_LABEL, type Meal, type Audience, type RecipeMatch } from "../supabase";
 import RecipeCard from "./RecipeCard";
+import { PageHead } from "./Figure";
 
 export default function Recipes({ ctx }: { ctx: Ctx }) {
   const [meal, setMeal] = useState<Meal | null>(null);
@@ -28,6 +29,13 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
+      <PageHead title="Recipes" lede="Ranked by what you already have and what’s about to expire." figure="Riffle" label="A tray of recipe cards; the one under the pointer stands up" tint="wed">
+        <div className="summary">
+          <div className="figure signal"><b>{ready.length}</b><span>ready to cook</span></div>
+          <div className="figure"><b>{unlocked.length}</b><span>once you shop</span></div>
+          <div className="figure"><b>{close.length}</b><span>almost there</span></div>
+        </div>
+      </PageHead>
       <div className="filters">
         <div className="chips" role="group" aria-label="Meal">
           <button type="button" className={!meal ? "chip on" : "chip"} aria-pressed={!meal} onClick={() => setMeal(null)}>All meals</button>
