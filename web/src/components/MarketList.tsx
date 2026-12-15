@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import type { Ctx } from "../App";
 
 import Figure, { PageHead } from "./Figure";
-import { supabase, errMsg, type ShoppingItem } from "../supabase";
-import { RETAILERS, STORES, download, mailto, route, toCSV, toText } from "../shopping";
+import AddItem from "./AddItem";
+import { StorageNote } from "./Storage";
+import { supabase, errMsg, ING_COLS, type ShoppingItem } from "../supabase";
+import { RETAILERS, SECTION_LABEL, STORES, download, mailto, route, sectionOf, toCSV, toText, type Section } from "../shopping";
 
-const ORDER = ["produce", "fruit", "bakery", "dairy", "meat", "seafood", "protein", "deli", "frozen", "grains", "pantry", "spices", "other"];
+// Plan view groups by store section, in a common walking order.
+const ORDER = STORES.find((s) => s.id === "any")!.order;
 
 type Mode = "list" | "store" | "online";
 const MODES: { id: Mode; label: string }[] = [
@@ -24,8 +27,6 @@ function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
 
 export default function MarketList({ ctx }: { ctx: Ctx }) {
   const [items, setItems] = useState<ShoppingItem[]>([]);
-  const [name, setName] = useState("");
-  const [qty, setQty] = useState("");
   const [unlock, setUnlock] = useState<{ now: number; after: number }>({ now: 0, after: 0 });
   const [mode, setMode] = useStored<Mode>("tote-list-mode", "list");
   const [storeId, setStoreId] = useStored<string>("tote-store", "wholefoods");
@@ -35,7 +36,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   const [finishing, setFinishing] = useState(false);
 
   useEffect(() => {
-    supabase.from("shopping_items").select("id, quantity, for_recipe, ingredients(id,name,emoji,category,shelf_life_days)")
+    supabase.from("shopping_items").select(`id, quantity, for_recipe, ingredients(${ING_COLS})`)
       .eq("household_id", ctx.householdId).order("created_at")
       .then(({ data }) => setItems((data ?? []) as unknown as ShoppingItem[]));
     supabase.rpc("recipe_matches", { p_household: ctx.householdId }).then(({ data }) => {
@@ -61,18 +62,17 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   const ids = new Set(items.map((i) => i.id));
   const inBasket = new Set(basket.filter((id) => ids.has(id)));
 
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    const { error } = await supabase.rpc("add_to_list", { p_household: ctx.householdId, p_name: name, p_quantity: qty || null });
-    if (error) return ctx.toast(errMsg(error));
-    setName(""); setQty(""); ctx.refresh();
+  async function add(name: string, qty: string | null, aisle: string | null) {
+    const { error } = await supabase.rpc("add_to_list", { p_household: ctx.householdId, p_name: name, p_quantity: qty, p_aisle: aisle });
+    if (error) { ctx.toast(errMsg(error)); return false; }
+    ctx.refresh();
+    return true;
   }
 
   async function bought(i: ShoppingItem) {
     const { error } = await supabase.rpc("mark_bought", { p_item: i.id });
     if (error) return ctx.toast(errMsg(error));
-    ctx.toast(`${i.ingredients.name} moved to your pantry with an expiry date`); ctx.refresh();
+    ctx.toast(`${i.ingredients.name} moved to your pantry`); ctx.refresh();
   }
 
   async function remove(id: string) {
@@ -94,7 +94,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
     }
     setFinishing(false);
     setBasket([]);
-    ctx.toast(failed ? `Could not move ${failed} of ${done.length} items. Please try again.` : `${done.length} items moved to your pantry with expiry dates`);
+    ctx.toast(failed ? `Could not move ${failed} of ${done.length} items. Please try again.` : `${done.length} items moved to your pantry`);
     ctx.refresh();
   }
 
@@ -110,11 +110,12 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   }
   const canShare = typeof navigator !== "undefined" && "share" in navigator;
 
-  const groups = new Map<string, ShoppingItem[]>();
+  const groups = new Map<Section, ShoppingItem[]>();
   for (const i of items) {
-    const c = i.ingredients.category; groups.set(c, [...(groups.get(c) ?? []), i]);
+    let c = sectionOf(i.ingredients); if (c === "bulk") c = "snacks";
+    groups.set(c, [...(groups.get(c) ?? []), i]);
   }
-  const cats = [...groups.keys()].sort((a, b) => (ORDER.indexOf(a) + 99) % 99 - (ORDER.indexOf(b) + 99) % 99);
+  const cats = ORDER.filter((c) => groups.has(c));
 
   const storePicker = (
     <div className="chips" role="group" aria-label="Store layout">
@@ -142,12 +143,8 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
 
       {mode === "list" && (
         <div className="col gap no-print">
-          <form className="addrow" onSubmit={add}>
-            <input list="ingredient-names" aria-label="Item" placeholder="Add to list, e.g. spinach" value={name} onChange={(e) => setName(e.target.value)} />
-            <input aria-label="Quantity" placeholder="Qty" value={qty} onChange={(e) => setQty(e.target.value)} className="qty" />
-            <button type="submit" className="primary">Add</button>
-          </form>
-          <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry with an expiry date.</p>
+          <AddItem ctx={ctx} placeholder="Add anything, e.g. spinach" onAdd={add} />
+          <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry. Tap Fridge, Freezer or Counter under an item for tips on keeping it fresh.</p>
         </div>
       )}
 
@@ -167,12 +164,15 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
           <div className="panel list">
             {cats.map((c) => (
               <div key={c} className="list-group">
-                <h2>{c}</h2>
+                <h2>{SECTION_LABEL[c]}</h2>
                 {groups.get(c)!.map((i) => (
-                  <div key={i.id} className="list-row">
+                  <div key={i.id} className="list-row has-keep">
                     <button type="button" className="tick" onClick={() => bought(i)} title="Bought it" aria-label={`Bought ${i.ingredients.name}`} />
-                    <span className="grow">{i.ingredients.name}{i.quantity && <small>{i.quantity}</small>}
-                      {i.for_recipe && <small className="for">for {i.for_recipe}</small>}</span>
+                    <div className="grow">
+                      <span>{i.ingredients.name}{i.quantity && <small>{i.quantity}</small>}
+                        {i.for_recipe && <small className="for">for {i.for_recipe}</small>}</span>
+                      <StorageNote ing={i.ingredients} guides={ctx.guides} compact />
+                    </div>
                     <button type="button" className="ghost sm" onClick={() => remove(i.id)} aria-label={`Remove ${i.ingredients.name}`}>Remove</button>
                   </div>
                 ))}

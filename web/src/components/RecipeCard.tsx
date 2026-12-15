@@ -90,7 +90,6 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
         {r.ready_now ? <span className="ready-text">Ready to cook now</span> : <span className="mono">{r.in_pantry + r.on_list}/{r.needed} ingredients{r.on_list ? ` (${r.on_list} on list)` : ""}</span>}
         {r.calories != null && <span className="mono">{r.calories} kcal · {r.protein_g} g protein</span>}
       </div>
-      {r.uses_expiring.length > 0 && <div className="uses"><b>Uses up:</b> {r.uses_expiring.join(", ")}</div>}
       {r.missing.length > 0 && <div className="muted small">Need: {r.missing.join(", ")}</div>}
       {(r.allergens?.length > 0 || r.may_contain?.length > 0) && (
         <div className="small allergen-line">

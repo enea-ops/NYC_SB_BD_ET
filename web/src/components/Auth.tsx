@@ -50,7 +50,7 @@ export default function Auth() {
       <div className="auth-hero">
         <Illustration name="market" className="auth-ill" />
         <h1>Tote &amp; Table</h1>
-        <p>Build your market list, track what’s in your pantry, and see which recipes you can cook as you shop. Use food before it expires and plan meals for the whole family, from adults to infants.</p>
+        <p>Build your market list, track what’s in your pantry, and see which recipes you can cook as you shop. Learn how to keep food fresh and plan meals for the whole family, from adults to infants.</p>
       </div>
       <form className="auth-card" onSubmit={submit}>
         <h2>{mode === "up" ? "Create your kitchen" : mode === "in" ? "Welcome back" : "Reset your password"}</h2>
