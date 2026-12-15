@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase, errMsg } from "../supabase";
+import Illustration from "./Illustrations";
 
 export default function Auth() {
   const [email, setEmail] = useState("");
@@ -35,7 +36,8 @@ export default function Auth() {
   return (
     <div className="auth">
       <div className="auth-hero">
-        <h1>Pantry Pal</h1>
+        <Illustration name="market" className="auth-ill" />
+        <h1>Tote &amp; Table</h1>
         <p>Build your market list, track what’s in your pantry, and see which recipes you can cook as you shop. Use food before it expires and plan meals for the whole family, from adults to infants.</p>
       </div>
       <form className="auth-card" onSubmit={submit}>

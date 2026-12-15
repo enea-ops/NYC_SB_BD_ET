@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Ctx } from "../App";
-import { PageHead } from "./Figure";
+import Figure, { PageHead } from "./Figure";
 import { supabase, errMsg, isoDate, MEALS, MEAL_LABEL, AUDIENCE_LABEL, type Audience, type Meal } from "../supabase";
 
 interface Entry { id: string; day: string; meal_type: Meal; audience: Audience; recipe_id: number; recipes: { title: string; emoji: string } }
@@ -36,7 +36,7 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <PageHead title="Meal plan" lede="A week of meals for everyone at the table, adults to infants" figure="Lockers" label="A bank of lockers; the one under the pointer opens" tint="fri">
+      <PageHead title="Meal plan" lede="A week of meals for everyone at the table, adults to infants" figure="table" tint="fri">
         <div className="summary">
           <div className="figure"><b>{entries.length}</b><span>meals planned this week</span></div>
           <div className="figure signal"><b>{7 - new Set(entries.map((e) => e.day)).size}</b><span>days still open</span></div>
@@ -78,7 +78,7 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
           );
         })}
       </div>
-      {!entries.length && <p className="empty">Nothing planned yet. <button type="button" className="link" onClick={() => ctx.go("recipes")}>Browse recipes</button></p>}
+      {!entries.length && <div className="empty"><Figure name="table" className="empty-figure" /><p>Nothing planned yet. <button type="button" className="link" onClick={() => ctx.go("recipes")}>Browse recipes</button></p></div>}
     </section>
   );
 }

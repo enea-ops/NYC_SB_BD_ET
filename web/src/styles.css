@@ -4,6 +4,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: P, a pantry app could be calm and generic; made the use-by date the voice (mono labels, a green stamp for cook-it-first, grey for gone) instead of a red alarm palette */
 /* Hallmark · reworded toasts "used up 🎉" to "used up" and "Enjoy! Used up N pantry item(s) 🎉" to drop the emoji, same handlers · 30a names the emoji */
 /* Hallmark · answered F4: button.chip.on is a selected filter key (mint), not a second primary action */
+/* Hallmark · waive 80 · original line drawings of a market stall, tote, pantry jars and pot in each page head · the owner asked for illustrations of markets, ingredients and kitchen things in place of the gadget figures */
 /* unslop by @heydamir (CC BY 4.0) polish pass: no emoji left in the interface (ingredient category shown as text), display weight 500, no looping motion, quieter bands, neutral recipe heads */
 @import url("./tokens.css");
 @import url("./base.css");
@@ -91,11 +92,7 @@ main > section { display: flex; flex-direction: column; gap: var(--space-lg); }
 .hint { color: var(--color-muted); font-size: var(--text-sm); max-width: 70ch; }
 .empty { padding: var(--space-xl) var(--space-lg); border: 1px dashed var(--color-rule); border-radius: var(--radius-card); color: var(--color-muted); text-align: center; grid-column: 1 / -1; }
 .empty p { margin-inline: auto; max-width: 52ch; }
-.empty-figure {
-  display: block; width: min(100%, 240px); aspect-ratio: 5 / 4; margin: 0 auto var(--space-md);
-  --hairline-plate: var(--color-paper); --hairline-hi: var(--color-accent); --hairline-edge: var(--color-ink-2);
-  --hairline-mid: var(--color-muted); --hairline-lo: var(--color-rule); --hairline-stroke: 1;
-}
+.ill.empty-figure { width: min(100%, 220px); margin: 0 auto var(--space-md); }
 .note { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-input); background: var(--color-paper-3); color: var(--color-ink); font-size: var(--text-sm); }
 .note.error { background: color-mix(in oklab, var(--color-error) 10%, var(--color-paper)); color: var(--color-ink); box-shadow: inset 3px 0 0 var(--color-error); }
 hr { border: 0; border-top: 1px solid var(--color-rule); margin: var(--space-md) 0; }
@@ -134,11 +131,33 @@ button.figure:hover span { color: var(--color-ink); text-decoration: underline; 
 .page-head .lead { font-size: var(--text-lg); color: var(--color-ink-2); max-width: 44ch; }
 .page-head .summary { margin-top: var(--space-md); padding: 0; border: 0; align-items: center; }
 .page-head .summary .figure span { color: var(--color-ink-2); }
-.page-figure {
-  position: relative; z-index: 1; width: 100%; aspect-ratio: 5 / 4;
-  --hairline-plate: var(--band); --hairline-hi: var(--color-accent-deep); --hairline-edge: var(--color-ink);
-  --hairline-mid: var(--color-ink-2); --hairline-lo: color-mix(in oklab, var(--color-ink) 28%, var(--band)); --hairline-stroke: 1;
-}
+.ill.page-figure { position: relative; z-index: 1; width: 100%; max-width: 300px; justify-self: end; }
+
+/* ---------- illustrations: original line drawings, coloured from the tokens ---------- */
+.ill { display: block; width: 100%; height: auto; overflow: visible; }
+.ill path, .ill rect, .ill circle, .ill ellipse { fill: none; }
+.ill .ill-line { stroke: var(--color-ink-2); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ill .ill-thin { stroke: var(--color-muted); stroke-width: 1.2; stroke-linecap: round; }
+.ill .ill-accent-line { stroke: var(--color-accent); stroke-width: 3; stroke-linecap: round; }
+.ill .ill-shadow { fill: color-mix(in oklab, var(--color-ink) 7%, transparent); }
+.ill .ill-paper { fill: var(--surface); }
+.ill .ill-fill-a { fill: color-mix(in oklab, var(--glint) 55%, var(--p-thu)); }
+.ill .ill-fill-b { fill: var(--p-mon); }
+.ill .ill-fill-c { fill: var(--p-wed); }
+.ill .ill-fill-d { fill: var(--p-tue); }
+.ill .ill-leaf { fill: var(--color-accent-soft); }
+.ill .ill-accent { fill: var(--color-accent); }
+.ill g { transform-box: fill-box; transition: transform var(--dur-long) var(--ease-out), opacity var(--dur-long) var(--ease-out); }
+.ill .steam { opacity: 0.5; }
+:is(.page-head, .auth-hero):hover .ill .lift { transform: translateY(-4px); }
+:is(.page-head, .auth-hero):hover .ill .lift-2 { transition-delay: 60ms; }
+:is(.page-head, .auth-hero):hover .ill .lift-3 { transition-delay: 120ms; }
+:is(.page-head, .auth-hero):hover .ill .lift-4 { transition-delay: 180ms; }
+:is(.page-head, .auth-hero):hover .ill .lid { transform: translateY(-8px) rotate(-4deg); }
+:is(.page-head, .auth-hero):hover .ill .steam { opacity: 1; transform: translateY(-6px); }
+.ill.auth-ill { width: min(100%, 360px); margin-bottom: var(--space-lg); }
+.splash { align-content: center; justify-items: center; gap: var(--space-md); }
+.ill.splash-ill { width: 200px; }
 
 /* ---------- pantry: the shelf of labels ---------- */
 .alerts { background: var(--color-ink); color: var(--color-paper); box-shadow: none; }
@@ -294,7 +313,7 @@ button.chip.on { background: var(--color-accent-soft); color: var(--color-ink); 
 }
 @media (max-width: 45rem) {
   .page-head { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); padding: var(--space-lg) var(--space-md); min-height: 0; }
-  .page-figure { order: -1; width: min(70%, 220px); justify-self: center; }
+  .ill.page-figure { order: -1; width: min(70%, 220px); justify-self: center; }
   :root { --gutter: 16px; }
   .auth, .two-col { grid-template-columns: minmax(0, 1fr); }
   .auth { gap: var(--space-xl); align-items: start; }

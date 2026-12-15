@@ -48,7 +48,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <PageHead title="Market list" lede="One list for the whole household, updated live" figure="Basket" label="A wire basket tilting toward the pointer" tint="tue">
+      <PageHead title="Market list" lede="One list for the whole household, updated live" figure="tote" tint="tue">
         <div className="summary">
           <div className="figure"><b>{items.length}</b><span>on the list</span></div>
           <div className="figure signal"><b>{unlock.now}</b><span>recipes you can cook now</span></div>
@@ -63,7 +63,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
         </form>
         <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry with an expiry date.</p>
       </div>
-      {items.length === 0 && <div className="empty"><Figure name="Basket" label="An empty basket" className="empty-figure" /><p>Your list is empty. Add items here, or use “Add missing to list” on any recipe.</p></div>}
+      {items.length === 0 && <div className="empty"><Figure name="emptyTote" className="empty-figure" /><p>Your list is empty. Add items here, or use “Add missing to list” on any recipe.</p></div>}
       {items.length > 0 && (
         <div className="panel list">
           {cats.map((c) => (
