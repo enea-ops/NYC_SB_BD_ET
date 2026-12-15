@@ -77,6 +77,8 @@ Tote & Table is an installable home-screen web app, so it opens full screen with
 
 The app shell (pages, styles, icons, fonts) works offline. Your pantry, list and plan always load live from Supabase and are never cached by the service worker, so you never see another session's or stale household data. New deploys show up the next time you open the app with a connection.
 
+Password reset links from email open in Safari, not the home-screen app (iOS keeps their sign-ins separate). Set the new password there, then sign in with it in the home-screen app.
+
 PWA files live in `web/public/`: `manifest.webmanifest`, `sw.js` (offline shell), `icons/` (source `icon.svg`, PNGs for iOS and Android) and `splash/` (iPhone launch screens). Paths are relative, so the same build works on the GitHub Pages subpath or wrapped later with Capacitor (the service worker is skipped there).
 
 ## Run it locally
