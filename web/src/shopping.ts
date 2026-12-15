@@ -3,7 +3,7 @@
 // that shoppers can still scan quickly.
 
 import type { ShoppingItem } from "./supabase";
-import { shownQty } from "./units";
+import { shownQty } from "./storeUnits";
 
 export type Section =
   | "produce" | "bulk" | "bakery" | "deli" | "cheese" | "meat" | "seafood" | "dairy" | "fridge"

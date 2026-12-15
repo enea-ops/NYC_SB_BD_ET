@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { Ctx } from "../App";
 import type { Ingredient } from "../supabase";
 import { SECTION_LABEL, guessAisle, type Section } from "../shopping";
-import { KITCHEN, UNITS, formatAmount, formatQty, parseAmount, profileFor } from "../units";
+import { KITCHEN, UNITS, formatAmount, formatQty, parseAmount, profileFor } from "../storeUnits";
 
 // Simple singular / plural forms, mirroring public.ensure_ingredient in the database.
 export function nameForms(raw: string): string[] {

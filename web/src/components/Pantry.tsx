@@ -4,7 +4,7 @@ import type { Ctx } from "../App";
 import Figure, { PageHead } from "./Figure";
 import AddItem from "./AddItem";
 import { StorageNote, STORE_ORDER, guideFor } from "./Storage";
-import { shownQty } from "../units";
+import { shownQty } from "../storeUnits";
 import { supabase, errMsg, ING_COLS, STORE_IN_LABEL, type PantryItem, type StoreIn } from "../supabase";
 
 interface Scanned { name: string; quantity: string; category: string; shelf_life_days: number; keep: boolean }

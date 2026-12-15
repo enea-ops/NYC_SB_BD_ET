@@ -4,7 +4,7 @@ import type { Ctx } from "../App";
 import Figure, { PageHead } from "./Figure";
 import AddItem from "./AddItem";
 import { StorageNote } from "./Storage";
-import { shownQty } from "../units";
+import { shownQty } from "../storeUnits";
 import { supabase, errMsg, ING_COLS, type ShoppingItem } from "../supabase";
 import { RETAILERS, SECTION_LABEL, STORES, download, mailto, route, sectionOf, toCSV, toText, type Section } from "../shopping";
 
