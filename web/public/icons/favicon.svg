@@ -1,7 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- Tote & Table favicon: green tile, paper tote, drawn on a 32px grid so it stays crisp at 16px. -->
-  <rect width="32" height="32" rx="7" fill="#007948"/>
-  <path d="M12 12v-2a4 4 0 0 1 8 0v2" fill="none" stroke="#faf7ef" stroke-width="2.2" stroke-linecap="round"/>
-  <path d="M7 12h18l-1.6 12.4A1.8 1.8 0 0 1 21.6 26H10.4a1.8 1.8 0 0 1-1.8-1.6z" fill="#faf7ef"/>
-  <path d="M9 15h14" stroke="#007948" stroke-width="1.6" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><clipPath id="c"><rect width="32" height="32" rx="7"/></clipPath><g clip-path="url(#c)">
+<rect width="32" height="32" fill="#faf7ef"/><rect x="0" y="0" width="8" height="10" fill="#007948"/><path d="M0 10a4 4 0 0 0 8 0z" fill="#007948"/><rect x="8" y="0" width="8" height="10" fill="#fffdf1"/><path d="M8 10a4 4 0 0 0 8 0z" fill="#fffdf1"/><rect x="16" y="0" width="8" height="10" fill="#007948"/><path d="M16 10a4 4 0 0 0 8 0z" fill="#007948"/><rect x="24" y="0" width="8" height="10" fill="#fffdf1"/><path d="M24 10a4 4 0 0 0 8 0z" fill="#fffdf1"/><path d="M0 10a4 4 0 0 0 8 0a4 4 0 0 0 8 0a4 4 0 0 0 8 0a4 4 0 0 0 8 0" fill="none" stroke="#26342f" stroke-width="1.4"/>
+<path d="M13 19.5v-1a3 3 0 0 1 6 0v1" fill="none" stroke="#26342f" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M9 19.5h14l-1.2 8H10.2z" fill="#007948" stroke="#26342f" stroke-width="1.4" stroke-linejoin="round"/></g>
+<rect x=".5" y=".5" width="31" height="31" rx="6.5" fill="none" stroke="#26342f" stroke-opacity=".35"/></svg>
