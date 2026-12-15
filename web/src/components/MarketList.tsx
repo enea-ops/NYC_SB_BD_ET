@@ -1,8 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Ctx } from "../App";
 
-// Loaded only when the empty state shows, so the figures stay out of the main bundle.
-const Basket = lazy(() => import("@lucasmarkes/hairline/react").then((m) => ({ default: m.Basket })));
+import Figure, { PageHead } from "./Figure";
 import { supabase, errMsg, type ShoppingItem } from "../supabase";
 
 const ORDER = ["produce", "fruit", "bakery", "dairy", "meat", "seafood", "protein", "deli", "frozen", "grains", "pantry", "spices", "other"];
@@ -49,11 +48,13 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <div className="summary">
-        <div className="figure"><b>{items.length}</b><span>on the list</span></div>
-        <div className="figure signal"><b>{unlock.now}</b><span>recipes you can cook now</span></div>
-        <button type="button" className="figure" onClick={() => ctx.go("recipes")}><b>{unlock.after}</b><span>cookable once you shop</span></button>
-      </div>
+      <PageHead title="Market list" lede="One list for the whole household, updated live." figure="Basket" label="A wire basket tilting toward the pointer" tint="tue">
+        <div className="summary">
+          <div className="figure"><b>{items.length}</b><span>on the list</span></div>
+          <div className="figure signal"><b>{unlock.now}</b><span>recipes you can cook now</span></div>
+          <button type="button" className="figure" onClick={() => ctx.go("recipes")}><b>{unlock.after}</b><span>cookable once you shop</span></button>
+        </div>
+      </PageHead>
       <div className="col gap">
         <form className="addrow" onSubmit={add}>
           <input list="ingredient-names" aria-label="Item" placeholder="Add to list, e.g. spinach" value={name} onChange={(e) => setName(e.target.value)} />
@@ -62,7 +63,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
         </form>
         <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry with an expiry date.</p>
       </div>
-      {items.length === 0 && <div className="empty"><Suspense fallback={<div className="empty-figure" />}><Basket className="empty-figure" aria-label="An empty basket" intensity={0.6} /></Suspense><p>Your list is empty. Add items here, or use “Add missing to list” on any recipe.</p></div>}
+      {items.length === 0 && <div className="empty"><Figure name="Basket" label="An empty basket" className="empty-figure" /><p>Your list is empty. Add items here, or use “Add missing to list” on any recipe.</p></div>}
       {items.length > 0 && (
         <div className="panel list">
           {cats.map((c) => (
