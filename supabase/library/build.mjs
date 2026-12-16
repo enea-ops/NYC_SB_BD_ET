@@ -7,6 +7,7 @@
 // Batch 2 (migrations 20261216000011-15): ingredients2.mjs + recipes_usda.mjs + recipes_more*.mjs.
 // Batch 3 (migration 20261216000020): ingredients3.mjs (bigger everyday catalog, aisles, aliases) and storage.mjs (storage tips).
 // Batch 4 (migration 20261218000041): storehacks.mjs (Prepped & quick meals: store-bought shortcut recipes).
+// Batch 6 (migrations 20261219000001-6): recipes_nhlbi.mjs (NHLBI Keep the Beat, public domain) + recipes_more4-6.mjs.
 // Batch 1 and 2 output must stay byte-for-byte identical (already applied), so add new data to batch 3 files.
 import { writeFileSync } from "node:fs";
 import { ingredients as ingredients1 } from "./ingredients.mjs";
@@ -21,6 +22,10 @@ import { guides, existingGuides, SOURCE as STORAGE_SOURCE } from "./storage.mjs"
 import { ingredients as ingredients4, aliases as aliases4 } from "./ingredients4.mjs";
 import { freezer, keepLonger, SOURCE as FREEZER_SOURCE } from "./freezer.mjs";
 import { ingredients as ingredients5, recipes as hackRecipes, preparedExisting, PREPARED_GUIDE } from "./storehacks.mjs";
+import { recipes as nhlbiRecipes } from "./recipes_nhlbi.mjs";
+import { recipes as more4 } from "./recipes_more4.mjs";
+import { recipes as more5 } from "./recipes_more5.mjs";
+import { recipes as more6 } from "./recipes_more6.mjs";
 
 const recipes2 = [...usdaRecipes, ...more1, ...more2, ...more3];
 const allIngredients = [...ingredients1, ...ingredients2];
@@ -149,6 +154,30 @@ for (const r of hackRecipes) {
   for (const m of Object.keys(h.tips ?? {})) if (!(h.mk ?? []).includes(m)) errors.push(`${r.t}: tip for a market not listed: ${m}`);
   for (const it of h.items ?? []) if (!r.ing.some(([n]) => n === it)) errors.push(`${r.t}: store item is not an ingredient: ${it}`);
   if (!(h.items ?? []).length) errors.push(`${r.t}: no store items`);
+}
+// batch 6: more recipes (catalog names from every batch are allowed)
+const recipes5 = [...nhlbiRecipes, ...more4, ...more5, ...more6];
+const INF_TEX = ["puree", "mashed", "lumpy", "finger_food"];
+for (const r of recipes5) {
+  for (const [k, list] of Object.entries(SLUGS))
+    for (const v of r[k] ?? []) if (!list.split(" ").includes(v)) errors.push(`${r.t}: unknown ${k} "${v}"`);
+  if (!CUISINES.includes(r.cu)) errors.push(`${r.t}: unknown cuisine "${r.cu}"`);
+  if (!["beginner", "easy", "intermediate", "advanced"].includes(r.sk)) errors.push(`${r.t}: unknown skill "${r.sk}"`);
+  if (!r.aud.some((a) => !SLUGS.aud.split(" ").slice(8).includes(a))) errors.push(`${r.t}: needs a life-stage audience`);
+  if (titles.has(r.t.toLowerCase())) errors.push(`duplicate recipe: ${r.t}`);
+  titles.add(r.t.toLowerCase());
+  for (const [n] of r.ing) if (!names.has(n)) errors.push(`${r.t}: unknown ingredient "${n}"`);
+  for (const k of ["cat", "aud", "cu", "sk", "prep", "cook", "sv", "cost", "m", "steps", "n"])
+    if (r[k] === undefined) errors.push(`${r.t}: missing ${k}`);
+  if (r.n && (r.n.length !== 7 || r.n.some((x) => typeof x !== "number"))) errors.push(`${r.t}: nutrition needs 7 numbers`);
+  const infantAud = r.aud.some((a) => a.startsWith("infant_"));
+  if (infantAud !== !!r.inf) errors.push(`${r.t}: infant audience and safety record must go together`);
+  if (r.inf) {
+    if (!INF_TEX.includes(r.inf.tex)) errors.push(`${r.t}: unknown infant texture ${r.inf.tex}`);
+    if (r.aud.includes("infant_6_8") && r.inf.min > 8) errors.push(`${r.t}: infant_6_8 but minimum age ${r.inf.min}`);
+    for (const [n] of r.ing) if (["honey", "salt", "sugar", "milk", "whole milk"].includes(n)) errors.push(`${r.t}: infant recipe uses ${n}`);
+  }
+  if (r.source_id && !r.attribution) errors.push(`${r.t}: sourced recipe needs attribution`);
 }
 if (errors.length) {
   console.error(errors.join("\n"));
@@ -362,6 +391,38 @@ const b4 = [
 ];
 writeFileSync(`${outDir}${PART4}.sql`, b4.join("\n"));
 console.log(`Batch 4: ${ingredients4.length} ingredients, ${Object.keys(aliases4).length} aliases, freezer guidance for ${Object.keys(freezer).length} guides.`);
+
+// ---- batch 6 ----
+const NHLBI_SOURCE = [
+  "-- Source for recipes adapted from NHLBI Keep the Beat",
+  "insert into public.recipe_sources(id, name, publisher, homepage_url, license, license_url, can_republish, attribution_required, share_alike, notes) values",
+  "  ('nhlbi-keep-the-beat', 'Keep the Beat Recipes: Deliciously Healthy Family Meals', 'National Heart, Lung, and Blood Institute (NHLBI), NIH, HHS',",
+  "   'https://www.nhlbi.nih.gov/resources/keep-beat-recipes-deliciously-healthy-family-meals', 'U.S. government publication. NHLBI: \"Unless noted otherwise, information posted on the NHLBI website within the nhlbi.nih.gov domain is in the public domain.\"',",
+  "   'https://www.nhlbi.nih.gov/about/contact/trademark-branding-and-logo', true, true, false,",
+  "   'Credit NHLBI, NIH and HHS. Photos and logos are not used. Directions are rewritten and ingredients mapped to the Tote & Table catalog, so recipes are marked modified.')",
+  "on conflict (id) do nothing;",
+  "",
+];
+const PARTS5 = ["20261219000001_recipe_library_batch6_1", "20261219000002_recipe_library_batch6_2",
+  "20261219000003_recipe_library_batch6_3", "20261219000004_recipe_library_batch6_4",
+  "20261219000005_recipe_library_batch6_5", "20261219000006_recipe_library_batch6_6"];
+const header5 = (i, n) => [
+  `-- Recipe library seed, batch 6 (recipes, part ${i} of ${n}). GENERATED by supabase/library/build.mjs from recipes_nhlbi.mjs and recipes_more4-6.mjs.`,
+  "-- Do not edit by hand: change the .mjs files and rebuild. Recipes are upserted by title, so re-running is safe.",
+  "-- Originals written for Tote & Table, plus recipes adapted from NHLBI Keep the Beat (credited per recipe). Nutrition and cost are per-serving estimates.",
+  "",
+];
+{
+  const lines = recipes5.map(recipeLine);
+  const per = Math.ceil(lines.length / PARTS5.length);
+  PARTS5.forEach((name, i) => {
+    const chunk = lines.slice(i * per, (i + 1) * per);
+    const last = i === PARTS5.length - 1;
+    writeFileSync(`${outDir}${name}.sql`,
+      [...header5(i + 1, PARTS5.length), ...(i === 0 ? NHLBI_SOURCE : []), ...chunk, ...(last ? tail : [""])].join("\n"));
+  });
+}
+console.log(`Batch 6: ${recipes5.length} recipes (${nhlbiRecipes.length} NHLBI).`);
 
 console.log(`Batch 1: ${recipes1.length} recipes, ${ingredients1.length} ingredients. Batch 2: ${recipes2.length} recipes (${usdaRecipes.length} USDA), ${ingredients2.length} ingredients. Total ${allRecipes.length} recipes. Batch 3: ${ingredients3.length} ingredients, ${guides.length} storage guides, ${Object.keys(aliases).length} aliases.`);
 
