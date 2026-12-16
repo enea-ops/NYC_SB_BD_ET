@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Ctx, CookFor } from "../App";
-import { supabase, AUDIENCES, AUDIENCE_LABEL, type Audience, type RecipeMatch } from "../supabase";
+import { supabase, errMsg, AUDIENCES, AUDIENCE_LABEL, type Audience, type RecipeMatch } from "../supabase";
 import { useTaxonomy, SKILLS, SKILL_LABEL, TIME_BUCKETS, COST_LABEL } from "../library";
 import RecipeCard, { type CardRecipe } from "./RecipeCard";
 import { needsText, type GroupNeeds } from "./Needs";
@@ -18,6 +18,12 @@ const EMPTY: Filters = {
   freezer: false, basic_equipment: false,
 };
 
+interface Hide { recipe_id: number; cooked_at: string | null; hidden_until: string | null; recipes: { title: string } | null }
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+const hiddenNote = (h: Hide) =>
+  h.hidden_until === null ? (h.cooked_at ? `Cooked ${day(h.cooked_at)}, hidden` : "Hidden")
+    : `Cooked ${day(h.cooked_at ?? h.hidden_until)}, back ${day(h.hidden_until)}`;
+
 const num = (v: string) => (v === "" ? null : Number(v));
 const str = (v: string) => (v === "" ? null : v);
 
@@ -33,6 +39,8 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
   const [diners, setDiners] = useState<{ id: string; name: string }[]>([]);
   const [pickedDiners, setPickedDiners] = useState<string[]>([]);
   const [events, setEvents] = useState<{ id: string; title: string; starts_at: string }[]>([]);
+  const [hides, setHides] = useState<Hide[]>([]);
+  const [showHidden, setShowHidden] = useState(false);
   const cf = ctx.cookFor;
   const cfKey = cf.kind === "event" ? `event:${cf.event}` : cf.kind;
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -46,6 +54,23 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
     supabase.from("recipe_library").select("id,sugar_g").then(({ data }) =>
       setSugar(new Map((data ?? []).map((x) => [x.id as number, x.sugar_g as number | null]))));
   }, [ctx.householdId]);
+
+  // Recipes cooked this week or hidden: off the ranked list until they come back or are shown again
+  useEffect(() => {
+    supabase.from("recipe_hides").select("recipe_id, cooked_at, hidden_until, recipes(title)").eq("household_id", ctx.householdId)
+      .then(({ data }) => setHides(((data ?? []) as unknown as Hide[])
+        .filter((h) => h.hidden_until === null || new Date(h.hidden_until).getTime() > Date.now())));
+  }, [ctx.householdId, ctx.version]);
+
+  async function showAgain(h: Hide) {
+    // Keep when it was cooked; a recipe that was only hidden has nothing to keep
+    const q = h.cooked_at
+      ? supabase.from("recipe_hides").update({ hidden_until: new Date().toISOString() })
+      : supabase.from("recipe_hides").delete();
+    const { error } = await q.eq("household_id", ctx.householdId).eq("recipe_id", h.recipe_id);
+    if (error) return ctx.toast(errMsg(error));
+    ctx.refresh();
+  }
 
   // Who's eating: people without an account in this household, and upcoming events
   useEffect(() => {
@@ -90,7 +115,8 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
   const active = useMemo(() => Object.entries(f).filter(([k, v]) =>
     k !== "category" && k !== "query" && (Array.isArray(v) ? v.length > 0 : v !== null && v !== false)).length, [f]);
 
-  const list: CardRecipe[] = (rows ?? []).map((r) => ({ ...r, sugar_g: sugar.get(r.id) ?? null }));
+  const hiddenIds = new Set(hides.map((h) => h.recipe_id));
+  const list: CardRecipe[] = (rows ?? []).filter((r) => !hiddenIds.has(r.id)).map((r) => ({ ...r, sugar_g: sugar.get(r.id) ?? null }));
   const serves = cf.kind === "anyone" || cf.kind === "me" ? ctx.cooking.servings : Math.max(1, needs?.people ?? ctx.cooking.servings);
   const needLine = needs ? needsText(needs, tax) : "";
   const pickCookFor = (v: string) => {
@@ -104,11 +130,12 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
   const close = list.filter((r) => r.coverage < 1 && r.missing.length <= 2 && r.coverage > 0);
   const rest = list.filter((r) => !ready.includes(r) && !unlocked.includes(r) && !close.includes(r));
 
-  const Section = ({ title, hint, items }: { title: string; hint: string; items: CardRecipe[] }) =>
+  // A plain function, not a component, so cards keep their state (an open "Cooked it" form) when the list re-renders
+  const section = (title: string, hint: string, items: CardRecipe[]) =>
     items.length ? (
       <>
         <div className="section"><h2>{title}</h2>{hint && <small>{hint}</small>}</div>
-        <div className="recipes">{items.map((r) => <RecipeCard key={r.id} r={r} ctx={ctx} tax={tax} serves={serves} />)}</div>
+        <div className="recipes">{items.map((r) => <RecipeCard key={r.id} r={r} ctx={ctx} tax={tax} serves={serves} hideable />)}</div>
       </>
     ) : null;
 
@@ -244,10 +271,27 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
       {rows !== null && list.length === 0 && (
         <div className="empty"><p>{needs && needLine ? `No recipes fit everyone (${needLine}) with these filters. Try clearing filters, or cook two dishes.` : "No recipes match these filters."}</p></div>
       )}
-      <Section title="Ready to cook" hint="Everything is in your pantry" items={ready} />
-      <Section title="Unlocked by your list" hint="Cookable once you shop" items={unlocked} />
-      <Section title="Almost there" hint="1 or 2 items away" items={close} />
-      <Section title="More ideas" hint="" items={rest} />
+      {section("Ready to cook", "Everything is in your pantry", ready)}
+      {section("Unlocked by your list", "Cookable once you shop", unlocked)}
+      {section("Almost there", "1 or 2 items away", close)}
+      {section("More ideas", "", rest)}
+      {hides.length > 0 && (
+        <div className="panel hidden-recipes">
+          <button type="button" className="ghost" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>
+            Cooked and hidden ({hides.length})
+          </button>
+          {showHidden && (
+            <ul className="hidden-list">
+              {hides.map((h) => (
+                <li key={h.recipe_id} className="row gap">
+                  <span className="grow">{h.recipes?.title ?? "Recipe"}<br /><small className="muted">{hiddenNote(h)}</small></span>
+                  <button type="button" className="sm" onClick={() => showAgain(h)}>Show again</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </section>
   );
 }
