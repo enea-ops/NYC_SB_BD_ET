@@ -4,6 +4,7 @@
 
 import type { ShoppingItem } from "./supabase";
 import { shownQty } from "./storeUnits";
+import { prefText, type Prefs } from "./itemPrefs";
 
 export type Section =
   | "produce" | "bulk" | "bakery" | "deli" | "cheese" | "meat" | "seafood" | "dairy" | "fridge"
@@ -149,22 +150,34 @@ const qtyText = (i: ShoppingItem) => {
   const q = shownQty(i.ingredients, i.quantity);
   return q.main ? (q.note ? `${q.main}; ${q.note}` : q.main) : "";
 };
-const line = (i: ShoppingItem) => `${i.ingredients.name}${qtyText(i) ? ` (${qtyText(i)})` : ""}`;
+// Brand, qualities and store from the household's preferences: "Kirkland, cage free at Costco".
+const howText = (i: ShoppingItem, prefs?: Prefs) => {
+  const p = prefs?.get(i.ingredients.id);
+  if (!p) return "";
+  return [prefText(p), p.store ? `at ${p.store}` : ""].filter(Boolean).join(" ");
+};
+const line = (i: ShoppingItem, prefs?: Prefs) => {
+  const extra = [qtyText(i), howText(i, prefs)].filter(Boolean).join("; ");
+  return `${i.ingredients.name}${extra ? ` (${extra})` : ""}`;
+};
 
-export function toText(stops: Stop[], title: string, checkboxes = false): string {
+export function toText(stops: Stop[], title: string, checkboxes = false, prefs?: Prefs): string {
   const parts = [title];
   for (const s of stops) {
     parts.push("", s.label.toUpperCase());
-    for (const i of s.items) parts.push(`${checkboxes ? "[ ] " : "- "}${line(i)}`);
+    for (const i of s.items) parts.push(`${checkboxes ? "[ ] " : "- "}${line(i, prefs)}`);
   }
   return parts.join("\n");
 }
 
 const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
-export function toCSV(stops: Stop[]): string {
-  const rows = [["section", "item", "quantity", "for_recipe"]];
-  for (const s of stops) for (const i of s.items) rows.push([s.label, i.ingredients.name, qtyText(i), i.for_recipe ?? ""]);
+export function toCSV(stops: Stop[], prefs?: Prefs): string {
+  const rows = [["section", "item", "quantity", "for_recipe", "brand_and_quality", "store"]];
+  for (const s of stops) for (const i of s.items) {
+    const p = prefs?.get(i.ingredients.id);
+    rows.push([s.label, i.ingredients.name, qtyText(i), i.for_recipe ?? "", prefText(p), p?.store ?? ""]);
+  }
   return rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
 }
 

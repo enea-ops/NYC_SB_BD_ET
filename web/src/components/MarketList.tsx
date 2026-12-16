@@ -11,6 +11,8 @@ import { ChefPanel } from "./AIChef";
 import { Stepper } from "./Onboarding";
 import { shownQty } from "../storeUnits";
 import { supabase, errMsg, ING_COLS, type ShoppingItem } from "../supabase";
+import { PrefEditor, PrefLine } from "./ItemPrefs";
+import { searchTerm, storeKey, useItemPrefs } from "../itemPrefs";
 import { RETAILERS, SECTION_LABEL, STORES, download, mailto, route, sectionOf, toCSV, toText, type Section } from "../shopping";
 
 // Plan view groups by store section, in a common walking order.
@@ -38,6 +40,9 @@ function Qty({ i }: { i: ShoppingItem }) {
   return <><small>{q.main}</small>{q.note && <small className="for">{q.note}</small>}</>;
 }
 
+// Why an item is on the list: a staple, something that ran out, or a recipe.
+const forText = (f: string) => (f === "staple" ? "staple" : f === "ran out" ? "ran out" : `for ${f}`);
+
 export default function MarketList({ ctx }: { ctx: Ctx }) {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [unlock, setUnlock] = useState<{ now: number; after: number }>({ now: 0, after: 0 });
@@ -57,6 +62,13 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [confirmClear, setConfirmClear] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // Brand, store and qualities per item; group the plan by aisle or by store; shop one store's items at a time.
+  const [prefs, reloadPrefs] = useItemPrefs(ctx.householdId, ctx.version);
+  const [groupBy, setGroupBy] = useStored<"aisle" | "store">("tote-list-group", "aisle");
+  const [shopAt, setShopAt] = useStored<string>(`tote-shop-at-${ctx.householdId}`, "");
+  const [editing, setEditing] = useState<string | null>(null);
+  // Things that ran out at home and aren't on the list yet.
+  const [runouts, setRunouts] = useState<{ ingredient_id: number; ingredients: { name: string } }[]>([]);
 
   useEffect(() => {
     supabase.from("shopping_items").select(`id, quantity, for_recipe, added_by, ingredients(${ING_COLS})`)
@@ -66,6 +78,9 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
       const rows = (data ?? []) as { ready_now: boolean; coverage: number }[];
       setUnlock({ now: rows.filter((r) => r.ready_now).length, after: rows.filter((r) => r.coverage >= 1).length });
     });
+    supabase.from("pantry_runouts").select("ingredient_id, ingredients(name)").eq("household_id", ctx.householdId)
+      .order("ran_out_at", { ascending: false })
+      .then(({ data }) => setRunouts((data ?? []) as unknown as typeof runouts));
   }, [ctx.householdId, ctx.version]);
 
   // Keep the screen on while walking the store.
@@ -86,7 +101,36 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   const retailer = RETAILERS.find((r) => r.id === retailerId) ?? RETAILERS[0];
   const stops = useMemo(() => route(items, store), [items, store]);
   const ids = new Set(items.map((i) => i.id));
-  const inBasket = new Set(basket.filter((id) => ids.has(id)));
+
+  // Stores on this list (from each item's saved store), most items first.
+  const storeOf = (i: ShoppingItem) => prefs.get(i.ingredients.id)?.store ?? null;
+  const listStores = new Map<string, { name: string; n: number }>();
+  for (const i of items) {
+    const st = storeOf(i);
+    if (!st) continue;
+    const k = storeKey(st);
+    listStores.set(k, { name: listStores.get(k)?.name ?? st, n: (listStores.get(k)?.n ?? 0) + 1 });
+  }
+  const storeList = [...listStores.entries()].sort((a, b) => b[1].n - a[1].n || a[1].name.localeCompare(b[1].name));
+  // A trip to one store: that store's items plus everything with no store saved.
+  const at = listStores.has(shopAt) ? shopAt : "";
+  const tripItems = at ? items.filter((i) => { const st = storeOf(i); return !st || storeKey(st) === at; }) : items;
+  const tripStops = useMemo(() => route(tripItems, store), [tripItems, store]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tripIds = new Set(tripItems.map((i) => i.id));
+  const inBasket = new Set(basket.filter((id) => tripIds.has(id)));
+  function pickShopAt(k: string) {
+    setShopAt(k);
+    // Use the store's own walking order when we know it.
+    const name = k.replace(/[^a-z]/g, "");
+    const layout = STORES.find((l) => l.id !== "any" && (name.startsWith(l.id) || l.id.startsWith(name)));
+    setStoreId(layout ? layout.id : k ? "any" : storeId);
+  }
+  const missingRunouts = runouts.filter((r) => !items.some((i) => i.ingredients.id === r.ingredient_id));
+  async function addRunouts(idsToAdd: number[] | null) {
+    const { data, error } = await supabase.rpc("add_runouts_to_list", { p_household: ctx.householdId, p_ingredients: idsToAdd });
+    if (error) return ctx.toast(errMsg(error));
+    ctx.toast(`Added ${data} item${data === 1 ? "" : "s"} you ran out of`); ctx.refresh();
+  }
 
   async function add(name: string, qty: string | null, aisle: string | null) {
     const { error } = await supabase.rpc("add_to_list", { p_household: ctx.householdId, p_name: name, p_quantity: qty, p_aisle: aisle });
@@ -129,7 +173,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   }
 
   async function finishTrip() {
-    const done = items.filter((i) => inBasket.has(i.id));
+    const done = tripItems.filter((i) => inBasket.has(i.id));
     if (!done.length) return;
     setFinishing(true);
     let failed = 0;
@@ -145,7 +189,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
 
   // ---------- exports ----------
   const title = `Market list for ${store.id === "any" ? "the store" : store.name}`;
-  const plain = () => toText(stops, title);
+  const plain = () => toText(stops, title, false, prefs);
   async function copy() {
     try { await navigator.clipboard.writeText(plain()); ctx.toast("List copied. Paste it into Notes, Reminders or a message."); }
     catch { ctx.toast("Could not copy. Try Share or Email instead."); }
@@ -161,6 +205,17 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
     groups.set(c, [...(groups.get(c) ?? []), i]);
   }
   const cats = ORDER.filter((c) => groups.has(c));
+  // Plan view sections: aisles in walking order, or one per store (items with no store last), aisles within each.
+  const aisleRank = (i: ShoppingItem) => { const c = sectionOf(i.ingredients); return ORDER.indexOf(c === "bulk" ? "snacks" : c); };
+  const planGroups: { key: string; title: string; note?: string; items: ShoppingItem[] }[] = groupBy === "store"
+    ? [...storeList.map(([k, v]) => ({ key: k, title: v.name, note: `${v.n} item${v.n === 1 ? "" : "s"}`,
+        items: items.filter((i) => { const st = storeOf(i); return st && storeKey(st) === k; }) })),
+       { key: "", title: storeList.length ? "Any store" : "No store saved yet",
+         note: storeList.length ? "No store saved" : "Tap Brand & store on an item to say where you buy it",
+         items: items.filter((i) => !storeOf(i)) }]
+        .filter((g) => g.items.length)
+        .map((g) => ({ ...g, items: [...g.items].sort((a, b) => aisleRank(a) - aisleRank(b) || a.ingredients.name.localeCompare(b.ingredients.name)) }))
+    : cats.map((c) => ({ key: c, title: SECTION_LABEL[c], items: groups.get(c)! }));
 
   const storePicker = (
     <div className="chips" role="group" aria-label="Store layout">
@@ -202,6 +257,15 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
           </div>
           {panel === "quick" && <QuickStart ctx={ctx} people={people} kids={Math.min(kids, people)} onList={new Set(items.map((i) => i.ingredients.name))} onDone={() => setPanel(null)} />}
           {panel === "chef" && <div className="panel"><ChefPanel ctx={ctx} focus="list" people={people} /></div>}
+          {missingRunouts.length > 0 && (
+            <div className="ran-out-nudge" role="group" aria-label="You ran out of">
+              <span className="export-label">Ran out at home</span>
+              {missingRunouts.slice(0, 12).map((r) => (
+                <button type="button" key={r.ingredient_id} className="chip" onClick={() => addRunouts([r.ingredient_id])} aria-label={`Add ${r.ingredients.name} to the list`}>+ {r.ingredients.name}</button>
+              ))}
+              {missingRunouts.length > 1 && <button type="button" className="primary sm" onClick={() => addRunouts(null)}>Add all {missingRunouts.length}</button>}
+            </div>
+          )}
           <UnlockIdeas ctx={ctx} people={people} kids={Math.min(kids, people)} />
           <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry. Tap Fridge, Freezer or Counter under an item for tips on keeping it fresh.</p>
         </div>
@@ -222,8 +286,8 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
             <button type="button" className="sm" onClick={copy}>Copy</button>
             {canShare && <button type="button" className="sm" onClick={share}>Share</button>}
             <a className="button sm" href={mailto(title, plain())}>Email</a>
-            <button type="button" className="sm" onClick={() => download("market-list.csv", toCSV(stops), "text/csv")}>CSV</button>
-            <button type="button" className="sm" onClick={() => download("market-list.txt", toText(stops, title, true), "text/plain")}>Checklist file</button>
+            <button type="button" className="sm" onClick={() => download("market-list.csv", toCSV(stops, prefs), "text/csv")}>CSV</button>
+            <button type="button" className="sm" onClick={() => download("market-list.txt", toText(stops, title, true, prefs), "text/plain")}>Checklist file</button>
             <button type="button" className="sm" onClick={() => window.print()}>Print</button>
           </div>
           <div className="export tidy no-print" aria-label="Remove items">
@@ -246,24 +310,34 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
               <button type="button" className="sm ghost" onClick={() => { setSelecting(false); setSelected([]); }}>Done</button>
             </>}
           </div>
+          <div className="chips no-print" role="group" aria-label="Group the list">
+            <button type="button" className={`chip ${groupBy === "aisle" ? "on" : ""}`} aria-pressed={groupBy === "aisle"} onClick={() => setGroupBy("aisle")}>By aisle</button>
+            <button type="button" className={`chip ${groupBy === "store" ? "on" : ""}`} aria-pressed={groupBy === "store"} onClick={() => setGroupBy("store")}>By store</button>
+          </div>
           <div className="panel list">
-            {cats.map((c) => (
-              <div key={c} className="list-group">
-                <h2>{SECTION_LABEL[c]}</h2>
-                {groups.get(c)!.map((i) => selecting ? (
+            {planGroups.map((g) => (
+              <div key={g.key} className="list-group">
+                <h2>{g.title}{g.note && <small>{g.note}</small>}</h2>
+                {g.items.map((i) => selecting ? (
                   <label key={i.id} className={`list-row pick-row ${picked.has(i.id) ? "picked" : ""}`}>
                     <input type="checkbox" checked={picked.has(i.id)} onChange={() => togglePick(i.id)} aria-label={`Select ${i.ingredients.name}`} />
                     <span className="grow">{i.ingredients.name}<Qty i={i} />
-                      {i.for_recipe && <small className="for">{i.for_recipe === "staple" ? "staple" : `for ${i.for_recipe}`}</small>}</span>
+                      {i.for_recipe && <small className="for">{forText(i.for_recipe)}</small>}</span>
                   </label>
                 ) : (
                   <div key={i.id} className="list-row has-keep">
                     <button type="button" className="tick" onClick={() => bought(i)} title="Bought it" aria-label={`Bought ${i.ingredients.name}`} />
                     <div className="grow">
                       <span>{i.ingredients.name}<Qty i={i} />
-                        {i.for_recipe && <small className="for">{i.for_recipe === "staple" ? "staple" : `for ${i.for_recipe}`}</small>}
+                        {i.for_recipe && <small className="for">{forText(i.for_recipe)}</small>}
                         <Who people={ctx.people} id={i.added_by} /></span>
-                      <StorageNote ing={i.ingredients} guides={ctx.guides} compact />
+                      <PrefLine pref={prefs.get(i.ingredients.id)} />
+                      <div className="row-links">
+                        <StorageNote ing={i.ingredients} guides={ctx.guides} compact />
+                        <button type="button" className="link sm no-print" aria-expanded={editing === i.id} onClick={() => setEditing(editing === i.id ? null : i.id)}
+                          aria-label={`Brand and store for ${i.ingredients.name}`}>{prefs.has(i.ingredients.id) ? "Change brand & store" : "Brand & store"}</button>
+                      </div>
+                      {editing === i.id && <PrefEditor ctx={ctx} ing={i.ingredients} prefs={prefs} onDone={(saved) => { setEditing(null); if (saved) reloadPrefs(); }} />}
                     </div>
                     <button type="button" className="ghost sm" onClick={() => remove(i.id)} aria-label={`Remove ${i.ingredients.name}`}>Remove</button>
                   </div>
@@ -277,18 +351,28 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
       {items.length > 0 && mode === "store" && (
         <div className="col gap">
           <div className="no-print col gap">
+            {storeList.length > 0 && (
+              <div className="chips" role="group" aria-label="Which store are you at?">
+                <span className="export-label">Shopping at</span>
+                <button type="button" className={`chip ${!at ? "on" : ""}`} aria-pressed={!at} onClick={() => setShopAt("")}>Everything</button>
+                {storeList.map(([k, v]) => (
+                  <button type="button" key={k} className={`chip ${at === k ? "on" : ""}`} aria-pressed={at === k} onClick={() => pickShopAt(k)}>{v.name} ({v.n})</button>
+                ))}
+              </div>
+            )}
+            {at && <p className="hint">Showing what you get at {listStores.get(at)!.name}, plus anything with no store saved. Other stores’ items stay on the list for their trip.</p>}
             {storePicker}
             <p className="hint">{store.note} Your branch may differ.</p>
           </div>
           <div className="trip-bar no-print" role="status">
-            <div className="trip-progress" aria-hidden="true"><span style={{ width: `${(inBasket.size / items.length) * 100}%` }} /></div>
-            <span><b>{inBasket.size}</b> of {items.length} in your basket</span>
+            <div className="trip-progress" aria-hidden="true"><span style={{ width: `${(inBasket.size / Math.max(1, tripItems.length)) * 100}%` }} /></div>
+            <span><b>{inBasket.size}</b> of {tripItems.length} in your basket</span>
             <button type="button" className="primary sm" disabled={!inBasket.size || finishing} onClick={finishTrip}>
               {finishing ? "Moving…" : "Finish trip"}
             </button>
           </div>
           <ol className="panel list route">
-            {stops.map((s, n) => {
+            {tripStops.map((s, n) => {
               const left = s.items.filter((i) => !inBasket.has(i.id)).length;
               return (
                 <li key={s.section} className={`list-group stop ${left ? "" : "done"}`}>
@@ -299,8 +383,9 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
                       <button type="button" key={i.id} className={`list-row basket-row ${got ? "got" : ""}`} aria-pressed={got} onClick={() => toggleBasket(i.id)}>
                         <span className="tick-mark" aria-hidden="true" />
                         <span className="grow">{i.ingredients.name}<Qty i={i} />
-                          {i.for_recipe && <small className="for">for {i.for_recipe}</small>}
-                          <Who people={ctx.people} id={i.added_by} /></span>
+                          {i.for_recipe && <small className="for">{forText(i.for_recipe)}</small>}
+                          <Who people={ctx.people} id={i.added_by} />
+                          <PrefLine pref={prefs.get(i.ingredients.id)} /></span>
                       </button>
                     );
                   })}
@@ -328,8 +413,8 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
                   const seen = opened.includes(i.id);
                   return (
                     <div key={i.id} className={`list-row ${seen ? "seen" : ""}`}>
-                      <span className="grow">{i.ingredients.name}<Qty i={i} /></span>
-                      <a className="button sm" href={retailer.url(i.ingredients.name)} target="_blank" rel="noopener noreferrer"
+                      <span className="grow">{i.ingredients.name}<Qty i={i} /><PrefLine pref={prefs.get(i.ingredients.id)} /></span>
+                      <a className="button sm" href={retailer.url(searchTerm(i.ingredients.name, prefs.get(i.ingredients.id)))} target="_blank" rel="noopener noreferrer"
                         onClick={() => setOpened([...opened, i.id])} aria-label={`Search ${retailer.name} for ${i.ingredients.name}`}>
                         {seen ? "Opened" : "Find"}
                       </a>
