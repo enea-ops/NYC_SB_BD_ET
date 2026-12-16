@@ -4,17 +4,18 @@ import { supabase } from "../supabase";
 import Recipes from "./Recipes";
 import MyRecipes from "./MyRecipes";
 import ReviewQueue from "./ReviewQueue";
+import QuickMeals from "./QuickMeals";
 
-export type RecipeView = "library" | "mine" | "review";
+export type RecipeView = "library" | "quick" | "mine" | "review";
 
-// Recipes tab: the library, your own recipes, and (for app admins) the catalog review queue.
+// Recipes tab: the library, prepped & quick meals (store-bought shortcuts), your own recipes, and (for app admins) the catalog review queue.
 export default function RecipeHub({ ctx, initial }: { ctx: Ctx; initial?: RecipeView | null }) {
   const [view, setView] = useState<RecipeView>(initial ?? "library");
   const [admin, setAdmin] = useState(false);
   useEffect(() => { supabase.rpc("am_i_admin").then(({ data }) => setAdmin(data === true)); }, []);
   useEffect(() => { if (initial) setView(initial); }, [initial]);
 
-  const views: [RecipeView, string][] = [["library", "Library"], ["mine", "My recipes"], ...(admin ? [["review", "Review queue"] as [RecipeView, string]] : [])];
+  const views: [RecipeView, string][] = [["library", "Library"], ["quick", "Quick meals"], ["mine", "My recipes"], ...(admin ? [["review", "Review queue"] as [RecipeView, string]] : [])];
   return (
     <>
       <div className="seg hub-seg" role="group" aria-label="Recipes">
@@ -23,6 +24,7 @@ export default function RecipeHub({ ctx, initial }: { ctx: Ctx; initial?: Recipe
         ))}
       </div>
       {view === "library" && <Recipes ctx={ctx} />}
+      {view === "quick" && <QuickMeals ctx={ctx} />}
       {view === "mine" && <MyRecipes ctx={ctx} />}
       {view === "review" && admin && <ReviewQueue ctx={ctx} />}
     </>
