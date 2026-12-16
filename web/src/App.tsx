@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, errMsg, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
 import Auth, { SetPassword } from "./components/Auth";
+import type { ShareKind } from "./components/ShareComposer";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
 import RecipeHub, { type RecipeView } from "./components/RecipeHub";
@@ -58,6 +59,8 @@ export interface Ctx {
   households: HouseholdSummary[];
   switchHousehold: (id: string) => Promise<void>;
   reloadHousehold: () => Promise<void>;
+  // Open Community with the share form ready for this kind (from Pantry, Meal plan or a cooked recipe)
+  share: (k: ShareKind) => void;
 }
 
 export type CookFor = { kind: "anyone" | "me" | "household" } | { kind: "event"; event: string; title: string };
@@ -76,6 +79,7 @@ export default function App() {
   // Deep links from notifications: a person's profile or an event.
   const [openHandle, setOpenHandle] = useState<string | null>(null);
   const [openEvent, setOpenEvent] = useState<string | null>(null);
+  const [openShare, setOpenShare] = useState<{ kind: ShareKind; at: number } | null>(null);
   const [recipeView, setRecipeView] = useState<RecipeView | null>(null);
   // True after someone opens a password reset link: they choose a new password before anything else.
   const { profile, save: saveCooking } = useCookingProfile(session?.user.id);
@@ -195,6 +199,7 @@ export default function App() {
       const h = households.find((x) => x.id === id);
       if (h) toast(`Now in ${h.name}`);
     },
+    share: (k) => { setOpenHandle(null); setOpenShare({ kind: k, at: Date.now() }); setTab("social"); },
   };
   const endTour = () => { setTourStep(null); if (!cooking.tour_done_at) saveCooking({ tour_done_at: new Date().toISOString() }); };
 
@@ -228,7 +233,7 @@ export default function App() {
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "out" && <EatingOut ctx={ctx} draft={outDraft} onDraftUsed={clearOutDraft} />}
         {tab === "chef" && <AIChef ctx={ctx} />}
-        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} />}
+        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} openShare={openShare} />}
         {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
         {tab === "home" && <Household ctx={ctx} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
         {tab === "account" && (

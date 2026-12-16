@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Ctx } from "../App";
 import { PageHead } from "./Figure";
-import { supabase, errMsg } from "../supabase";
+import { supabase, errMsg, MEAL_LABEL, type Meal } from "../supabase";
 import {
   ago, BOROUGHS, COOKS_FOR, DIETS, dietLabel, MARKET_SUGGESTIONS, tagify, useCuisines, useNeighborhoods,
-  type Post, type Profile, type PublicProfile,
+  type Post, type Profile, type PublicProfile, type SharedDish,
 } from "../social";
+import ShareComposer, { SHARE_KINDS, type ShareKind } from "./ShareComposer";
+import { PLAN_OUT_LABEL, type PlanOutKind } from "../eatingOut";
 import { GOOD_FOR_LABEL, SPOT_KIND_LABEL, mapsLink, priceLabel, type GoodFor, type SpotKind } from "../eatingOut";
 
 type View = { name: "feed" } | { name: "people" } | { name: "me" } | { name: "person"; handle: string };
 
-export default function Community({ ctx, openHandle }: { ctx: Ctx; openHandle: string | null }) {
+export default function Community({ ctx, openHandle, openShare }: { ctx: Ctx; openHandle: string | null; openShare?: { kind: ShareKind; at: number } | null }) {
   const [me, setMe] = useState<Profile | null | undefined>(undefined);
   const [view, setView] = useState<View>({ name: "feed" });
 
@@ -20,6 +22,7 @@ export default function Community({ ctx, openHandle }: { ctx: Ctx; openHandle: s
     setMe((data as Profile | null) ?? null);
   }, []);
   useEffect(() => { loadMe(); }, [loadMe]);
+  useEffect(() => { if (openShare) setView({ name: "feed" }); }, [openShare]);
   useEffect(() => {
     if (openHandle) setView(me && openHandle === me.handle ? { name: "me" } : { name: "person", handle: openHandle });
   }, [openHandle, me?.handle]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -44,7 +47,7 @@ export default function Community({ ctx, openHandle }: { ctx: Ctx; openHandle: s
               <button type="button" key={id} role="tab" aria-selected={view.name === id} className={view.name === id ? "on" : ""} onClick={() => setView({ name: id } as View)}>{label}</button>
             ))}
           </div>
-          {view.name === "feed" && <Feed ctx={ctx} me={me} openPerson={openPerson} />}
+          {view.name === "feed" && <Feed ctx={ctx} me={me} openPerson={openPerson} openShare={openShare ?? null} />}
           {view.name === "people" && <People ctx={ctx} openPerson={openPerson} />}
           {view.name === "me" && <MyProfile ctx={ctx} me={me} onSaved={setMe} openPerson={openPerson} />}
           {view.name === "person" && <Person ctx={ctx} handle={view.handle} openPerson={openPerson} back={() => setView({ name: "people" })} />}
@@ -56,7 +59,7 @@ export default function Community({ ctx, openHandle }: { ctx: Ctx; openHandle: s
 
 /* ---------------------------------------------------------------- feed */
 
-function Feed({ ctx, me, openPerson }: { ctx: Ctx; me: Profile; openPerson: (h: string) => void }) {
+function Feed({ ctx, me, openPerson, openShare }: { ctx: Ctx; me: Profile; openPerson: (h: string) => void; openShare: { kind: ShareKind; at: number } | null }) {
   const hoods = useNeighborhoods();
   const [scope, setScope] = useState<"following" | "discover" | "mine">("following");
   const [tag, setTag] = useState<string | null>(null);
@@ -64,7 +67,8 @@ function Feed({ ctx, me, openPerson }: { ctx: Ctx; me: Profile; openPerson: (h: 
   const [posts, setPosts] = useState<Post[]>([]);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState<ShareKind | null | false>(openShare && Date.now() - openShare.at < 5000 ? openShare.kind : false);
+  useEffect(() => { if (openShare && Date.now() - openShare.at < 5000) setComposing(openShare.kind); }, [openShare]);
 
   const load = useCallback(async (before?: string) => {
     setBusy(true);
@@ -82,9 +86,16 @@ function Feed({ ctx, me, openPerson }: { ctx: Ctx; me: Profile; openPerson: (h: 
   return (
     <div className="feed-layout">
       <div className="col feed-col">
-        {composing
-          ? <Composer ctx={ctx} me={me} onDone={(posted) => { setComposing(false); if (posted) load(); }} />
-          : <button type="button" className="primary compose-open" onClick={() => setComposing(true)}>Share a recipe, list or note</button>}
+        {composing !== false
+          ? <ShareComposer ctx={ctx} me={me} initial={composing} onDone={(posted) => { setComposing(false); if (posted) load(); }} />
+          : (
+            <div className="share-bar">
+              <span className="share-bar-label">Share</span>
+              {SHARE_KINDS.map((k) => (
+                <button type="button" key={k.id} className={k.id === "recipe" ? "sm primary" : "sm"} onClick={() => setComposing(k.id)}>{k.label}</button>
+              ))}
+            </div>
+          )}
 
         <div className="feed-filters">
           <div className="chips" role="group" aria-label="Whose posts">
@@ -119,127 +130,6 @@ function Feed({ ctx, me, openPerson }: { ctx: Ctx; me: Profile; openPerson: (h: 
         <Suggestions ctx={ctx} openPerson={openPerson} compact />
       </aside>
     </div>
-  );
-}
-
-function Composer({ ctx, me, onDone }: { ctx: Ctx; me: Profile; onDone: (posted: string | null) => void }) {
-  const hoods = useNeighborhoods();
-  const [kind, setKind] = useState<"recipe" | "list" | "note">("recipe");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [tags, setTags] = useState("");
-  const [hood, setHood] = useState(me.neighborhood ?? "");
-  const [market, setMarket] = useState("");
-  const [audience, setAudience] = useState<"followers" | "public">(me.is_public ? "public" : "followers");
-  const [recipes, setRecipes] = useState<{ id: number; title: string }[]>([]);
-  const [recipeId, setRecipeId] = useState<string>("new");
-  const [ingredients, setIngredients] = useState("");
-  const [steps, setSteps] = useState("");
-  const [listCount, setListCount] = useState(0);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    supabase.from("recipes").select("id,title").eq("household_id", ctx.householdId).neq("source_id", "imported").order("created_at", { ascending: false })
-      .then(({ data }) => setRecipes((data ?? []) as { id: number; title: string }[]));
-    supabase.from("shopping_items").select("id", { count: "exact", head: true }).eq("household_id", ctx.householdId)
-      .then(({ count }) => setListCount(count ?? 0));
-  }, [ctx.householdId]);
-
-  async function publish(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      let rid: number | null = null;
-      let t = title.trim();
-      if (kind === "recipe") {
-        if (recipeId === "new") {
-          const ings = ingredients.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
-            const [name, ...q] = l.split(",");
-            return { name: name.trim().toLowerCase(), quantity: q.join(",").trim() };
-          });
-          if (!t || ings.length === 0) throw new Error("Give your recipe a name and at least one ingredient");
-          const { data, error } = await supabase.rpc("save_recipe", {
-            p_household: ctx.householdId, p_source: "user",
-            p_recipe: { title: t, description: body.trim() || null, ingredients: ings, steps: steps.split("\n").map((s) => s.trim()).filter(Boolean) },
-          });
-          if (error) throw error;
-          rid = data as number;
-        } else {
-          rid = Number(recipeId);
-          if (!t) t = recipes.find((r) => r.id === rid)?.title ?? "";
-        }
-      }
-      if (!t) t = kind === "list" ? "This week's market list" : "";
-      if (!t) throw new Error("Add a title");
-      const { error } = await supabase.rpc("publish_post", {
-        p_kind: kind, p_title: t, p_body: kind === "recipe" && recipeId === "new" ? null : body.trim() || null,
-        p_tags: tags.split(/[,\s]+/).map(tagify).filter(Boolean).slice(0, 8),
-        p_neighborhood: hood || null, p_market: market.trim() || null, p_audience: audience,
-        p_household: ctx.householdId, p_recipe: rid,
-      });
-      if (error) throw error;
-      ctx.toast(kind === "recipe" && recipeId === "new" ? "Published, and saved to your recipes" : "Published");
-      if (rid) ctx.refresh();
-      onDone(audience);
-    } catch (err) { ctx.toast(errMsg(err)); } finally { setBusy(false); }
-  }
-
-  return (
-    <form className="tray composer" onSubmit={publish}>
-      <div className="row gap wrap">
-        <h2 className="grow">Share</h2>
-        <button type="button" className="ghost sm" onClick={() => onDone(null)}>Cancel</button>
-      </div>
-      <div className="seg" role="group" aria-label="What to share">
-        {([["recipe", "Recipe"], ["list", "Market list"], ["note", "Note"]] as const).map(([id, label]) => (
-          <button type="button" key={id} className={kind === id ? "on" : ""} aria-pressed={kind === id} onClick={() => setKind(id)}>{label}</button>
-        ))}
-      </div>
-
-      {kind === "recipe" && (
-        <label className="field">Recipe
-          <select value={recipeId} onChange={(e) => setRecipeId(e.target.value)}>
-            <option value="new">Write a new recipe</option>
-            {recipes.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
-          </select>
-        </label>
-      )}
-      {kind === "list" && <p className="hint">Shares a copy of your household's market list as it is now ({listCount} {listCount === 1 ? "item" : "items"}): names and amounts only, never who added what.</p>}
-
-      <label className="field">Title<input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)}
-        placeholder={kind === "recipe" ? (recipeId === "new" ? "Grandma's lentil soup" : "Leave blank to use the recipe name") : kind === "list" ? "This week's market list" : "What's on your mind?"} /></label>
-
-      {kind === "recipe" && recipeId === "new" ? (
-        <>
-          <label className="field">About it<textarea rows={2} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="A line or two people will see first" /></label>
-          <label className="field">Ingredients, one per line: name, amount<textarea rows={5} value={ingredients} onChange={(e) => setIngredients(e.target.value)} placeholder={"red lentils, 1 cup\ncarrot, 2\ncumin, 1 tsp"} /></label>
-          <label className="field">Steps, one per line<textarea rows={4} value={steps} onChange={(e) => setSteps(e.target.value)} /></label>
-        </>
-      ) : (
-        <label className="field">Note<textarea rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Tips, swaps, where you found the good leeks" /></label>
-      )}
-
-      <div className="filter-grid">
-        <label>Tags<input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="weeknight, budget" /></label>
-        <label>Neighborhood
-          <select value={hood} onChange={(e) => setHood(e.target.value)}>
-            <option value="">Don't say</option>
-            {BOROUGHS.map((b) => <optgroup key={b} label={b}>{hoods.filter((h) => h.borough === b).map((h) => <option key={h.slug} value={h.slug}>{h.label}</option>)}</optgroup>)}
-          </select>
-        </label>
-        <label>Market<input list="market-names" value={market} maxLength={60} onChange={(e) => setMarket(e.target.value)} placeholder="Optional" /></label>
-        <label>Who sees it
-          <select value={audience} onChange={(e) => setAudience(e.target.value as "followers" | "public")}>
-            <option value="followers">Followers</option>
-            <option value="public">Everyone</option>
-          </select>
-        </label>
-      </div>
-      {!me.is_public && audience === "public" && <p className="hint">Your profile is private, so only followers you approved will see this until you make your profile public.</p>}
-      <p className="hint">Neighborhood only, never an address. Leave it blank if you'd rather not say.</p>
-      <datalist id="market-names">{MARKET_SUGGESTIONS.map((m) => <option key={m} value={m} />)}</datalist>
-      <button type="submit" className="primary" disabled={busy}>{busy ? "Publishing…" : "Publish"}</button>
-    </form>
   );
 }
 
@@ -299,6 +189,21 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
     if (error) return ctx.toast(errMsg(error));
     ctx.toast(`Saved ${post.title} to your spots as want to try`); ctx.refresh();
   }
+  async function planIt() {
+    const { data, error } = await supabase.rpc("plan_from_post", { p_post: post.id, p_household: ctx.householdId });
+    if (error) return ctx.toast(errMsg(error));
+    const n = data as number;
+    ctx.toast(n ? `Added ${n} ${n === 1 ? "recipe" : "recipes"} to your meal plan's To schedule tray` : "Those recipes are already waiting in your meal plan");
+    if (n) ctx.refresh();
+  }
+  async function saveDish(d: SharedDish) {
+    const { error } = await supabase.rpc("save_recipe", {
+      p_household: ctx.householdId, p_source: "user",
+      p_recipe: { title: d.title, meal_type: d.meal_type, minutes: d.minutes, servings: d.servings, ingredients: d.ingredients ?? [], steps: d.steps ?? [] },
+    });
+    if (error) return ctx.toast(errMsg(error));
+    ctx.toast(`Saved ${d.title} to your recipes`); ctx.refresh();
+  }
   async function addList() {
     let n = 0;
     for (const i of post.payload.items ?? []) {
@@ -310,6 +215,9 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
 
   const items = post.payload.items ?? [];
   const ings = post.payload.ingredients ?? [];
+  const dishes = post.kind === "cooked" ? (post.payload.dishes ?? []) as SharedDish[] : [];
+  const meals = post.payload.meals ?? [];
+  const plannable = [...dishes, ...meals].filter((d) => d.recipe_id).length;
   return (
     <article className="post">
       <header className="post-head">
@@ -320,7 +228,7 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
         <span className="muted small">{ago(post.created_at)}</span>
       </header>
       <div className="meta">
-        <span className="pill">{post.kind === "recipe" ? "Recipe" : post.kind === "list" ? "Market list" : post.kind === "spot" ? "Spot" : "Note"}</span>
+        <span className="pill">{KIND_LABEL[post.kind] ?? "Note"}</span>
         {post.neighborhood_label && <span>{post.neighborhood_label}</span>}
         {post.market && <span>at {post.market}</span>}
         {post.is_mine && <span className="pill">{post.audience === "public" ? "Everyone" : "Followers"}</span>}
@@ -328,6 +236,18 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
       <h3 className="post-title">{post.title}</h3>
       {(post.body || post.payload.description) && <p className="post-body">{post.body || post.payload.description}</p>}
 
+      {post.kind === "haul" && (
+        <div className="detail">
+          <ul className="post-items">{(open ? items : items.slice(0, 10)).map((i) => <li key={i.name}>{i.name} {i.quantity && <small className="muted">{i.quantity}</small>}</li>)}</ul>
+          {items.length > 10 && <button type="button" className="link" onClick={() => setOpen(!open)}>{open ? "Show less" : `All ${items.length} things`}</button>}
+        </div>
+      )}
+      {post.kind === "cooked" && (
+        <ul className="dish-list">
+          {dishes.map((d, j) => <DishRow key={j} d={d} mine={post.is_mine} onSave={() => saveDish(d)} />)}
+        </ul>
+      )}
+      {post.kind === "plan" && <PlanPost meals={meals} />}
       {post.kind === "list" && (
         <div className="detail">
           <ul className="post-items">{(open ? items : items.slice(0, 8)).map((i) => <li key={i.name}>{i.name} {i.quantity && <small className="muted">{i.quantity}</small>}</li>)}</ul>
@@ -341,7 +261,7 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
             {post.payload.cuisine && <span>{post.payload.cuisine}</span>}
             {post.payload.price ? <span className="mono">{priceLabel(post.payload.price)}</span> : null}
           </div>
-          {(post.payload.dishes ?? []).length > 0 && <p className="small"><b>Order:</b> {post.payload.dishes!.join(", ")}</p>}
+          {(post.payload.dishes ?? []).length > 0 && <p className="small"><b>Order:</b> {(post.payload.dishes as string[]).join(", ")}</p>}
           {(post.payload.good_for ?? []).length > 0 && <div className="tags">{post.payload.good_for!.map((g) => <span key={g} className="pill">{GOOD_FOR_LABEL[g as GoodFor] ?? g}</span>)}</div>}
           <a className="small" href={mapsLink(post.title, post.neighborhood_label)} target="_blank" rel="noreferrer">Look up on a map</a>
         </div>
@@ -363,7 +283,12 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
           {post.liked_by_me ? "Liked" : "Like"} <span className="mono">{post.like_count}</span>
         </button>
         {post.kind === "recipe" && !post.is_mine && <button type="button" className="sm" onClick={saveRecipe}>Save to my recipes</button>}
-        {post.kind === "list" && !post.is_mine && <button type="button" className="sm" onClick={addList}>Add to my list</button>}
+        {(post.kind === "list" || post.kind === "haul") && !post.is_mine && <button type="button" className="sm" onClick={addList}>Add to my list</button>}
+        {(post.kind === "plan" || post.kind === "cooked") && !post.is_mine && plannable > 0 && (
+          <button type="button" className="sm" onClick={planIt} title="Library recipes go into your meal plan's To schedule tray">
+            {post.kind === "plan" ? "Plan these" : "Plan it"} <span className="mono">{plannable}</span>
+          </button>
+        )}
         {post.kind === "spot" && !post.is_mine && <button type="button" className="sm" onClick={saveSpot}>Save to my spots</button>}
         <span className="grow" />
         {post.is_mine
@@ -372,6 +297,61 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
       </footer>
       {reporting && <ReportForm ctx={ctx} post={post.id} onDone={() => setReporting(false)} />}
     </article>
+  );
+}
+
+const KIND_LABEL: Record<Post["kind"], string> = {
+  recipe: "Recipe", list: "Market list", note: "Note", spot: "Spot", haul: "Bought today", cooked: "Cooked", plan: "Meal plan",
+};
+
+function DishRow({ d, mine, onSave }: { d: SharedDish; mine: boolean; onSave: () => void }) {
+  const [open, setOpen] = useState(false);
+  const full = (d.ingredients ?? []).length > 0;
+  return (
+    <li className="dish">
+      <div className="row gap wrap">
+        <b className="grow">{d.title}</b>
+        {d.minutes ? <span className="mono small muted">{d.minutes} min</span> : null}
+      </div>
+      {d.credit && <p className="small muted">Recipe from {d.credit}</p>}
+      {!d.credit && d.recipe_id && <p className="small muted">From the Tote &amp; Table library</p>}
+      {full && (
+        <>
+          {open && (
+            <div className="detail">
+              <ul>{d.ingredients!.map((i) => <li key={i.name}>{i.name} {i.quantity && <small className="muted">{i.quantity}</small>}</li>)}</ul>
+              {(d.steps ?? []).length > 0 && <ol>{d.steps!.map((x, j) => <li key={j}>{x}</li>)}</ol>}
+            </div>
+          )}
+          <div className="row gap">
+            <button type="button" className="link" onClick={() => setOpen(!open)}>{open ? "Hide recipe" : "Show recipe"}</button>
+            {!mine && <button type="button" className="link" onClick={onSave}>Save to my recipes</button>}
+          </div>
+        </>
+      )}
+    </li>
+  );
+}
+
+function PlanPost({ meals }: { meals: NonNullable<Post["payload"]["meals"]> }) {
+  const days = [...new Set(meals.map((m) => m.day))];
+  return (
+    <div className="plan-post">
+      {days.map((day) => (
+        <div key={day} className="plan-post-day">
+          <h4>{new Date(day + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</h4>
+          <ul>
+            {meals.filter((m) => m.day === day).map((m, j) => (
+              <li key={j}>
+                <small className="muted">{MEAL_LABEL[m.meal as Meal] ?? m.meal}</small>
+                <span>{m.out ? PLAN_OUT_LABEL[m.out as PlanOutKind] ?? m.out : m.title}
+                  {m.credit && <small className="muted"> from {m.credit}</small>}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 

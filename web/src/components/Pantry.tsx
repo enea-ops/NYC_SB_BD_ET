@@ -126,6 +126,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
           <div className="figure"><b>{items.length}</b><span>items in pantry</span></div>
           <div className="figure signal"><b>{cold}</b><span>in the fridge or freezer</span></div>
           <button type="button" onClick={() => ctx.go("recipes")}>What can I cook?</button>
+          <button type="button" className="ghost" onClick={() => ctx.share("haul")}>Share what I bought</button>
         </div>
       </PageHead>
 
