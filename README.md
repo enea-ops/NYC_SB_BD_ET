@@ -77,6 +77,14 @@ Recipes > My recipes lets anyone write a recipe in the library's structure: ingr
 
 Add an admin in the SQL editor: `insert into private.app_admins(user_id) values ('<auth user id>');`
 
+## Prepped & quick meals
+
+- **Recipes → Quick meals** lists 32 original dinners built around store-bought shortcuts: a rotisserie chicken (plus a bone broth from the carcass), the frozen aisle, oven-ready pans from the prepared foods case, the deli and hot bar, salad kits and fresh dough, and jars or pouches. Filter by store (Costco, Trader Joe's, Wegmans, Whole Foods, Aldi or any supermarket), by what a meal is built around, and by 20 minutes or less.
+- Each card names its store-bought items and has **Add store items to list** (`add_hack_items_to_list`), plus optional "where to look" tips per store. They are ordinary recipes in the `store_shortcut` category, so they also rank by pantry coverage, show in the Library's category filter and can be planned.
+- The recipe editor has a **Store-bought shortcut** section, so people can mark their own recipes as hacks; the hack travels with a catalog submission and is copied on approval.
+- The recipes are our own, written around generic items ("frozen orange chicken"). Store names only say where an item is usually sold; the app says lineups change and that Tote & Table isn't affiliated with any store. A `prepared_foods` storage guide covers store-cooked food (fridge within 2 hours, 3 to 4 days, freeze 2 to 4 months).
+- Data: `supabase/library/storehacks.mjs` → `node supabase/library/build.mjs` regenerates `20261218000041_store_meal_hacks_seed.sql`. Schema in `20261218000040_store_meal_hacks.sql`; checks in `supabase/tests/store_hacks_test.sql`.
+
 ## Community and events
 
 - **Profiles are private by default.** A private profile is left out of search and suggestions. People find it by exact handle and ask to follow, and you approve each request. A public profile can be followed straight away.

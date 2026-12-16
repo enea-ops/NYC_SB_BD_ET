@@ -3,6 +3,7 @@ import type { Ctx } from "../App";
 import { supabase, errMsg, MEALS, MEAL_LABEL } from "../supabase";
 import { useTaxonomy, SKILLS, SKILL_LABEL, SKILL_HINT, TEXTURE_LABEL, fmtMinutes } from "../library";
 import { UNITS, UNIT_GROUP_LABEL, defaultUnit, formatQuantity, parseQuantity } from "../units";
+import { HACK_CATEGORY, useHackLookups, type HackPayload } from "../hacks";
 
 // The recipe shape the database reads and writes (private.recipe_payload / private.write_recipe).
 export interface RecipePayload {
@@ -16,6 +17,7 @@ export interface RecipePayload {
   steps: { text: string; timer: number | null }[];
   nutrition: Record<string, number | null> | null;
   infant: { min_age: number; texture: string; choking: string; allergens: string | null; storage: string; exclude: string[] } | null;
+  hack?: HackPayload | null;  // store-bought shortcut details (Prepped & quick meals)
 }
 
 interface IngRow { key: number; ingredient_id: number | null; idName: string; name: string; amount: string; unit: string; note: string; optional: boolean }
@@ -33,8 +35,9 @@ const stepRow = (text = "", timer = ""): StepRow => ({ key: seq++, text, timer }
 const n = (v: string) => (v.trim() === "" ? null : Number(v));
 const s = (v: number | null | undefined) => (v == null ? "" : String(v));
 
-export default function RecipeEditor({ ctx, recipeId, onDone }: { ctx: Ctx; recipeId: number | null; onDone: (savedId: number | null) => void }) {
+export default function RecipeEditor({ ctx, recipeId, onDone, startAsHack = false }: { ctx: Ctx; recipeId: number | null; onDone: (savedId: number | null) => void; startAsHack?: boolean }) {
   const tax = useTaxonomy();
+  const look = useHackLookups();
   const [loading, setLoading] = useState(recipeId !== null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +64,8 @@ export default function RecipeEditor({ ctx, recipeId, onDone }: { ctx: Ctx; reci
   const [steps, setSteps] = useState<StepRow[]>([stepRow(), stepRow()]);
   const [nut, setNut] = useState<Record<string, string>>({});
   const [inf, setInf] = useState({ min_age: "6", texture: "puree", choking: "", allergens: "", storage: "", exclude: "" });
+  const [hackOn, setHackOn] = useState(startAsHack);
+  const [hack, setHack] = useState<HackPayload>({ base: "", markets: ["any_supermarket"], store_items: [], market_tips: {}, note: null });
 
   useEffect(() => {
     if (recipeId === null) return;
@@ -77,6 +82,7 @@ export default function RecipeEditor({ ctx, recipeId, onDone }: { ctx: Ctx; reci
       setIngs(p.ingredients.map((i) => ({ ...ingRow(), ingredient_id: i.ingredient_id ?? null, idName: i.name, name: i.name, ...parseQuantity(i.quantity), note: i.note ?? "", optional: i.optional })));
       setSteps(p.steps.length ? p.steps.map((x) => stepRow(x.text, s(x.timer))) : [stepRow()]);
       setNut(Object.fromEntries(Object.entries(p.nutrition ?? {}).map(([k, v]) => [k, s(v)])));
+      if (p.hack) { setHackOn(true); setHack({ ...p.hack, market_tips: p.hack.market_tips ?? {} }); }
       if (p.infant) setInf({ min_age: String(p.infant.min_age), texture: p.infant.texture, choking: p.infant.choking, allergens: p.infant.allergens ?? "", storage: p.infant.storage, exclude: p.infant.exclude.join(", ") });
     });
   }, [recipeId]);
@@ -93,11 +99,13 @@ export default function RecipeEditor({ ctx, recipeId, onDone }: { ctx: Ctx; reci
 
   function payload(): RecipePayload {
     const nutrition = Object.fromEntries(NUTRIENTS.map(([k]) => [k, n(nut[k] ?? "")]));
+    const cats = categories.filter((c) => c !== HACK_CATEGORY);
+    const ingNames = new Set(ings.map((r) => r.name.trim().toLowerCase()).filter(Boolean));
     return {
       title: title.trim(), description: description.trim() || null, meal_type: meal, servings: n(servings),
       prep: n(prep), cook: n(cook), rest: n(rest), active: n(active), overnight, skill, cuisine: cuisine || null, cost: n(cost),
       freezer, make_ahead: makeAhead, keeps_days: n(keeps), storage: storage.trim() || null, allergy_note: allergyNote.trim() || null,
-      categories, stages, diets, methods, equipment,
+      categories: hackOn ? [...cats, HACK_CATEGORY] : cats, stages, diets, methods, equipment,
       extra_allergens: mayContain.map((a) => ({ allergen: a, level: "may_contain" })),
       ingredients: ings.filter((r) => r.name.trim()).map((r) => ({
         ingredient_id: r.ingredient_id && r.name.trim().toLowerCase() === r.idName ? r.ingredient_id : null,
@@ -109,11 +117,18 @@ export default function RecipeEditor({ ctx, recipeId, onDone }: { ctx: Ctx; reci
         min_age: Number(inf.min_age), texture: inf.texture, choking: inf.choking.trim(), allergens: inf.allergens.trim() || null,
         storage: inf.storage.trim(), exclude: inf.exclude.split(",").map((x) => x.trim()).filter(Boolean),
       } : null,
+      hack: hackOn ? {
+        base: hack.base, markets: hack.markets, note: hack.note?.trim() || null,
+        store_items: hack.store_items.filter((x) => ingNames.has(x)),
+        market_tips: Object.fromEntries(Object.entries(hack.market_tips).filter(([k, v]) => hack.markets.includes(k) && v.trim())),
+      } : null,
     };
   }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (hackOn && !hack.base) { setError("Pick what the shortcut is built around"); return; }
+    if (hackOn && !payload().hack?.store_items.length) { setError("Tick at least one store-bought ingredient for the shortcut"); return; }
     setBusy(true); setError(null);
     const { data, error } = await supabase.rpc("upsert_my_recipe", { p_household: ctx.householdId, p_recipe: payload(), p_id: recipeId });
     setBusy(false);
@@ -137,7 +152,7 @@ export default function RecipeEditor({ ctx, recipeId, onDone }: { ctx: Ctx; reci
   return (
     <form className="tray recipe-editor" onSubmit={save} noValidate>
       <div className="row gap wrap">
-        <h2 className="grow">{recipeId ? "Edit recipe" : "New recipe"}</h2>
+        <h2 className="grow">{recipeId ? "Edit recipe" : startAsHack ? "New shortcut meal" : "New recipe"}</h2>
         <button type="button" className="ghost sm" onClick={() => onDone(null)}>Cancel</button>
       </div>
       <p className="hint">Saved recipes are only visible to your household. You can share them with your followers or submit them to the main catalog afterwards.</p>
@@ -152,7 +167,49 @@ export default function RecipeEditor({ ctx, recipeId, onDone }: { ctx: Ctx; reci
           <label>Cuisine<select value={cuisine} onChange={(e) => setCuisine(e.target.value)}><option value="">Not set</option>{tax?.cuisines.map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}</select></label>
           <label>Cost per serving ($)<input type="number" inputMode="decimal" min={0} step="0.25" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Optional" /></label>
         </div>
-        {tax && chipGroup("Categories", tax.categories.filter((c) => c.slug !== meal), categories, setCategories)}
+        {tax && chipGroup("Categories", tax.categories.filter((c) => c.slug !== meal && c.slug !== HACK_CATEGORY), categories, setCategories)}
+      </fieldset>
+
+      <fieldset className="editor-block">
+        <legend>Store-bought shortcut</legend>
+        <label className="check-row"><input type="checkbox" checked={hackOn} onChange={(e) => setHackOn(e.target.checked)} /> Built around something ready-made from the store (it shows up in Quick meals)</label>
+        {hackOn && look && (
+          <>
+            <div className="filter-grid">
+              <label>Built around<select value={hack.base} onChange={(e) => setHack({ ...hack, base: e.target.value })}>
+                <option value="">Pick one</option>{look.bases.map((b) => <option key={b.slug} value={b.slug}>{b.label}</option>)}
+              </select></label>
+            </div>
+            {hack.base && <p className="hint">{look.bases.find((b) => b.slug === hack.base)?.blurb}</p>}
+            <div className="filter-label">Which ingredients are store-bought?</div>
+            {ings.some((r) => r.name.trim()) ? (
+              <div className="chips" role="group" aria-label="Store-bought ingredients">
+                {[...new Set(ings.map((r) => r.name.trim().toLowerCase()).filter(Boolean))].map((nm) => {
+                  const on = hack.store_items.includes(nm);
+                  return <button type="button" key={nm} className={on ? "chip on" : "chip"} aria-pressed={on}
+                    onClick={() => setHack({ ...hack, store_items: on ? hack.store_items.filter((x) => x !== nm) : [...hack.store_items, nm] })}>{nm}</button>;
+                })}
+              </div>
+            ) : <p className="hint">Add the ingredients below, then tick the ones you buy ready-made.</p>}
+            <div className="filter-label">Where you buy them</div>
+            <div className="chips" role="group" aria-label="Stores">
+              {look.markets.map((m) => {
+                const on = hack.markets.includes(m.slug);
+                return <button type="button" key={m.slug} className={on ? "chip on" : "chip"} aria-pressed={on}
+                  onClick={() => setHack({ ...hack, markets: on ? hack.markets.filter((x) => x !== m.slug) : [...hack.markets, m.slug] })}>{m.name}</button>;
+              })}
+            </div>
+            {hack.markets.filter((m) => m !== "any_supermarket").map((m) => (
+              <label key={m} className="field">Where to look at {look.markets.find((x) => x.slug === m)?.name}
+                <input maxLength={200} value={hack.market_tips[m] ?? ""} placeholder="Optional: e.g. freezer case, near the deli"
+                  onChange={(e) => setHack({ ...hack, market_tips: { ...hack.market_tips, [m]: e.target.value } })} />
+              </label>
+            ))}
+            <label className="field">What the store does for you<input maxLength={400} value={hack.note ?? ""} placeholder="Optional: e.g. the chicken is already cooked, so dinner is 15 minutes"
+              onChange={(e) => setHack({ ...hack, note: e.target.value })} /></label>
+            <p className="hint">Describe store items in your own words ("frozen orange chicken"), not a product's label text or photos. Store lineups change, so a generic name keeps the recipe useful anywhere.</p>
+          </>
+        )}
       </fieldset>
 
       <fieldset className="editor-block">

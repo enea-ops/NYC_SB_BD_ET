@@ -573,3 +573,10 @@ main > section > .seg { align-self: flex-start; }
 .tray input[type="checkbox"] { width: auto; flex: none; }
 .recipe-editor .check-row, .tray .check-row { text-transform: none; }
 .tray fieldset.privacy .check-row { align-items: flex-start; }
+
+/* Prepped & quick meals: the store-bought strip on a recipe card */
+.pill.hack { background: color-mix(in oklab, var(--t, var(--color-accent)) 22%, var(--color-paper)); color: var(--color-ink); }
+.hack-strip { display: flex; flex-direction: column; gap: var(--space-2xs); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-input); background: var(--color-paper-3); }
+.hack-line { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
+.hack-tips { margin: 0; padding-left: var(--space-lg); color: var(--color-ink-2); }
+.hack-strip p { margin: 0; }

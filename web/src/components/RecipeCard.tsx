@@ -4,6 +4,7 @@ import { supabase, errMsg, isoDate, AUDIENCE_LABEL, MEALS, type RecipeMatch, typ
 import { labelOf, SKILL_LABEL, COST_LABEL, TEXTURE_LABEL, type Taxonomy } from "../library";
 import { scaleQuantity, timeParts, tipsFor, tierIndex, saltGrams, TIER_INFO, type Skill } from "../cooking";
 import { Stepper } from "./Onboarding";
+import { HACK_CATEGORY } from "../hacks";
 
 // recipe_matches plus sugar, which the Recipes tab reads from recipe_library
 export type CardRecipe = RecipeMatch & { sugar_g?: number | null };
@@ -17,7 +18,8 @@ interface Detail {
 // Diet tags worth showing on the card face (the rest are in the detail view)
 const HEADLINE_DIETS = ["vegan", "vegetarian", "gluten_free", "dairy_free", "high_protein", "high_fiber", "keto", "no_added_sugar"];
 
-export default function RecipeCard({ r, ctx, tax, serves }: { r: CardRecipe; ctx: Ctx; tax: Taxonomy | null; serves: number }) {
+// extra: shown under the card head (the Quick meals view puts the store-bought details there)
+export default function RecipeCard({ r, ctx, tax, serves, extra }: { r: CardRecipe; ctx: Ctx; tax: Taxonomy | null; serves: number; extra?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [people, setPeople] = useState<number | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -90,9 +92,11 @@ export default function RecipeCard({ r, ctx, tax, serves }: { r: CardRecipe; ctx
             {diets.map((d) => <span key={d} className="pill diet">{labelOf(tax?.diets, d)}</span>)}
             {planAhead && <span className="pill plan-ahead">{r.overnight ? "Start the day before" : "Plan ahead"}</span>}
             {r.freezer_friendly && <span className="pill">Freezer-friendly</span>}
+            {!extra && r.categories?.includes(HACK_CATEGORY) && <span className="pill hack">Store shortcut</span>}
           </div>
         </div>
       </div>
+      {extra}
       <div className="bar" title={`${r.in_pantry} in pantry, ${r.on_list} on list, of ${r.needed}`}>
         <div className="bar-pantry" style={{ width: `${pantryPct}%` }} />
         <div className="bar-list" style={{ width: `${pct - pantryPct}%` }} />
