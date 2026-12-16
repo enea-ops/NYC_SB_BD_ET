@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Ctx } from "../App";
 import { EventNeeds } from "./Needs";
+import Board, { COURSES, type Spot } from "./Board";
 import { PageHead } from "./Figure";
 import { ReportForm } from "./Community";
 import { supabase, errMsg } from "../supabase";
@@ -10,28 +11,29 @@ interface EventRow {
   id: string; kind: "potluck" | "party"; title: string; starts_at: string; neighborhood_label: string | null;
   host_handle: string; is_host: boolean; my_rsvp: string | null; dishes: number; open_dishes: number; going: number;
 }
-interface Dish {
-  id: string; label: string; course: string; recipe_id: number | null; recipe_title: string | null; note: string | null;
-  claimed_by: string | null; claimed_by_guest?: boolean; mine: boolean; can_remove: boolean;
-}
 interface Detail {
   id: string; kind: "potluck" | "party"; title: string; starts_at: string; details: string | null;
   neighborhood: string | null; neighborhood_label: string | null; is_host: boolean;
   host: { handle: string; display_name: string | null };
   guests: { handle: string; display_name: string | null; rsvp: string; is_me: boolean }[];
   email_guests: EmailGuest[];   // invited by email, no account yet (host sees email + link)
-  dishes: Dish[];
+  dishes: Spot[];
 }
 interface Msg { id: number; body: string; created_at: string; author_handle: string; author_name: string | null; mine: boolean }
 
-export const COURSES = [
-  ["main", "Mains"], ["side", "Sides"], ["salad", "Salads"], ["dessert", "Desserts"],
-  ["drink", "Drinks"], ["snack", "Snacks"], ["supplies", "Supplies"],
-] as const;
-const STARTER: [string, string][] = [
-  ["Main dish", "main"], ["Main dish", "main"], ["Side", "side"], ["Side", "side"], ["Salad", "salad"],
-  ["Dessert", "dessert"], ["Drinks", "drink"], ["Ice, cups and napkins", "supplies"],
-];
+export { COURSES };
+// [label, kind, course]
+const STARTER: Record<"potluck" | "party", [string, string, string][]> = {
+  potluck: [
+    ["Main dish", "dish", "main"], ["Main dish", "dish", "main"], ["Side", "dish", "side"], ["Side", "dish", "side"], ["Salad", "dish", "salad"],
+    ["Dessert", "dish", "dessert"], ["Drinks", "dish", "drink"], ["Ice, cups and napkins", "item", "supplies"],
+    ["Set up", "task", "supplies"], ["Clean up", "task", "supplies"], ["Clean up", "task", "supplies"],
+  ],
+  party: [
+    ["Drinks", "dish", "drink"], ["Snacks", "dish", "snack"], ["Ice, cups and napkins", "item", "supplies"], ["Speaker", "item", "supplies"],
+    ["Set up", "task", "supplies"], ["Clean up", "task", "supplies"], ["Clean up", "task", "supplies"], ["Make a playlist", "other", "supplies"],
+  ],
+};
 export const RSVP_LABEL: Record<string, string> = { invited: "Invited", going: "Going", maybe: "Maybe", declined: "Can't make it" };
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -59,7 +61,7 @@ export default function Events({ ctx, openEvent }: { ctx: Ctx; openEvent: string
 
   if (hasProfile === false) return (
     <section>
-      <PageHead title="Events" lede="Plan parties and potlucks, and let guests sign up for dishes so nobody brings the third pasta salad" figure="household" tint="wed" />
+      <PageHead title="Events" lede="Plan parties and potlucks, and let guests sign up for dishes, supplies and jobs so nobody brings the third pasta salad" figure="household" tint="wed" />
       <div className="empty"><p>Set up your profile in <b>Community</b> first, so friends can invite you and you can invite them.</p>
         <button type="button" className="primary" onClick={() => ctx.go("social")}>Go to Community</button></div>
     </section>
@@ -69,7 +71,7 @@ export default function Events({ ctx, openEvent }: { ctx: Ctx; openEvent: string
 
   return (
     <section>
-      <PageHead title="Events" lede="Plan parties and potlucks, and let guests sign up for dishes so nobody brings the third pasta salad" figure="household" tint="wed">
+      <PageHead title="Events" lede="Plan parties and potlucks, and let guests sign up for dishes, supplies and jobs so nobody brings the third pasta salad" figure="household" tint="wed">
         <div className="summary">
           <div className="figure"><b>{upcoming.length}</b><span>coming up</span></div>
           {invites.length > 0 && <div className="figure signal"><b>{invites.length}</b><span>{invites.length === 1 ? "invite to answer" : "invites to answer"}</span></div>}
@@ -92,7 +94,7 @@ export default function Events({ ctx, openEvent }: { ctx: Ctx; openEvent: string
                   <span className="grow">
                     <b>{e.title}</b>
                     <span className="small muted">{e.kind === "potluck" ? "Potluck" : "Party"} · {fmtWhen(e.starts_at)}{e.neighborhood_label ? ` · ${e.neighborhood_label}` : ""}</span>
-                    <span className="small muted">{e.is_host ? "You're hosting" : `Hosted by @${e.host_handle}`} · {e.going} going{e.dishes ? ` · ${e.open_dishes} of ${e.dishes} dishes open` : ""}</span>
+                    <span className="small muted">{e.is_host ? "You're hosting" : `Hosted by @${e.host_handle}`} · {e.going} going{e.dishes ? ` · ${e.open_dishes} of ${e.dishes} spots open` : ""}</span>
                   </span>
                   {e.my_rsvp && <span className={`pill ${e.my_rsvp === "invited" ? "diet" : ""}`}>{RSVP_LABEL[e.my_rsvp]}</span>}
                 </button>
@@ -170,8 +172,8 @@ function CreateEvent({ ctx, day, onDone }: { ctx: Ctx; day: Date; onDone: (id: s
       neighborhood: hood || null, details: details.trim() || null,
     }).select("id").single();
     if (error) { setBusy(false); return ctx.toast(errMsg(error)); }
-    if (kind === "potluck" && starter) {
-      await supabase.from("event_dishes").insert(STARTER.map(([label, course]) => ({ event_id: data.id, label, course, created_by: u.user!.id })));
+    if (starter) {
+      await supabase.from("event_dishes").insert(STARTER[kind].map(([label, k, course]) => ({ event_id: data.id, label, kind: k, course, created_by: u.user!.id })));
     }
     if (parsed.ok.length) {
       try { ctx.toast(`Event created. ${inviteToast(await inviteByEmail(data.id, parsed.ok))}`); }
@@ -203,7 +205,7 @@ function CreateEvent({ ctx, day, onDone }: { ctx: Ctx; day: Date; onDone: (id: s
         <textarea rows={2} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="sam@example.com, Jo Park <jo@example.com>" autoCapitalize="none" spellCheck={false} />
       </label>
       <p className="hint">{parsed.ok.length ? `${parsed.ok.length} ${parsed.ok.length === 1 ? "person gets" : "people get"} a private link. ` : ""}They can answer and sign up for a dish without an account, and join Tote &amp; Table from the same link if they want to. You can invite followers by handle after creating it.</p>
-      {kind === "potluck" && <label className="check-row toggles"><input type="checkbox" checked={starter} onChange={(e) => setStarter(e.target.checked)} /> Start with a sign-up sheet (mains, sides, salad, dessert, drinks, supplies)</label>}
+      <label className="check-row toggles"><input type="checkbox" checked={starter} onChange={(e) => setStarter(e.target.checked)} /> Start with a sign-up board ({kind === "potluck" ? "mains, sides, salad, dessert, drinks, ice and cups, setup and cleanup" : "drinks, snacks, ice and cups, a speaker, setup, cleanup and a playlist"}). You can change it after</label>
       <button type="submit" className="primary" disabled={busy}>{busy ? "Creating…" : "Create event"}</button>
     </form>
   );
@@ -281,12 +283,11 @@ function EventView({ ctx, id, back }: { ctx: Ctx; id: string; back: () => void }
 
       <EventNeeds householdId={ctx.householdId} eventId={ev.id} onFind={() => { ctx.setCookFor({ kind: "event", event: ev.id, title: ev.title }); ctx.go("recipes"); }} />
 
+      <Board ctx={ctx} ev={ev} reload={load} />
+
       <div className="two-col">
-        <Dishes ctx={ctx} ev={ev} reload={load} />
-        <div className="col gap-lg">
-          <Guests ctx={ctx} ev={ev} reload={load} />
-          <Chat ctx={ctx} eventId={ev.id} />
-        </div>
+        <Guests ctx={ctx} ev={ev} reload={load} />
+        <Chat ctx={ctx} eventId={ev.id} />
       </div>
     </div>
   );
@@ -296,108 +297,6 @@ function ConfirmButton({ label, confirm, onConfirm }: { label: string; confirm: 
   const [armed, setArmed] = useState(false);
   useEffect(() => { if (!armed) return; const t = window.setTimeout(() => setArmed(false), 4000); return () => window.clearTimeout(t); }, [armed]);
   return <button type="button" className={`sm ${armed ? "primary" : "ghost"}`} onClick={() => (armed ? onConfirm() : setArmed(true))}>{armed ? confirm : label}</button>;
-}
-
-function Dishes({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void }) {
-  const [label, setLabel] = useState("");
-  const [course, setCourse] = useState("main");
-  const [recipeQ, setRecipeQ] = useState("");
-  const [recipeHits, setRecipeHits] = useState<{ id: number; title: string }[]>([]);
-  const [recipe, setRecipe] = useState<{ id: number; title: string } | null>(null);
-  const [claimIt, setClaimIt] = useState(!ev.is_host);
-
-  useEffect(() => {
-    const q = recipeQ.trim();
-    if (q.length < 3 || recipe?.title === q) { setRecipeHits([]); return; }
-    const t = window.setTimeout(() => {
-      supabase.from("recipes").select("id,title").ilike("title", `%${q}%`).limit(6).then(({ data }) => setRecipeHits((data ?? []) as { id: number; title: string }[]));
-    }, 250);
-    return () => window.clearTimeout(t);
-  }, [recipeQ, recipe]);
-
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    const l = label.trim() || recipe?.title;
-    if (!l) return ctx.toast("Name the dish");
-    const { data: u } = await supabase.auth.getUser();
-    const { error } = await supabase.from("event_dishes").insert({
-      event_id: ev.id, label: l.slice(0, 60), course, recipe_id: recipe?.id ?? null, recipe_title: recipe?.title ?? null,
-      created_by: u.user!.id, claimed_by: claimIt ? u.user!.id : null, claimed_at: claimIt ? new Date().toISOString() : null,
-    });
-    if (error) return ctx.toast(errMsg(error));
-    setLabel(""); setRecipe(null); setRecipeQ(""); reload();
-  }
-  async function claim(d: Dish) {
-    const { data, error } = await supabase.rpc("claim_dish", { p_dish: d.id });
-    if (error) return ctx.toast(errMsg(error));
-    ctx.toast(data ? `You're bringing: ${d.label}` : "Someone just claimed that one"); reload();
-  }
-  async function unclaim(d: Dish) {
-    const { error } = await supabase.rpc("unclaim_dish", { p_dish: d.id });
-    if (error) return ctx.toast(errMsg(error));
-    reload();
-  }
-  async function remove(d: Dish) {
-    const { error } = await supabase.from("event_dishes").delete().eq("id", d.id);
-    if (error) return ctx.toast(errMsg(error));
-    reload();
-  }
-  async function toList(scope: "mine" | "open") {
-    const { data, error } = await supabase.rpc("event_to_list", { p_event: ev.id, p_household: ctx.householdId, p_scope: scope });
-    if (error) return ctx.toast(errMsg(error));
-    ctx.toast(data ? `Added ${data} to your market list` : "Nothing new to add"); ctx.refresh();
-  }
-
-  const mine = ev.dishes.filter((d) => d.mine).length;
-  const open = ev.dishes.filter((d) => !d.claimed_by).length;
-
-  return (
-    <div className="panel dishes">
-      <div className="panel-head"><h2>{ev.kind === "potluck" ? "Who's bringing what" : "Menu"}</h2><small>{open} open · {ev.dishes.length - open} claimed</small></div>
-      {ev.dishes.length === 0 && <p className="muted small">No dishes yet. Add what you need below, and guests can claim them.</p>}
-      {COURSES.map(([c, title]) => {
-        const list = ev.dishes.filter((d) => d.course === c);
-        if (!list.length) return null;
-        return (
-          <div key={c} className="list-group">
-            <h3>{title}</h3>
-            {list.map((d) => (
-              <div key={d.id} className={`list-row dish ${d.claimed_by ? "taken" : ""}`}>
-                <div className="grow">
-                  <span className="dish-name">{d.label}</span>
-                  {d.recipe_title && d.recipe_title !== d.label && <small>{d.recipe_title}</small>}
-                  <div className="small muted">{d.claimed_by ? (d.mine ? "You're bringing this" : d.claimed_by_guest ? `${d.claimed_by} (invited by email)` : `@${d.claimed_by}`) : "Open"}</div>
-                </div>
-                {!d.claimed_by && <button type="button" className="sm primary" onClick={() => claim(d)}>I'll bring it</button>}
-                {(d.mine || (ev.is_host && d.claimed_by)) && <button type="button" className="sm ghost" onClick={() => unclaim(d)}>{d.mine ? "Drop" : "Free up"}</button>}
-                {d.can_remove && <button type="button" className="sm ghost" aria-label={`Remove ${d.label}`} onClick={() => remove(d)}>Remove</button>}
-              </div>
-            ))}
-          </div>
-        );
-      })}
-      <form className="col dish-form" onSubmit={add}>
-        <h3>Add a dish</h3>
-        <div className="row gap wrap">
-          <input className="grow" aria-label="Dish" placeholder="Dish or item" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
-          <select aria-label="Course" value={course} onChange={(e) => setCourse(e.target.value)}>{COURSES.map(([c, t]) => <option key={c} value={c}>{t}</option>)}</select>
-        </div>
-        <input aria-label="Link a recipe (optional)" placeholder="Link a recipe (optional)" value={recipeQ} onChange={(e) => { setRecipeQ(e.target.value); setRecipe(null); }} />
-        {recipeHits.length > 0 && (
-          <div className="chips">{recipeHits.map((r) => <button type="button" key={r.id} className="chip" onClick={() => { setRecipe(r); setRecipeQ(r.title); setRecipeHits([]); }}>{r.title}</button>)}</div>
-        )}
-        {recipe && <p className="small muted">Linked: {recipe.title}. Its ingredients can go straight on your market list.</p>}
-        <label className="check-row toggles"><input type="checkbox" checked={claimIt} onChange={(e) => setClaimIt(e.target.checked)} /> I'm bringing this</label>
-        <button type="submit" className="sm">Add dish</button>
-      </form>
-      <hr />
-      <div className="actions">
-        <button type="button" className="sm" disabled={!mine} onClick={() => toList("mine")}>Put my dishes on my market list</button>
-        {ev.is_host && <button type="button" className="sm" disabled={!open} onClick={() => toList("open")}>Put open dishes on my list</button>}
-      </div>
-      <p className="hint">Linked recipes add only what's missing from your pantry. Other dishes go on the list by name.</p>
-    </div>
-  );
 }
 
 function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void }) {
@@ -459,7 +358,7 @@ function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
               ))}</div>
             </>
           )}
-          <p className="hint">You can invite people you follow, people who follow you, your household, and people in your groups. Guests see each other's names and the sign-up sheet.</p>
+          <p className="hint">You can invite people you follow, people who follow you, your household, and people in your groups. Guests see each other's names and the sign-up board.</p>
           <EmailInvite ctx={ctx} ev={ev} reload={reload} />
         </>
       )}
