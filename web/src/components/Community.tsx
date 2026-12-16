@@ -20,7 +20,9 @@ export default function Community({ ctx, openHandle }: { ctx: Ctx; openHandle: s
     setMe((data as Profile | null) ?? null);
   }, []);
   useEffect(() => { loadMe(); }, [loadMe]);
-  useEffect(() => { if (openHandle) setView({ name: "person", handle: openHandle }); }, [openHandle]);
+  useEffect(() => {
+    if (openHandle) setView(me && openHandle === me.handle ? { name: "me" } : { name: "person", handle: openHandle });
+  }, [openHandle, me?.handle]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openPerson = (handle: string) => setView(me && handle === me.handle ? { name: "me" } : { name: "person", handle });
 
@@ -625,7 +627,7 @@ function Toggle<T extends string>({ options, value, onChange, label }: { options
   );
 }
 
-function ProfileForm({ ctx, initial, onSaved, onCancel }: { ctx: Ctx; initial: Profile | null; onSaved: (p: Profile) => void; onCancel?: () => void }) {
+export function ProfileForm({ ctx, initial, onSaved, onCancel }: { ctx: Ctx; initial: Profile | null; onSaved: (p: Profile) => void; onCancel?: () => void }) {
   const hoods = useNeighborhoods();
   const cuisines = useCuisines();
   const [handle, setHandle] = useState(initial?.handle ?? "");
