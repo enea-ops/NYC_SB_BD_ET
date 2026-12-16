@@ -9,7 +9,9 @@ import { StaplesPicker } from "./Onboarding";
 import { ChefPanel } from "./AIChef";
 import { StorageNote, STORE_ORDER, guideFor } from "./Storage";
 import { formatAmount, formatQty, parseAmount, profileFor, shownQty } from "../storeUnits";
-import { supabase, errMsg, ING_COLS, STORE_IN_LABEL, type PantryItem, type StoreIn } from "../supabase";
+import { supabase, errMsg, ING_COLS, STORE_IN_LABEL, type Ingredient, type PantryItem, type StoreIn } from "../supabase";
+import { useItemPrefs, type Prefs } from "../itemPrefs";
+import { PrefEditor, PrefLine } from "./ItemPrefs";
 
 interface Scanned { name: string; amount: string; unit: string | null; shelf_life_days: number; keep: boolean }
 
@@ -24,12 +26,23 @@ const PLACE_NOTE: Record<StoreIn, string> = {
 
 type Panel = null | "build" | "chef" | "longer";
 
+// Something that ran out (the last of it was used up, tossed or cooked with). Kept in view until it's back.
+interface Runout { ingredient_id: number; how: "used" | "tossed"; ran_out_at: string; ingredients: Ingredient }
+
+function since(iso: string) {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 14 ? `${days} days ago` : days < 60 ? `${Math.round(days / 7)} weeks ago` : "a while ago";
+}
+
 export default function Pantry({ ctx }: { ctx: Ctx }) {
   const [items, setItems] = useState<PantryItem[]>([]);
   const [staples, setStaples] = useState<Set<number>>(new Set());
   const [scanning, setScanning] = useState(false);
   const [scanned, setScanned] = useState<Scanned[] | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const [runouts, setRunouts] = useState<Runout[]>([]);
+  const [onList, setOnList] = useState<Set<number>>(new Set());
+  const [prefs, reloadPrefs] = useItemPrefs(ctx.householdId, ctx.version);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -38,7 +51,37 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
       .then(({ data }) => setItems((data ?? []) as unknown as PantryItem[]));
     supabase.from("household_staples").select("ingredient_id").eq("household_id", ctx.householdId)
       .then(({ data }) => setStaples(new Set((data ?? []).map((r) => r.ingredient_id as number))));
+    supabase.from("pantry_runouts").select(`ingredient_id, how, ran_out_at, ingredients(${ING_COLS})`)
+      .eq("household_id", ctx.householdId).order("ran_out_at", { ascending: false })
+      .then(({ data }) => setRunouts((data ?? []) as unknown as Runout[]));
+    supabase.from("shopping_items").select("ingredient_id").eq("household_id", ctx.householdId)
+      .then(({ data }) => setOnList(new Set((data ?? []).map((r) => r.ingredient_id as number))));
   }, [ctx.householdId, ctx.version]);
+
+  // Out of stock: one tap puts it (or all of them) on the market list.
+  async function listRunouts(ids: number[] | null) {
+    const { data, error } = await supabase.rpc("add_runouts_to_list", { p_household: ctx.householdId, p_ingredients: ids });
+    if (error) return ctx.toast(errMsg(error));
+    const n = data as number;
+    ctx.toast(ids?.length === 1 ? `Added ${runouts.find((r) => r.ingredient_id === ids[0])?.ingredients.name ?? "it"} to your market list`
+      : `Added ${n} item${n === 1 ? "" : "s"} to your market list`);
+    ctx.refresh();
+  }
+  async function dismiss(r: Runout) {
+    const { error } = await supabase.from("pantry_runouts").delete().eq("household_id", ctx.householdId).eq("ingredient_id", r.ingredient_id);
+    if (error) return ctx.toast(errMsg(error));
+    setRunouts(runouts.filter((x) => x.ingredient_id !== r.ingredient_id));
+    ctx.toast(`OK, no more reminders for ${r.ingredients.name} until it’s back in your pantry`);
+  }
+  async function gotMore(r: Runout) {
+    if (await add(r.ingredients.name, null, null)) setRunouts(runouts.filter((x) => x.ingredient_id !== r.ingredient_id));
+  }
+  async function makeStaple(r: Runout) {
+    const { error } = await supabase.rpc("set_staples", { p_household: ctx.householdId, p_names: [r.ingredients.name], p_on: true });
+    if (error) return ctx.toast(errMsg(error));
+    await listRunouts([r.ingredient_id]);
+    ctx.toast(`${r.ingredients.name} is a staple now: it’s on your list, and it goes back on by itself next time it runs out`);
+  }
 
   async function add(name: string, qty: string | null, aisle: string | null) {
     const { error } = await supabase.rpc("add_to_pantry", {
@@ -51,11 +94,13 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
 
   // Use or toss an item. left = what's still there ("1/2 lb"); null means none.
   async function use(i: PantryItem, left: string | null, how: "used" | "tossed") {
-    const { data, error } = await supabase.rpc("use_pantry_item", { p_item: i.id, p_left: left });
+    const { data, error } = await supabase.rpc("use_pantry_item", { p_item: i.id, p_left: left, p_how: how });
     if (error) return ctx.toast(errMsg(error));
     const name = i.ingredients.name;
     ctx.toast(data === "kept" ? `${name}: ${left} left`
       : data === "restocked" ? `${name} ${how === "used" ? "used up" : "tossed"}. It’s a staple, so it’s back on your market list.`
+      : data === "used" && !items.some((o) => o.id !== i.id && o.ingredients.id === i.ingredients.id)
+        ? `${name} ${how === "used" ? "used up" : "tossed"}. It’s under Ran out at the top, one tap to add it to your list.`
       : `${name} ${how === "used" ? "used up" : "tossed"}`);
     ctx.refresh();
   }
@@ -125,6 +170,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
         <div className="summary">
           <div className="figure"><b>{items.length}</b><span>items in pantry</span></div>
           <div className="figure signal"><b>{cold}</b><span>in the fridge or freezer</span></div>
+          {runouts.length > 0 && <a className="figure out" href="#ran-out"><b>{runouts.length}</b><span>ran out</span></a>}
           <button type="button" onClick={() => ctx.go("recipes")}>What can I cook?</button>
           <button type="button" onClick={() => ctx.share("haul")}>Share what I bought</button>
         </div>
@@ -183,6 +229,11 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
         </div>
       )}
 
+      {runouts.length > 0 && (
+        <RanOut runouts={runouts} onList={onList} staples={staples} prefs={prefs}
+          onAdd={listRunouts} onDismiss={dismiss} onGotMore={gotMore} onStaple={makeStaple} />
+      )}
+
       {items.length === 0 && <div className="empty"><Figure name="emptyShelf" className="empty-figure" /><p>Your pantry is empty. Tap Build your pantry to tick off what you already have, or tick items off your market list and they land here automatically.</p></div>}
 
       {order.map((p) => (
@@ -193,7 +244,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
           </div>
           <div className="shelf">
             {places.get(p)!.map((i) => (
-              <PantryLabel key={i.id} ctx={ctx} item={i} staple={staples.has(i.ingredients.id)} onUse={use} onSave={save} />
+              <PantryLabel key={i.id} ctx={ctx} item={i} staple={staples.has(i.ingredients.id)} prefs={prefs} onPrefs={reloadPrefs} onUse={use} onSave={save} />
             ))}
           </div>
         </div>
@@ -202,12 +253,56 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function PantryLabel({ ctx, item: i, staple, onUse, onSave }: {
-  ctx: Ctx; item: PantryItem; staple: boolean;
+// Out of stock: the last of these left the pantry. Each one is a tap away from the market list.
+function RanOut({ runouts, onList, staples, prefs, onAdd, onDismiss, onGotMore, onStaple }: {
+  runouts: Runout[]; onList: Set<number>; staples: Set<number>; prefs: Prefs;
+  onAdd: (ids: number[] | null) => void; onDismiss: (r: Runout) => void; onGotMore: (r: Runout) => void; onStaple: (r: Runout) => void;
+}) {
+  const toAdd = runouts.filter((r) => !onList.has(r.ingredient_id));
+  return (
+    <div className="place ran-out" id="ran-out">
+      <div className="place-head">
+        <h2>Ran out</h2>
+        <small>{toAdd.length ? "Used up or tossed. Add them to the market list so they don’t slip your mind." : "All on your market list. They leave this spot once they’re back in the pantry."}</small>
+        {toAdd.length > 1 && <button type="button" className="primary sm" onClick={() => onAdd(null)}>Add all {toAdd.length} to list</button>}
+      </div>
+      <div className="shelf">
+        {runouts.map((r) => {
+          const listed = onList.has(r.ingredient_id);
+          const staple = staples.has(r.ingredient_id);
+          return (
+            <div key={r.ingredient_id} className="label is-out">
+              <div className="label-main">
+                <div className="grow">
+                  <div className="name">{r.ingredients.name}<span className="pill out">Out of stock</span>
+                    <small>{r.how === "tossed" ? "Tossed" : "Used up"} {since(r.ran_out_at)}, {r.ingredients.category}{staple ? ", staple" : ""}</small>
+                  </div>
+                  <PrefLine pref={prefs.get(r.ingredient_id)} />
+                  {!staple && !listed && <button type="button" className="link sm keep-stocked" onClick={() => onStaple(r)}>Always keep it stocked</button>}
+                </div>
+              </div>
+              <div className="label-foot">
+                {listed ? <span className="on-list">On your list</span>
+                  : <button type="button" className="primary sm" onClick={() => onAdd([r.ingredient_id])}>Add to list</button>}
+                <div className="actions">
+                  <button type="button" className="ghost sm" title="You have some again" onClick={() => onGotMore(r)}>Got more</button>
+                  <button type="button" className="ghost sm" title="Stop reminding me" onClick={() => onDismiss(r)}>Dismiss</button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function PantryLabel({ ctx, item: i, staple, prefs, onPrefs, onUse, onSave }: {
+  ctx: Ctx; item: PantryItem; staple: boolean; prefs: Prefs; onPrefs: () => void;
   onUse: (i: PantryItem, left: string | null, how: "used" | "tossed") => Promise<void>;
   onSave: (i: PantryItem, name: string, qty: string | null, staple: boolean) => Promise<boolean>;
 }) {
-  const [mode, setMode] = useState<null | "use" | "edit">(null);
+  const [mode, setMode] = useState<null | "use" | "edit" | "buy">(null);
   const q = splitQty(i.quantity);
   const shown = shownQty(i.ingredients, i.quantity).main;
   const unitId = q.unit ?? profileFor(i.ingredients).units[0];
@@ -223,6 +318,7 @@ function PantryLabel({ ctx, item: i, staple, onUse, onSave }: {
       <div className="label-main">
         <div className="grow">
           <div className="name">{i.ingredients.name}<Who people={ctx.people} id={i.added_by} /><small>{shown ? `${shown}, ` : ""}{i.ingredients.category}{staple ? ", staple" : ""}</small></div>
+          <PrefLine pref={prefs.get(i.ingredients.id)} />
         </div>
       </div>
       <StorageNote ing={i.ingredients} guides={ctx.guides} />
@@ -231,7 +327,10 @@ function PantryLabel({ ctx, item: i, staple, onUse, onSave }: {
           onDone={(left) => { setMode(null); onUse(i, left > 0 ? formatQty(left, unitId) : null, "used"); }} />
       )}
       {mode === "edit" && <EditRow ctx={ctx} item={i} staple={staple} onCancel={() => setMode(null)} onSave={async (n, qty, s) => { if (await onSave(i, n, qty, s)) setMode(null); }} />}
+      {mode === "buy" && <PrefEditor ctx={ctx} ing={i.ingredients} prefs={prefs} onDone={(saved) => { setMode(null); if (saved) onPrefs(); }} />}
       <div className="label-foot">
+        <button type="button" className="link sm" aria-expanded={mode === "buy"} onClick={() => setMode(mode === "buy" ? null : "buy")}>
+          {prefs.has(i.ingredients.id) ? "Brand & store" : "Add brand & store"}</button>
         <div className="actions">
           <button type="button" className="ghost sm" aria-expanded={mode === "edit"} onClick={() => setMode(mode === "edit" ? null : "edit")}>Edit</button>
           <button type="button" className="ghost sm" title="Used it" aria-expanded={mode === "use"} onClick={used}>Used</button>
