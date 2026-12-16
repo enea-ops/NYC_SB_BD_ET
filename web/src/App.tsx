@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
 import Auth, { SetPassword } from "./components/Auth";
+import type { ShareKind } from "./components/ShareComposer";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
 import RecipeHub, { type RecipeView } from "./components/RecipeHub";
@@ -51,6 +52,8 @@ export interface Ctx {
   setCookFor: (c: CookFor) => void;
   // Open Eating out with a meal-out form already filled in (from a meal plan block)
   logMealOut: (d: OutDraft) => void;
+  // Open Community with the share form ready for this kind (from Pantry, Meal plan or a cooked recipe)
+  share: (k: ShareKind) => void;
 }
 
 export type CookFor = { kind: "anyone" | "me" | "household" } | { kind: "event"; event: string; title: string };
@@ -69,6 +72,7 @@ export default function App() {
   // Deep links from notifications: a person's profile or an event.
   const [openHandle, setOpenHandle] = useState<string | null>(null);
   const [openEvent, setOpenEvent] = useState<string | null>(null);
+  const [openShare, setOpenShare] = useState<{ kind: ShareKind; at: number } | null>(null);
   const [recipeView, setRecipeView] = useState<RecipeView | null>(null);
   // True after someone opens a password reset link: they choose a new password before anything else.
   const { profile, save: saveCooking } = useCookingProfile(session?.user.id);
@@ -162,6 +166,7 @@ export default function App() {
     cooking, saveCooking, startTour: () => setTourStep(0),
     cookFor: cookFor ?? { kind: hasNeeds ? "me" : "anyone" }, setCookFor,
     logMealOut: (d) => { setOutDraft(d); setTab("out"); },
+    share: (k) => { setOpenHandle(null); setOpenShare({ kind: k, at: Date.now() }); setTab("social"); },
   };
   const endTour = () => { setTourStep(null); if (!cooking.tour_done_at) saveCooking({ tour_done_at: new Date().toISOString() }); };
 
@@ -195,7 +200,7 @@ export default function App() {
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "out" && <EatingOut ctx={ctx} draft={outDraft} onDraftUsed={clearOutDraft} />}
         {tab === "chef" && <AIChef ctx={ctx} />}
-        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} />}
+        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} openShare={openShare} />}
         {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
         {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
         {tab === "account" && (

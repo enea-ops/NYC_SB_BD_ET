@@ -280,6 +280,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
           <button type="button" className="ghost" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>
             Cooked and hidden ({hides.length})
           </button>
+          {hides.some((h) => h.cooked_at) && <button type="button" className="sm" onClick={() => ctx.share("cooked")}>Share what I cooked</button>}
           {showHidden && (
             <ul className="hidden-list">
               {hides.map((h) => (

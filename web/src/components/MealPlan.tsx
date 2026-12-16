@@ -211,6 +211,7 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
           <div className="figure"><b>{cooking.length}</b><span>meals to cook this week</span></div>
           <div className="figure"><b>{out.length}</b><span>meals out or ordered in</span></div>
           <div className="figure signal"><b>{7 - new Set(entries.map((e) => e.day)).size}</b><span>days still open</span></div>
+          <button type="button" onClick={() => ctx.share("plan")}>Share my plan</button>
         </div>
       </PageHead>
       <div className="toolbar">
