@@ -5,6 +5,7 @@ import { supabase, errMsg, MEALS, MEAL_LABEL } from "../supabase";
 import { useTaxonomy, SKILLS, SKILL_LABEL, SKILL_HINT, TEXTURE_LABEL, fmtMinutes } from "../library";
 import { UNITS, UNIT_GROUP_LABEL, defaultUnit, formatQuantity, parseQuantity } from "../units";
 import { HACK_CATEGORY, useHackLookups, type HackPayload } from "../hacks";
+import type { ImportDraft, RecipeSource } from "./ImportRecipe";
 
 // The recipe shape the database reads and writes (private.recipe_payload / private.write_recipe).
 export interface RecipePayload {
@@ -36,7 +37,9 @@ const stepRow = (text = "", timer = ""): StepRow => ({ key: seq++, text, timer }
 const n = (v: string) => (v.trim() === "" ? null : Number(v));
 const s = (v: number | null | undefined) => (v == null ? "" : String(v));
 
-export default function RecipeEditor({ ctx, recipeId, onDone, startAsHack = false }: { ctx: Ctx; recipeId: number | null; onDone: (savedId: number | null) => void; startAsHack?: boolean }) {
+// draft: a recipe read from a website or PDF (ImportRecipe). It is saved as an imported recipe,
+// private to the household, with its source credited.
+export default function RecipeEditor({ ctx, recipeId, onDone, startAsHack = false, draft = null }: { ctx: Ctx; recipeId: number | null; onDone: (savedId: number | null) => void; startAsHack?: boolean; draft?: ImportDraft | null }) {
   const tax = useTaxonomy();
   const look = useHackLookups();
   const [loading, setLoading] = useState(recipeId !== null);
@@ -67,24 +70,36 @@ export default function RecipeEditor({ ctx, recipeId, onDone, startAsHack = fals
   const [inf, setInf] = useState({ min_age: "6", texture: "puree", choking: "", allergens: "", storage: "", exclude: "" });
   const [hackOn, setHackOn] = useState(startAsHack);
   const [hack, setHack] = useState<HackPayload>({ base: "", markets: ["any_supermarket"], store_items: [], market_tips: {}, note: null });
+  // Imported recipes: where it's from. null = not an imported recipe.
+  const [source, setSource] = useState<{ url: string; name: string; author: string } | null>(
+    draft ? { url: draft.source.url ?? "", name: draft.source.name ?? "", author: draft.source.author ?? "" } : null);
+
+  function fill(p: RecipePayload) {
+    setTitle(p.title); setDescription(p.description ?? ""); setMeal(p.meal_type); setServings(s(p.servings));
+    setPrep(s(p.prep)); setCook(s(p.cook)); setRest(p.rest ? String(p.rest) : ""); setActive(s(p.active)); setOvernight(p.overnight);
+    setSkill(p.skill); setCuisine(p.cuisine ?? ""); setCost(s(p.cost));
+    setCategories(p.categories); setStages(p.stages); setDiets(p.diets); setMethods(p.methods); setEquipment(p.equipment);
+    setMayContain(p.extra_allergens.map((a) => a.allergen)); setAllergyNote(p.allergy_note ?? "");
+    setFreezer(p.freezer); setMakeAhead(p.make_ahead); setKeeps(s(p.keeps_days)); setStorage(p.storage ?? "");
+    setIngs(p.ingredients.map((i) => ({ ...ingRow(), ingredient_id: i.ingredient_id ?? null, idName: i.name, name: i.name, ...parseQuantity(i.quantity), note: i.note ?? "", optional: i.optional })));
+    setSteps(p.steps.length ? p.steps.map((x) => stepRow(x.text, s(x.timer))) : [stepRow()]);
+    setNut(Object.fromEntries(Object.entries(p.nutrition ?? {}).map(([k, v]) => [k, s(v)])));
+    if (p.hack) { setHackOn(true); setHack({ ...p.hack, market_tips: p.hack.market_tips ?? {} }); }
+    if (p.infant) setInf({ min_age: String(p.infant.min_age), texture: p.infant.texture, choking: p.infant.choking, allergens: p.infant.allergens ?? "", storage: p.infant.storage, exclude: p.infant.exclude.join(", ") });
+  }
+
+  useEffect(() => { if (draft) fill(draft.recipe); }, [draft]);
 
   useEffect(() => {
     if (recipeId === null) return;
     supabase.rpc("get_recipe_for_edit", { p_id: recipeId }).then(({ data, error }) => {
       setLoading(false);
       if (error || !data) { setError(error ? errMsg(error) : "Recipe not found"); return; }
-      const p = data as RecipePayload;
-      setTitle(p.title); setDescription(p.description ?? ""); setMeal(p.meal_type); setServings(s(p.servings));
-      setPrep(s(p.prep)); setCook(s(p.cook)); setRest(p.rest ? String(p.rest) : ""); setActive(s(p.active)); setOvernight(p.overnight);
-      setSkill(p.skill); setCuisine(p.cuisine ?? ""); setCost(s(p.cost));
-      setCategories(p.categories); setStages(p.stages); setDiets(p.diets); setMethods(p.methods); setEquipment(p.equipment);
-      setMayContain(p.extra_allergens.map((a) => a.allergen)); setAllergyNote(p.allergy_note ?? "");
-      setFreezer(p.freezer); setMakeAhead(p.make_ahead); setKeeps(s(p.keeps_days)); setStorage(p.storage ?? "");
-      setIngs(p.ingredients.map((i) => ({ ...ingRow(), ingredient_id: i.ingredient_id ?? null, idName: i.name, name: i.name, ...parseQuantity(i.quantity), note: i.note ?? "", optional: i.optional })));
-      setSteps(p.steps.length ? p.steps.map((x) => stepRow(x.text, s(x.timer))) : [stepRow()]);
-      setNut(Object.fromEntries(Object.entries(p.nutrition ?? {}).map(([k, v]) => [k, s(v)])));
-      if (p.hack) { setHackOn(true); setHack({ ...p.hack, market_tips: p.hack.market_tips ?? {} }); }
-      if (p.infant) setInf({ min_age: String(p.infant.min_age), texture: p.infant.texture, choking: p.infant.choking, allergens: p.infant.allergens ?? "", storage: p.infant.storage, exclude: p.infant.exclude.join(", ") });
+      fill(data as RecipePayload);
+    });
+    supabase.from("recipes").select("source_id, source_url, attribution, source_author").eq("id", recipeId).maybeSingle().then(({ data }) => {
+      const r = data as { source_id: string | null; source_url: string | null; attribution: string | null; source_author: string | null } | null;
+      if (r?.source_id === "imported") setSource({ url: r.source_url ?? "", name: r.attribution ?? "", author: r.source_author ?? "" });
     });
   }, [recipeId]);
 
@@ -130,11 +145,20 @@ export default function RecipeEditor({ ctx, recipeId, onDone, startAsHack = fals
     e.preventDefault();
     if (hackOn && !hack.base) { setError("Pick what the shortcut is built around"); return; }
     if (hackOn && !payload().hack?.store_items.length) { setError("Tick at least one store-bought ingredient for the shortcut"); return; }
+    const src: RecipeSource | null = source && { url: source.url.trim() || null, name: source.name.trim() || null, author: source.author.trim() || null };
+    if (src && !src.url && !src.name) { setError("Say where the recipe is from: a website, book or person"); return; }
+    if (src?.url && !/^https?:\/\/\S+/i.test(src.url)) { setError("The source link must start with http:// or https://"); return; }
     setBusy(true); setError(null);
-    const { data, error } = await supabase.rpc("upsert_my_recipe", { p_household: ctx.householdId, p_recipe: payload(), p_id: recipeId });
+    const { data, error } = draft && recipeId === null
+      ? await supabase.rpc("import_my_recipe", { p_household: ctx.householdId, p_recipe: payload(), p_source: src })
+      : await supabase.rpc("upsert_my_recipe", { p_household: ctx.householdId, p_recipe: payload(), p_id: recipeId });
+    if (!error && src && recipeId !== null) {
+      const { error: e2 } = await supabase.rpc("set_my_recipe_source", { p_recipe: recipeId, p_source: src, p_own: false });
+      if (e2) { setBusy(false); setError(errMsg(e2)); return; }
+    }
     setBusy(false);
     if (error) { setError(errMsg(error)); return; }
-    ctx.toast(recipeId ? "Recipe saved" : "Recipe added to your household");
+    ctx.toast(draft ? "Imported to your household's recipes" : recipeId ? "Recipe saved" : "Recipe added to your household");
     ctx.refresh();
     onDone(data as number);
   }
@@ -153,10 +177,27 @@ export default function RecipeEditor({ ctx, recipeId, onDone, startAsHack = fals
   return (
     <form className="tray recipe-editor" onSubmit={save} noValidate>
       <div className="row gap wrap">
-        <h2 className="grow">{recipeId ? "Edit recipe" : startAsHack ? "New shortcut meal" : "New recipe"}</h2>
+        <h2 className="grow">{recipeId ? "Edit recipe" : draft ? "Check the imported recipe" : startAsHack ? "New shortcut meal" : "New recipe"}</h2>
         <button type="button" className="ghost sm" onClick={() => onDone(null)}>Cancel</button>
       </div>
-      <p className="hint">Saved recipes are only visible to your household. You can share them with your followers or submit them to the main catalog afterwards.</p>
+      {source
+        ? <p className="hint">{draft ? "Here's what we read. Check the amounts and steps against the original, fix anything that's off, then save. " : ""}Imported recipes are only visible to your household and keep a credit to where they came from.</p>
+        : <p className="hint">Saved recipes are only visible to your household. You can share them with your followers or submit them to the main catalog afterwards.</p>}
+      {draft && draft.warnings.length > 0 && (
+        <div className="note import-warnings" role="status"><b>Worth checking</b><ul>{draft.warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>
+      )}
+
+      {source && (
+        <fieldset className="editor-block">
+          <legend>Where it's from</legend>
+          <div className="filter-grid">
+            <label>Website, book or person<input maxLength={120} value={source.name} onChange={(e) => setSource({ ...source, name: e.target.value })} placeholder="Example Kitchen" /></label>
+            <label>Recipe by<input maxLength={120} value={source.author} onChange={(e) => setSource({ ...source, author: e.target.value })} placeholder="Optional" /></label>
+          </div>
+          <label className="field">Link<input type="url" maxLength={500} value={source.url} onChange={(e) => setSource({ ...source, url: e.target.value })} placeholder="Optional: https://…" /></label>
+          {source.url && /^https?:\/\//i.test(source.url) && <p className="hint"><a href={source.url} target="_blank" rel="noreferrer">Open the original</a> to compare.</p>}
+        </fieldset>
+      )}
 
       <fieldset className="editor-block">
         <legend>The basics</legend>

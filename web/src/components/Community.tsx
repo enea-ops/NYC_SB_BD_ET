@@ -139,7 +139,7 @@ function Composer({ ctx, me, onDone }: { ctx: Ctx; me: Profile; onDone: (posted:
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    supabase.from("recipes").select("id,title").eq("household_id", ctx.householdId).order("created_at", { ascending: false })
+    supabase.from("recipes").select("id,title").eq("household_id", ctx.householdId).neq("source_id", "imported").order("created_at", { ascending: false })
       .then(({ data }) => setRecipes((data ?? []) as { id: number; title: string }[]));
     supabase.from("shopping_items").select("id", { count: "exact", head: true }).eq("household_id", ctx.householdId)
       .then(({ count }) => setListCount(count ?? 0));

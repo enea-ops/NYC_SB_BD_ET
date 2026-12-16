@@ -677,6 +677,10 @@ main > section > .seg { align-self: flex-start; }
 .me-panel { width: min(92vw, 320px); }
 .account-form button { align-self: flex-start; }
 
+/* Recipe import */
+.import-warnings ul { margin: var(--space-xs, 4px) 0 0; padding-left: 1.2em; }
+.import-recipe .seg { align-self: flex-start; }
+
 /* ---------- meal plan: tray and drag and drop ---------- */
 .plan-tray { display: flex; flex-direction: column; gap: var(--space-xs); margin: var(--space-sm) 0; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-card); background: var(--color-paper-2); box-shadow: inset 0 0 0 1px var(--color-rule); }
 .plan-tray-head { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; min-height: 32px; }
