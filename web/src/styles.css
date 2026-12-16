@@ -113,6 +113,8 @@ button.figure:hover span { color: var(--color-ink); text-decoration: underline; 
 .addrow { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
 .addrow input:first-child { flex: 1 1 240px; }
 .addrow .qty { width: 140px; }
+.addrow-compact .itemsearch { flex: 1 1 160px; }
+.trip-add { margin-bottom: var(--space-md); }
 .actions { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
 
 /* ---------- page head: a plastic band per screen, a hairline figure on it ---------- */

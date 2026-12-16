@@ -24,8 +24,10 @@ const AISLE_CHOICES = (Object.keys(SECTION_LABEL) as Section[]).filter((s) => s 
 //   (pre-filled with a guess) so the item still lands in the right aisle.
 // - Quantity is an amount plus a US unit that fits the item (eggs by the dozen, milk by the gallon,
 //   flour by the pound, herbs by the bunch). Left blank, the usual store size is used.
-export default function AddItem({ ctx, placeholder, kitchenUnits = false, onAdd }: {
-  ctx: Ctx; placeholder: string; kitchenUnits?: boolean;
+// - compact: just the name box and Add, for adding mid-trip. Tapping a suggestion adds it straight away,
+//   at the usual store size; a name the app doesn't know still asks for its aisle.
+export default function AddItem({ ctx, placeholder, kitchenUnits = false, compact = false, onAdd }: {
+  ctx: Ctx; placeholder: string; kitchenUnits?: boolean; compact?: boolean;
   onAdd: (name: string, qty: string | null, aisle: Section | null) => Promise<boolean>;
 }) {
   const [name, setName] = useState("");
@@ -62,23 +64,34 @@ export default function AddItem({ ctx, placeholder, kitchenUnits = false, onAdd 
     if (ok) { setName(""); setAmount(""); setUnit(null); setAisle(null); }
   }
 
+  // Compact bar: a tapped suggestion is a known item, so add it now at its usual store size.
+  async function addPicked(n: string) {
+    if (busy) return;
+    const ing = nameForms(n).map((f) => byName.get(f)).find(Boolean) ?? null;
+    const p = profileFor(ing);
+    setBusy(true);
+    const ok = await onAdd(n, formatQty(p.amount, p.units[0]), null);
+    setBusy(false);
+    if (ok) { setName(""); setAisle(null); }
+  }
+
   const unitLabel = (id: string) => {
     const x = UNITS[id];
     return id === "count" ? "count" : (typed ?? profile.amount) > 1 ? x?.many ?? id : x?.one ?? id;
   };
 
   return (
-    <form className="addrow" onSubmit={submit}>
+    <form className={`addrow ${compact ? "addrow-compact" : ""}`} onSubmit={submit}>
       <ItemSearch items={ctx} label="Item" placeholder={placeholder} value={name}
-        onChange={(v) => { setName(v); setAisle(null); setUnit(null); }} />
-      <div className="qty-pick">
+        onChange={(v) => { setName(v); setAisle(null); setUnit(null); }} onPick={compact ? addPicked : undefined} />
+      {!compact && <div className="qty-pick">
         <input aria-label="Amount" inputMode="decimal" placeholder={formatAmount(profile.amount)} value={amount}
           onChange={(e) => setAmount(e.target.value)} className="amount" aria-invalid={badAmount}
           title="A number, a fraction like 1/2, or a mix like 1 1/2" />
         <select aria-label="Unit" value={u} onChange={(e) => setUnit(e.target.value)}>
           {units.map((id) => <option key={id} value={id}>{unitLabel(id)}</option>)}
         </select>
-      </div>
+      </div>}
       {isNew && (
         <label className="aisle-pick">
           <span>New item. Aisle</span>
