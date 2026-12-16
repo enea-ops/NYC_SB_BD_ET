@@ -1,18 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Ctx } from "../App";
-import { BASES, CART_STYLES, baseQty, buildCart, type CartLine, type CartStyle } from "../carts";
+import { BASES, CART_STYLES, PACKS, baseQty, buildCart, packLines, type CartLine, type CartStyle, type Pack } from "../carts";
 import { SECTION_LABEL, sectionOf, STORES, type Section } from "../shopping";
 import { supabase, errMsg, type Ingredient } from "../supabase";
 import { Stepper } from "./Onboarding";
 
-type Tab = "bases" | "carts" | "staples";
+type Tab = "packs" | "bases" | "carts" | "staples";
+interface Match { id: number; title: string; missing: string[]; ready_now: boolean; audiences?: string[] }
 const ORDER = STORES.find((s) => s.id === "any")!.order;
 
 // Start a market list fast: ready-made bases, a whole example cart sized to your household, or your staples.
-export default function QuickStart({ ctx, people, onList, onDone }: {
-  ctx: Ctx; people: number; onList: Set<string>; onDone: () => void;
+export default function QuickStart({ ctx, people, kids = 0, onList, onDone }: {
+  ctx: Ctx; people: number; kids?: number; onList: Set<string>; onDone: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("carts");
+  const [tab, setTab] = useState<Tab>("packs");
+  const [packId, setPackId] = useState<string | null>(null);
+  const [packFilter, setPackFilter] = useState<"all" | "week" | "addon">("all");
+  const [weeks, setWeeks] = useState(1);
+  const [matches, setMatches] = useState<Match[]>([]);
+  // Children eat about half an adult portion.
+  const eaters = Math.max(0.5, people - kids + kids * 0.5);
   const [have, setHave] = useState<Set<string>>(new Set());
   const [staples, setStaples] = useState<string[]>([]);
   const [baseId, setBaseId] = useState(BASES[0].id);
@@ -29,19 +36,32 @@ export default function QuickStart({ ctx, people, onList, onDone }: {
   useEffect(() => {
     supabase.from("pantry_items").select("ingredients(name)").eq("household_id", ctx.householdId)
       .then(({ data }) => setHave(new Set((data ?? []).map((r) => (r.ingredients as unknown as { name: string }).name))));
+    supabase.rpc("recipe_matches", { p_household: ctx.householdId })
+      .then(({ data }) => setMatches(((data ?? []) as Match[]).map((m) => ({ id: m.id, title: m.title, missing: m.missing ?? [], ready_now: m.ready_now, audiences: m.audiences }))));
     supabase.from("household_staples").select("ingredients(name)").eq("household_id", ctx.householdId)
       .then(({ data }) => setStaples((data ?? []).map((r) => (r.ingredients as unknown as { name: string }).name).sort()));
   }, [ctx.householdId, ctx.version]);
 
   // Reset ticks when the selection changes; things already in the pantry start unticked.
+  const pack = PACKS.find((p) => p.id === packId) ?? null;
   const lines: CartLine[] = useMemo(() => {
-    if (tab === "carts") return buildCart({ people, dinners, breakfasts, lunches, style }, known, have);
+    if (tab === "packs") return pack ? packLines(pack, eaters, known, have, weeks).map((l) => ({ ...l, why: "" })) : [];
+    if (tab === "carts") return buildCart({ people: eaters, dinners, breakfasts, lunches, style }, known, have);
     if (tab === "bases") {
       const b = BASES.find((x) => x.id === baseId)!;
       return b.items.filter((n) => known.has(n)).map((n) => ({ name: n, qty: baseQty(byName.get(n), people) ?? "", why: "", have: have.has(n) }));
     }
     return staples.map((n) => ({ name: n, qty: "", why: "staple", have: have.has(n) }));
-  }, [tab, people, dinners, breakfasts, lunches, style, baseId, known, have, byName, staples]);
+  }, [tab, people, eaters, weeks, pack, dinners, breakfasts, lunches, style, baseId, known, have, byName, staples]);
+
+  // Recipes a pack unlocks: everything still missing for the recipe is in the pack.
+  const unlocks = (p: Pack) => {
+    const names = new Set(p.items.map(([n]) => n));
+    // Baby-only recipes (purees) would crowd the list, so they count only when kids are on the trip.
+    const forTable = (m: Match) => !m.audiences || kids > 0 || m.audiences.some((a) => a === "adults" || a === "kids");
+    return matches.filter((m) => m.missing.length > 0 && forTable(m) && m.missing.every((n) => names.has(n)))
+      .sort((a, b) => b.missing.length - a.missing.length);
+  };
   useEffect(() => { setOff(new Set(lines.filter((l) => l.have || onList.has(l.name)).map((l) => l.name))); }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const picked = lines.filter((l) => !off.has(l.name));
@@ -86,15 +106,66 @@ export default function QuickStart({ ctx, people, onList, onDone }: {
       <div className="quick-head">
         <h2>Quick start</h2>
         <div className="seg" role="tablist" aria-label="Quick start">
-          {([["carts", "Example carts"], ["bases", "Bases"], ["staples", "My staples"]] as const).map(([id, label]) => (
+          {([["packs", "Grocery packs"], ["carts", "Build a week"], ["bases", "Bases"], ["staples", "My staples"]] as const).map(([id, label]) => (
             <button type="button" role="tab" key={id} aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
           ))}
         </div>
       </div>
 
+      {tab === "packs" && !pack && (
+        <>
+          <p className="hint">Ready-made lists for {eaters === people ? `${people} ${people === 1 ? "person" : "people"}` : `${people} people (${kids} ${kids === 1 ? "kid" : "kids"} count as half portions)`}. Pick a week, then stack add-ons like pizza night or a snack drawer.</p>
+          <div className="chips" role="group" aria-label="Pack type">
+            {([["all", "All packs"], ["week", "Whole weeks"], ["addon", "Add-ons"]] as const).map(([id, label]) => (
+              <button type="button" key={id} className={packFilter === id ? "chip on" : "chip"} aria-pressed={packFilter === id} onClick={() => setPackFilter(id)}>{label}</button>
+            ))}
+          </div>
+          <div className="pack-grid">
+            {PACKS.filter((p) => packFilter === "all" || (packFilter === "addon") === !!p.addOn).map((p) => {
+              const u = unlocks(p).length;
+              const count = p.items.filter(([n]) => known.has(n)).length;
+              return (
+                <button type="button" key={p.id} className={`pack-card ${p.addOn ? "is-addon" : ""}`} onClick={() => setPackId(p.id)}>
+                  <span className="pack-good">{p.addOn ? "Add-on · " : ""}{p.good}</span>
+                  <b>{p.title}</b>
+                  <span className="pack-blurb">{p.blurb}</span>
+                  <span className="pack-foot"><span>{count} items</span>{u > 0 && <span className="pack-unlock">Unlocks {u} recipe{u === 1 ? "" : "s"}</span>}</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {tab === "packs" && pack && (() => {
+        const u = unlocks(pack);
+        const early = lines.filter((l) => { const i = byName.get(l.name); return i && i.shelf_life_days <= 5; }).map((l) => l.name);
+        return (
+          <div className="col gap">
+            <div className="row gap"><button type="button" className="ghost sm" onClick={() => setPackId(null)}>All packs</button></div>
+            <div>
+              <h3 className="pack-title">{pack.title}</h3>
+              <p className="hint">{pack.blurb} Sized for {formatPeople(people, kids)}{weeks === 2 ? ", two weeks" : ""}.</p>
+            </div>
+            <div className="pack-meals">
+              <div><h4>Meals it covers</h4><ul>{pack.ideas.map((x) => <li key={x}>{x}</li>)}</ul></div>
+              <div>
+                <h4>{u.length ? `Unlocks ${u.length} recipe${u.length === 1 ? "" : "s"} in your library` : "Recipes"}</h4>
+                {u.length ? <ul>{u.slice(0, 6).map((m) => <li key={m.id}>{m.title}</li>)}{u.length > 6 && <li className="muted">and {u.length - 6} more</li>}</ul>
+                  : <p className="small muted">With your pantry, this pack doesn’t complete a library recipe on its own yet. The meal ideas still work, and the AI chef can plan around it.</p>}
+              </div>
+            </div>
+            {!pack.addOn && (
+              <label className="check-row plain small"><input type="checkbox" checked={weeks === 2} onChange={(e) => setWeeks(e.target.checked ? 2 : 1)} /> Make it two weeks (freeze half the meat, and eat the fresh produce first)</label>
+            )}
+            {early.length > 0 && <p className="small"><b>Cook or freeze these first:</b> {early.join(", ")}.</p>}
+          </div>
+        );
+      })()}
+
       {tab === "carts" && (
         <>
-          <p className="hint">A full list for the week, sized for {people} {people === 1 ? "person" : "people"}. Change who you’re shopping for above.</p>
+          <p className="hint">A full list for the week, sized for {formatPeople(people, kids)}. Change who you’re shopping for above.</p>
           <div className="cart-pick">
             <label>Dinners <Stepper value={dinners} min={0} max={14} onChange={setDinners} label="dinners" /></label>
             <label>Breakfasts <Stepper value={breakfasts} min={0} max={7} onChange={setBreakfasts} label="breakfasts" /></label>
@@ -125,7 +196,7 @@ export default function QuickStart({ ctx, people, onList, onDone }: {
         </>
       )}
 
-      {tab !== "staples" && (
+      {tab !== "staples" && (tab !== "packs" || pack) && (
         <>
           <div className="preview">
             {sections.map((s) => (
@@ -150,4 +221,9 @@ export default function QuickStart({ ctx, people, onList, onDone }: {
       )}
     </div>
   );
+}
+
+function formatPeople(people: number, kids: number) {
+  const p = `${people} ${people === 1 ? "person" : "people"}`;
+  return kids ? `${p}, ${kids} of them ${kids === 1 ? "a kid" : "kids"}` : p;
 }
