@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 
 // Cloudflare Turnstile site key. It is public (it only identifies the site), so it lives in the
-// code. Leave it empty until CAPTCHA protection is switched on in Supabase: with no key the
-// widget is not shown and sign-in works as before. Turn it on in this order so no one is locked
+// code. With an empty key the widget is not shown and sign-in works as before (no CAPTCHA).
+// Turn it on in this order so no one is locked
 // out: 1) put the site key here and deploy, 2) then enable CAPTCHA in Supabase with the secret key.
-export const TURNSTILE_SITE_KEY: string = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "";
+export const TURNSTILE_SITE_KEY: string = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "0x4AAAAAAGy2Y088Hhekefvo";
 export const captchaOn = TURNSTILE_SITE_KEY !== "";
 
 type Turnstile = {
