@@ -18,7 +18,10 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
 
-const MODEL = "claude-opus-5-5";
+// Copying a recipe is simple transcription, so the small, cheap model does it. If Haiku errors or
+// declines, the same request is retried once on Opus (with Opus's own refusal fallbacks).
+const MODEL = "claude-haiku-5-5";
+const BACKUP_MODEL = "claude-opus-5-5";
 const MAX_PAGE_BYTES = 4 * 1024 * 1024;   // HTML we read from a site
 const MAX_PDF_BYTES = 8 * 1024 * 1024;    // PDF upload or PDF link
 const MAX_TEXT_CHARS = 60_000;            // page text sent to the model when there's no recipe data
@@ -285,17 +288,27 @@ Rules:
 - author: the recipe's author or chef as credited in the source, else null. source_name: the website, magazine, book or brand it comes from, else null.
 - warnings: short notes for the person to check, e.g. "Amounts were in grams and were converted", "Some steps were cut off in the PDF". Empty if none.`;
 
+async function createMessage(client: Anthropic, params: Record<string, unknown>): Promise<any> {
+  try {
+    const res: any = await client.beta.messages.create({ ...params, model: MODEL } as any);
+    if (res.stop_reason !== "refusal") return res;
+    console.log("small model declined, retrying on the backup model");
+  } catch (e) {
+    console.error("small model failed, retrying on the backup model", e);
+  }
+  return await client.beta.messages.create({
+    ...params, model: BACKUP_MODEL, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+  } as any);
+}
+
 async function askClaude(content: Anthropic.ContentBlockParam[], schema: object) {
   const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
-  const res = await client.beta.messages.create({
-    model: MODEL,
+  const res = await createMessage(client, {
     max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
     output_config: { effort: "low", format: { type: "json_schema", schema } },
     system: SYSTEM,
     messages: [{ role: "user", content }],
-  } as any);
+  });
   if (res.stop_reason === "refusal") throw new UserError("We couldn't read a recipe from that.");
   const text = res.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
   return JSON.parse(text);
@@ -312,16 +325,13 @@ async function readViaWebFetch(url: string): Promise<string> {
   }];
   let container: string | undefined;
   for (let turn = 0; turn < 4; turn++) {
-    const res: any = await client.beta.messages.create({
-      model: MODEL,
+    const res: any = await createMessage(client, {
       max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low" },
       tools,
       messages,
       ...(container ? { container } : {}),
-    } as any);
+    });
     if (res.container?.id) container = res.container.id;
     if (res.stop_reason === "pause_turn") { messages.push({ role: "assistant", content: res.content }); continue; }
     if (res.stop_reason === "refusal") return "";
