@@ -4,7 +4,7 @@ import { EventNeeds } from "./Needs";
 import { PageHead } from "./Figure";
 import { ReportForm } from "./Community";
 import { supabase, errMsg } from "../supabase";
-import { ago, BOROUGHS, icsFor, useNeighborhoods } from "../social";
+import { ago, BOROUGHS, icsFor, useMyGroups, useNeighborhoods, parseEmails, inviteByEmail, inviteToast, emailInvites, inviteLink, inviteMailto, type EmailGuest } from "../social";
 
 interface EventRow {
   id: string; kind: "potluck" | "party"; title: string; starts_at: string; neighborhood_label: string | null;
@@ -12,18 +12,19 @@ interface EventRow {
 }
 interface Dish {
   id: string; label: string; course: string; recipe_id: number | null; recipe_title: string | null; note: string | null;
-  claimed_by: string | null; mine: boolean; can_remove: boolean;
+  claimed_by: string | null; claimed_by_guest?: boolean; mine: boolean; can_remove: boolean;
 }
 interface Detail {
   id: string; kind: "potluck" | "party"; title: string; starts_at: string; details: string | null;
   neighborhood: string | null; neighborhood_label: string | null; is_host: boolean;
   host: { handle: string; display_name: string | null };
   guests: { handle: string; display_name: string | null; rsvp: string; is_me: boolean }[];
+  email_guests: EmailGuest[];   // invited by email, no account yet (host sees email + link)
   dishes: Dish[];
 }
 interface Msg { id: number; body: string; created_at: string; author_handle: string; author_name: string | null; mine: boolean }
 
-const COURSES = [
+export const COURSES = [
   ["main", "Mains"], ["side", "Sides"], ["salad", "Salads"], ["dessert", "Desserts"],
   ["drink", "Drinks"], ["snack", "Snacks"], ["supplies", "Supplies"],
 ] as const;
@@ -31,7 +32,7 @@ const STARTER: [string, string][] = [
   ["Main dish", "main"], ["Main dish", "main"], ["Side", "side"], ["Side", "side"], ["Salad", "salad"],
   ["Dessert", "dessert"], ["Drinks", "drink"], ["Ice, cups and napkins", "supplies"],
 ];
-const RSVP_LABEL: Record<string, string> = { invited: "Invited", going: "Going", maybe: "Maybe", declined: "Can't make it" };
+export const RSVP_LABEL: Record<string, string> = { invited: "Invited", going: "Going", maybe: "Maybe", declined: "Can't make it" };
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -154,11 +155,14 @@ function CreateEvent({ ctx, day, onDone }: { ctx: Ctx; day: Date; onDone: (id: s
   const [hood, setHood] = useState("");
   const [details, setDetails] = useState("");
   const [starter, setStarter] = useState(true);
+  const [emails, setEmails] = useState("");
   const [busy, setBusy] = useState(false);
+  const parsed = parseEmails(emails);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return ctx.toast("Give it a name");
+    if (parsed.bad.length) return ctx.toast(`Check these emails: ${parsed.bad.join(", ")}`);
     setBusy(true);
     const { data: u } = await supabase.auth.getUser();
     const { data, error } = await supabase.from("events").insert({
@@ -169,7 +173,11 @@ function CreateEvent({ ctx, day, onDone }: { ctx: Ctx; day: Date; onDone: (id: s
     if (kind === "potluck" && starter) {
       await supabase.from("event_dishes").insert(STARTER.map(([label, course]) => ({ event_id: data.id, label, course, created_by: u.user!.id })));
     }
-    setBusy(false); ctx.toast("Event created. Now invite people"); onDone(data.id);
+    if (parsed.ok.length) {
+      try { ctx.toast(`Event created. ${inviteToast(await inviteByEmail(data.id, parsed.ok))}`); }
+      catch (err) { ctx.toast(`Event created, but the email invites didn't go through: ${errMsg(err)}`); }
+    } else ctx.toast("Event created. Now invite people");
+    setBusy(false); onDone(data.id);
   }
 
   return (
@@ -191,6 +199,10 @@ function CreateEvent({ ctx, day, onDone }: { ctx: Ctx; day: Date; onDone: (id: s
       </div>
       <label className="field">Details for guests<textarea rows={3} maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="What to bring, dietary needs, buzzer info" /></label>
       <p className="hint">Only you and the people you invite can see this event. Share an exact address here only if you trust everyone on the list.</p>
+      <label className="field">Invite by email (optional)
+        <textarea rows={2} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="sam@example.com, Jo Park <jo@example.com>" autoCapitalize="none" spellCheck={false} />
+      </label>
+      <p className="hint">{parsed.ok.length ? `${parsed.ok.length} ${parsed.ok.length === 1 ? "person gets" : "people get"} a private link. ` : ""}They can answer and sign up for a dish without an account, and join Tote &amp; Table from the same link if they want to. You can invite followers by handle after creating it.</p>
       {kind === "potluck" && <label className="check-row toggles"><input type="checkbox" checked={starter} onChange={(e) => setStarter(e.target.checked)} /> Start with a sign-up sheet (mains, sides, salad, dessert, drinks, supplies)</label>}
       <button type="submit" className="primary" disabled={busy}>{busy ? "Creating…" : "Create event"}</button>
     </form>
@@ -354,7 +366,7 @@ function Dishes({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
                 <div className="grow">
                   <span className="dish-name">{d.label}</span>
                   {d.recipe_title && d.recipe_title !== d.label && <small>{d.recipe_title}</small>}
-                  <div className="small muted">{d.claimed_by ? (d.mine ? "You're bringing this" : `@${d.claimed_by}`) : "Open"}</div>
+                  <div className="small muted">{d.claimed_by ? (d.mine ? "You're bringing this" : d.claimed_by_guest ? `${d.claimed_by} (invited by email)` : `@${d.claimed_by}`) : "Open"}</div>
                 </div>
                 {!d.claimed_by && <button type="button" className="sm primary" onClick={() => claim(d)}>I'll bring it</button>}
                 {(d.mine || (ev.is_host && d.claimed_by)) && <button type="button" className="sm ghost" onClick={() => unclaim(d)}>{d.mine ? "Drop" : "Free up"}</button>}
@@ -391,6 +403,7 @@ function Dishes({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
 function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void }) {
   const [people, setPeople] = useState<{ handle: string; display_name: string | null; relation: string }[]>([]);
   const [handle, setHandle] = useState("");
+  const groups = useMyGroups();
   useEffect(() => {
     if (!ev.is_host) return;
     supabase.rpc("my_connections").then(({ data }) => setPeople(((data ?? []) as typeof people).filter((p) => p.relation === "following" || p.relation === "follower")));
@@ -403,13 +416,19 @@ function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
     if (error) return ctx.toast(errMsg(error));
     ctx.toast(`Invited @${h.replace(/^@/, "")}`); setHandle(""); reload();
   }
+  async function inviteGroup(g: { id: string; name: string }) {
+    const { data, error } = await supabase.rpc("invite_group_to_event", { p_event: ev.id, p_group: g.id });
+    if (error) return ctx.toast(errMsg(error));
+    const n = data as number;
+    ctx.toast(n ? `Invited ${n} ${n === 1 ? "person" : "people"} from ${g.name}` : `Everyone in ${g.name} is already invited`); reload();
+  }
   async function removeGuest(h: string) {
     const { error } = await supabase.rpc("remove_guest", { p_event: ev.id, p_handle: h });
     if (error) return ctx.toast(errMsg(error));
     reload();
   }
 
-  const count = (r: string) => ev.guests.filter((g) => g.rsvp === r).length;
+  const count = (r: string) => ev.guests.filter((g) => g.rsvp === r).length + ev.email_guests.filter((g) => g.rsvp === r).length;
   return (
     <div className="panel">
       <div className="panel-head"><h2>Guests</h2><small>{count("going")} going · {count("maybe")} maybe · {count("invited")} waiting</small></div>
@@ -422,6 +441,7 @@ function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
             {ev.is_host && <button type="button" className="sm ghost" onClick={() => removeGuest(g.handle)}>Remove</button>}
           </li>
         ))}
+        {ev.email_guests.map((g) => <EmailGuestRow key={g.id} ctx={ctx} ev={ev} g={g} reload={reload} />)}
       </ul>
       {ev.is_host && (
         <>
@@ -431,7 +451,16 @@ function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
             <input className="grow" aria-label="Handle" placeholder="@handle" value={handle} onChange={(e) => setHandle(e.target.value)} autoCapitalize="none" />
             <button type="submit" className="sm">Invite</button>
           </form>
-          <p className="hint">You can invite people you follow, people who follow you, and your household. Guests see each other's names and the sign-up sheet.</p>
+          {groups.length > 0 && (
+            <>
+              <h3>Invite a whole group</h3>
+              <div className="chips">{groups.map((g) => (
+                <button type="button" key={g.id} className="chip" onClick={() => inviteGroup(g)}>+ {g.name} <span className="mono small">{g.members - 1}</span></button>
+              ))}</div>
+            </>
+          )}
+          <p className="hint">You can invite people you follow, people who follow you, your household, and people in your groups. Guests see each other's names and the sign-up sheet.</p>
+          <EmailInvite ctx={ctx} ev={ev} reload={reload} />
         </>
       )}
     </div>
@@ -486,5 +515,63 @@ function Chat({ ctx, eventId }: { ctx: Ctx; eventId: string }) {
         <button type="submit" className="sm primary">Send</button>
       </form>
     </div>
+  );
+}
+
+// Someone invited by email who hasn't joined the app (yet). The host can copy their private link,
+// send it from their own mail app, email it again, or take the invite back.
+function EmailGuestRow({ ctx, ev, g, reload }: { ctx: Ctx; ev: Detail; g: EmailGuest; reload: () => void }) {
+  async function copy() {
+    try { await navigator.clipboard.writeText(inviteLink(g.token!)); ctx.toast(`Copied ${g.name}'s invite link`); }
+    catch { window.prompt("Copy this link", inviteLink(g.token!)); }
+  }
+  async function resend() {
+    const r = await emailInvites([g.id]);
+    ctx.toast(!r.configured ? "Email isn't set up yet. Use Email it or Copy link" : r.emailed ? `Emailed ${g.email}` : r.failed ? "That email couldn't be sent. Copy the link instead" : "Already sent in the last few minutes");
+    reload();
+  }
+  async function remove() {
+    const { error } = await supabase.rpc("remove_email_invite", { p_invite: g.id });
+    if (error) return ctx.toast(errMsg(error));
+    ctx.toast(`${g.name}'s link no longer works`); reload();
+  }
+  return (
+    <li className="email-guest">
+      <span><b>{g.name}</b> {ev.is_host ? <span className="muted">{g.email}</span> : <span className="muted">invited by email</span>}
+        {ev.is_host && <span className="small muted block">{g.emailed_at ? `Emailed ${ago(g.emailed_at)}` : "Not emailed yet"} · no account needed</span>}
+      </span>
+      <span className={`pill ${g.rsvp === "going" ? "diet" : ""}`}>{RSVP_LABEL[g.rsvp]}</span>
+      {ev.is_host && (
+        <span className="actions">
+          <a className="button sm ghost" href={inviteMailto(g, ev)}>Email it</a>
+          <button type="button" className="sm ghost" onClick={copy}>Copy link</button>
+          {g.emailed_at && <button type="button" className="sm ghost" onClick={resend}>Send again</button>}
+          <button type="button" className="sm ghost" onClick={remove}>Remove</button>
+        </span>
+      )}
+    </li>
+  );
+}
+
+function EmailInvite({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const parsed = parseEmails(text);
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (parsed.bad.length) return ctx.toast(`Check these emails: ${parsed.bad.join(", ")}`);
+    if (!parsed.ok.length) return ctx.toast("Add an email address");
+    setBusy(true);
+    try { ctx.toast(inviteToast(await inviteByEmail(ev.id, parsed.ok))); setText(""); }
+    catch (err) { ctx.toast(errMsg(err)); }
+    setBusy(false); reload();
+  }
+  return (
+    <form className="col gap email-invite" onSubmit={send}>
+      <h3>Invite by email</h3>
+      <textarea rows={2} aria-label="Email addresses" value={text} onChange={(e) => setText(e.target.value)} placeholder="sam@example.com, Jo Park <jo@example.com>" autoCapitalize="none" spellCheck={false} />
+      <button type="submit" className="sm" disabled={busy}>{busy ? "Inviting…" : parsed.ok.length > 1 ? `Invite ${parsed.ok.length} people` : "Invite"}</button>
+      <p className="hint">Each person gets a private link to answer and sign up for a dish, no account needed. They only see first names, never email addresses. If they join Tote &amp; Table, their answer and dishes come with them.</p>
+    </form>
   );
 }

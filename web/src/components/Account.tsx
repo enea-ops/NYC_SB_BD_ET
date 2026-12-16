@@ -5,6 +5,7 @@ import type { Profile } from "../social";
 import { PageHead } from "./Figure";
 import { ProfileForm } from "./Community";
 import CookingSettings from "./CookingSettings";
+import Captcha, { captchaOn } from "./Captcha";
 import type { AccountSection } from "./ProfileMenu";
 
 const SECTIONS: { id: AccountSection; label: string }[] = [
@@ -74,6 +75,9 @@ function AccountSettings({ ctx, onSetup }: { ctx: Ctx; onSetup: () => void }) {
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState<"email" | "pw" | null>(null);
+  // Checking the current password is a sign-in, so it needs a CAPTCHA token when that is on.
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
 
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null)); }, []);
 
@@ -96,8 +100,10 @@ function AccountSettings({ ctx, onSetup }: { ctx: Ctx; onSetup: () => void }) {
     if (!email) return;
     setBusy("pw");
     // Check the current password first, so someone at an unlocked phone can't lock you out.
-    const check = await supabase.auth.signInWithPassword({ email, password: current });
-    if (check.error) { setBusy(null); return ctx.toast("That current password is not right"); }
+    if (captchaOn && !captcha) { setBusy(null); return ctx.toast("One moment: wait for the bot check to show a tick"); }
+    const check = await supabase.auth.signInWithPassword({ email, password: current, options: { captchaToken: captcha ?? undefined } });
+    setCaptchaKey((k) => k + 1);
+    if (check.error) { setBusy(null); return ctx.toast(/captcha/i.test(check.error.message) ? "The bot check didn’t go through. Please try again" : "That current password is not right"); }
     const { error } = await supabase.auth.updateUser({ password: pw });
     setBusy(null);
     if (error) return ctx.toast(errMsg(error));
@@ -120,6 +126,7 @@ function AccountSettings({ ctx, onSetup }: { ctx: Ctx; onSetup: () => void }) {
           <label className="field">Current password<input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required /></label>
           <label className="field">New password<input type="password" autoComplete="new-password" minLength={6} placeholder="6+ characters" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
           <label className="field">Type it again<input type="password" autoComplete="new-password" minLength={6} value={pw2} onChange={(e) => setPw2(e.target.value)} required /></label>
+          <Captcha key={captchaKey} onToken={setCaptcha} />
           <button type="submit" className="sm" disabled={busy === "pw"}>{busy === "pw" ? "Saving…" : "Change password"}</button>
         </form>
       </div>

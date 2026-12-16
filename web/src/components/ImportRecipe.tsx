@@ -20,7 +20,8 @@ function fileToBase64(file: File): Promise<string> {
 // Step one of an import: read a web page or a PDF into a draft. Nothing is saved until the
 // person checks the draft in the recipe editor.
 export default function ImportRecipe({ onDraft, onCancel }: { onDraft: (d: ImportDraft) => void; onCancel: () => void }) {
-  const [from, setFrom] = useState<"url" | "pdf">("url");
+  const [from, setFrom] = useState<"url" | "pdf" | "text">("url");
+  const [text, setText] = useState("");
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,6 +34,10 @@ export default function ImportRecipe({ onDraft, onCancel }: { onDraft: (d: Impor
     if (from === "url") {
       if (!/^https?:\/\/\S+\.\S+/i.test(url.trim())) { setError("Paste the full link to the recipe, starting with https://"); return; }
       body = { action: "url", url: url.trim() };
+    } else if (from === "text") {
+      if (text.trim().length < 40) { setError("Paste the whole recipe: the ingredients and the steps"); return; }
+      body = { action: "text", text: text.trim() };
+      if (/^https?:\/\/\S+/i.test(url.trim())) body.url = url.trim();
     } else {
       if (!file) { setError("Pick a PDF"); return; }
       if (file.type && file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) { setError("That file isn't a PDF"); return; }
@@ -57,8 +62,19 @@ export default function ImportRecipe({ onDraft, onCancel }: { onDraft: (d: Impor
       <div className="seg" role="radiogroup" aria-label="Import from">
         <button type="button" role="radio" aria-checked={from === "url"} className={from === "url" ? "on" : ""} onClick={() => { setFrom("url"); setError(null); }}>From a website</button>
         <button type="button" role="radio" aria-checked={from === "pdf"} className={from === "pdf" ? "on" : ""} onClick={() => { setFrom("pdf"); setError(null); }}>From a PDF</button>
+        <button type="button" role="radio" aria-checked={from === "text"} className={from === "text" ? "on" : ""} onClick={() => { setFrom("text"); setError(null); }}>Paste the recipe</button>
       </div>
-      {from === "url" ? (
+      {from === "text" ? (
+        <>
+          <label className="field">The recipe
+            <textarea rows={10} maxLength={40000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Copy the ingredients and steps from the page or an email and paste them here" />
+          </label>
+          <label className="field">Where it's from (optional)
+            <input type="url" inputMode="url" autoComplete="off" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.example.com/lemon-chicken" />
+          </label>
+          <p className="hint">Handy for sites that don't let apps read their pages.</p>
+        </>
+      ) : from === "url" ? (
         <label className="field">Link to the recipe
           <input type="url" inputMode="url" autoComplete="off" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.example.com/lemon-chicken" />
         </label>
@@ -68,7 +84,8 @@ export default function ImportRecipe({ onDraft, onCancel }: { onDraft: (d: Impor
         </label>
       )}
       <p className="hint">Imported recipes stay private to your household and keep a credit to where they came from. Because they're someone else's work, they can't be shared to the Community or the catalog, unless it's a recipe you wrote yourself.</p>
-      {error && <p className="note error" role="alert">{error}</p>}
+      {error && <p className="note error" role="alert">{error}
+        {from === "url" && /Paste the recipe/.test(error) && <> <button type="button" className="link" onClick={() => { setFrom("text"); setError(null); }}>Paste it instead</button></>}</p>}
       <div className="row gap">
         <button type="submit" className="primary" disabled={busy}>{busy ? "Reading the recipe…" : "Read recipe"}</button>
         {busy && <span className="hint">This can take up to a minute.</span>}
