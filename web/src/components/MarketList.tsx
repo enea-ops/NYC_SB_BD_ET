@@ -51,6 +51,11 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   const [kids, setKids] = useStored<number>(`tote-shop-kids-${ctx.householdId}`, 0);
   const [panel, setPanel] = useState<null | "quick" | "chef">(null);
   const [loaded, setLoaded] = useState(false);
+  // Tidying the list: pick several items to remove, or clear it (with a confirm step).
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     supabase.from("shopping_items").select(`id, quantity, for_recipe, ingredients(${ING_COLS})`)
@@ -97,6 +102,25 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
 
   async function remove(id: string) {
     await supabase.from("shopping_items").delete().eq("id", id); ctx.refresh();
+  }
+
+  async function removeMany(which: string[] | "all") {
+    const n = which === "all" ? items.length : which.length;
+    if (!n || removing) return;
+    setRemoving(true);
+    const q = supabase.from("shopping_items").delete().eq("household_id", ctx.householdId);
+    const { error } = await (which === "all" ? q : q.in("id", which));
+    setRemoving(false);
+    if (error) return ctx.toast(errMsg(error));
+    setSelected([]); setSelecting(false); setConfirmClear(false);
+    if (which === "all") setBasket([]);
+    ctx.toast(which === "all" ? "Your market list is clear" : `Removed ${n} item${n === 1 ? "" : "s"} from the list`);
+    ctx.refresh();
+  }
+
+  const picked = new Set(selected.filter((id) => ids.has(id)));
+  function togglePick(id: string) {
+    setSelected(picked.has(id) ? [...picked].filter((x) => x !== id) : [...picked, id]);
   }
 
   function toggleBasket(id: string) {
@@ -201,11 +225,37 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
             <button type="button" className="sm" onClick={() => download("market-list.txt", toText(stops, title, true), "text/plain")}>Checklist file</button>
             <button type="button" className="sm" onClick={() => window.print()}>Print</button>
           </div>
+          <div className="export tidy no-print" aria-label="Remove items">
+            {!selecting && !confirmClear && <>
+              <span className="export-label">Tidy up</span>
+              <button type="button" className="sm" onClick={() => { setSelecting(true); setSelected([]); }}>Select items to remove</button>
+              <button type="button" className="sm" onClick={() => setConfirmClear(true)}>Clear list</button>
+            </>}
+            {confirmClear && <>
+              <span className="export-label" role="status">Remove all {items.length} items from the list for everyone in your household?</span>
+              <button type="button" className="sm danger" disabled={removing} onClick={() => removeMany("all")}>{removing ? "Clearing…" : "Yes, clear the list"}</button>
+              <button type="button" className="sm ghost" onClick={() => setConfirmClear(false)}>Keep them</button>
+            </>}
+            {selecting && <>
+              <span className="export-label" role="status">{picked.size ? `${picked.size} selected` : "Tap items to select them"}</span>
+              <button type="button" className="sm" onClick={() => setSelected(picked.size === items.length ? [] : items.map((i) => i.id))}>
+                {picked.size === items.length ? "Select none" : "Select all"}</button>
+              <button type="button" className="sm danger" disabled={!picked.size || removing} onClick={() => removeMany([...picked])}>
+                {removing ? "Removing…" : `Remove${picked.size ? ` ${picked.size}` : ""}`}</button>
+              <button type="button" className="sm ghost" onClick={() => { setSelecting(false); setSelected([]); }}>Done</button>
+            </>}
+          </div>
           <div className="panel list">
             {cats.map((c) => (
               <div key={c} className="list-group">
                 <h2>{SECTION_LABEL[c]}</h2>
-                {groups.get(c)!.map((i) => (
+                {groups.get(c)!.map((i) => selecting ? (
+                  <label key={i.id} className={`list-row pick-row ${picked.has(i.id) ? "picked" : ""}`}>
+                    <input type="checkbox" checked={picked.has(i.id)} onChange={() => togglePick(i.id)} aria-label={`Select ${i.ingredients.name}`} />
+                    <span className="grow">{i.ingredients.name}<Qty i={i} />
+                      {i.for_recipe && <small className="for">{i.for_recipe === "staple" ? "staple" : `for ${i.for_recipe}`}</small>}</span>
+                  </label>
+                ) : (
                   <div key={i.id} className="list-row has-keep">
                     <button type="button" className="tick" onClick={() => bought(i)} title="Bought it" aria-label={`Bought ${i.ingredients.name}`} />
                     <div className="grow">
