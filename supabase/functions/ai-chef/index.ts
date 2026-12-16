@@ -1,4 +1,4 @@
-// AI Chef: recipe ideas from what's expiring + receipt/fridge photo scanning.
+// AI Chef: recipe ideas that use up fresh pantry food first + receipt/fridge photo scanning.
 // Runs on Supabase Edge Functions; calls Claude with the ANTHROPIC_API_KEY secret.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -115,12 +115,12 @@ Deno.serve(async (req) => {
 
     if (body.action === "suggest") {
       const [{ data: pantry }, { data: list }] = await Promise.all([
-        supabase.from("pantry_items").select("expires_on, quantity, ingredients(name)").eq("household_id", household).order("expires_on"),
+        supabase.from("pantry_items").select("quantity, created_at, ingredients(name, perishable)").eq("household_id", household).order("created_at"),
         supabase.from("shopping_items").select("ingredients(name)").eq("household_id", household),
       ]);
       const today = new Date().toISOString().slice(0, 10);
       const pantryLines = (pantry ?? []).map((p: any) =>
-        `- ${p.ingredients?.name}${p.quantity ? ` (${p.quantity})` : ""}, expires ${p.expires_on ?? "unknown"}`).join("\n") || "(empty)";
+        `- ${p.ingredients?.name}${p.quantity ? ` (${p.quantity})` : ""}${p.ingredients?.perishable ? ", fresh" : ""}, added ${String(p.created_at).slice(0, 10)}`).join("\n") || "(empty)";
       const listLines = (list ?? []).map((s: any) => `- ${s.ingredients?.name}`).join("\n") || "(empty)";
       const prompt = `Today is ${today}.
 Pantry:
@@ -132,7 +132,7 @@ ${listLines}
 Meal: ${body.meal_type || "any"}. Cooking for: ${body.audience || "adults"}.
 ${body.notes ? `Extra requests: ${body.notes}` : ""}
 
-Suggest 3 recipes. Prioritise using items that expire soonest so nothing is wasted, then other pantry items, then list items. Keep extra purchases to a minimum. Use simple lowercase ingredient names (e.g. "spinach", "eggs"). For toddlers and infants follow age-appropriate guidance (no honey under 12 months, no whole nuts, soft textures, low salt). "why" is one short sentence on how it reduces waste.`;
+Suggest 3 recipes. Prioritise fresh (perishable) pantry items, oldest first, so nothing is wasted, then other pantry items, then list items. Put the pantry items each recipe uses up in "uses_expiring". Keep extra purchases to a minimum. Use simple lowercase ingredient names (e.g. "spinach", "eggs") and US kitchen measures for quantities (cups, tbsp, tsp, oz, lb, or a count such as "2 eggs"). For toddlers and infants follow age-appropriate guidance (no honey under 12 months, no whole nuts, soft textures, low salt). "why" is one short sentence on how it reduces waste.`;
       const out = await askClaude([{ type: "text", text: prompt }],
         "You are a practical home cook and family nutrition assistant who helps households cut food waste.", RECIPE_SCHEMA);
       return json(out);
@@ -147,7 +147,7 @@ Suggest 3 recipes. Prioritise using items that expire soonest so nothing is wast
       const b64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
       const out = await askClaude([
         { type: "image", source: { type: "base64", media_type: mediaType, data: b64 } },
-        { type: "text", text: "This is a grocery receipt or a photo of food in a fridge or pantry. List each distinct food item. Use simple lowercase generic names (e.g. \"strawberries\", not brand names or SKU codes), a quantity if visible, a category (produce, fruit, dairy, meat, seafood, bakery, pantry, frozen, deli, other), and a typical shelf life in days from today for how it is normally stored. Skip non-food items." },
+        { type: "text", text: "This is a grocery receipt or a photo of food in a fridge or pantry. List each distinct food item. Use simple lowercase generic names (e.g. \"strawberries\", not brand names or SKU codes), a quantity if visible in US store units that fit the item (e.g. "1 dozen" eggs, "1 gallon" milk, "2 lb" chicken, "1 bunch" cilantro, "1 can", "1 jar"), a category (produce, fruit, dairy, meat, seafood, bakery, pantry, frozen, deli, other), and a typical shelf life in days from today for how it is normally stored. Skip non-food items." },
       ], "You extract grocery items from photos accurately.", SCAN_SCHEMA);
       return json(out);
     }

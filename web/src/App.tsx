@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { supabase, type Ingredient } from "./supabase";
+import { supabase, ING_COLS, type Ingredient, type StorageGuide } from "./supabase";
 import Auth, { SetPassword } from "./components/Auth";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
@@ -33,7 +33,9 @@ export interface Ctx {
   version: number;          // bumps on any realtime change in the household
   refresh: () => void;
   toast: (msg: string) => void;
-  catalog: Ingredient[];
+  catalog: Ingredient[];      // shared catalog plus this household's own items
+  aliases: Record<string, number>; // other names people type -> catalog ingredient id
+  guides: Record<string, StorageGuide>;
   go: (t: Tab) => void;
   cooking: CookingProfile;
   saveCooking: (p: Partial<CookingProfile>) => Promise<unknown>;
@@ -53,6 +55,8 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Ingredient[]>([]);
+  const [aliases, setAliases] = useState<Record<string, number>>({});
+  const [guides, setGuides] = useState<Record<string, StorageGuide>>({});
   const [live, setLive] = useState(false);
   // Deep links from notifications: a person's profile or an event.
   const [openHandle, setOpenHandle] = useState<string | null>(null);
@@ -87,9 +91,18 @@ export default function App() {
   useEffect(() => {
     if (!session) { setHouseholdId(null); return; }
     loadHousehold();
-    supabase.from("ingredients").select("id,name,emoji,category,shelf_life_days").order("name")
+    // 1,200+ items: past PostgREST's default page size of 1,000, so ask for a range.
+    supabase.from("ingredients").select(ING_COLS).order("name").range(0, 4999)
       .then(({ data }) => setCatalog((data ?? []) as Ingredient[]));
   }, [session, loadHousehold, version]);
+
+  useEffect(() => {
+    if (!session) return;
+    supabase.from("storage_guides").select("slug,label,store_in,keeps,tip")
+      .then(({ data }) => setGuides(Object.fromEntries(((data ?? []) as StorageGuide[]).map((g) => [g.slug, g]))));
+    supabase.from("ingredient_aliases").select("alias,ingredient_id").range(0, 4999)
+      .then(({ data }) => setAliases(Object.fromEntries(((data ?? []) as { alias: string; ingredient_id: number }[]).map((a) => [a.alias, a.ingredient_id]))));
+  }, [session]);
 
   // Supabase Realtime: everyone in the household sees list/pantry/plan changes instantly.
   useEffect(() => {
@@ -97,7 +110,7 @@ export default function App() {
     const filter = `household_id=eq.${householdId}`;
     const bump = () => setVersion((v) => v + 1);
     const ch = supabase.channel(`household-${householdId}`);
-    for (const table of ["shopping_items", "pantry_items", "meal_plan", "expiry_alerts"]) {
+    for (const table of ["shopping_items", "pantry_items", "meal_plan"]) {
       ch.on("postgres_changes", { event: "*", schema: "public", table, filter }, bump);
     }
     ch.subscribe((status) => setLive(status === "SUBSCRIBED"));
@@ -125,7 +138,7 @@ export default function App() {
   const showSetup = setupOpen;
   const hasNeeds = cooking.avoid_allergens.length + cooking.diets.length > 0;
   const ctx: Ctx = {
-    householdId, version, refresh: () => setVersion((v) => v + 1), toast, catalog, go: setTab,
+    householdId, version, refresh: () => setVersion((v) => v + 1), toast, catalog, aliases, guides, go: setTab,
     cooking, saveCooking, startTour: () => setTourStep(0),
     cookFor: cookFor ?? { kind: hasNeeds ? "me" : "anyone" }, setCookFor,
   };
@@ -173,6 +186,7 @@ export default function App() {
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       <datalist id="ingredient-names">
         {catalog.map((i) => <option key={i.id} value={i.name} />)}
+        {Object.keys(aliases).map((a) => <option key={`a-${a}`} value={a} />)}
       </datalist>
     </div>
   );

@@ -18,8 +18,18 @@ export const MEAL_LABEL: Record<Meal, string> = {
   breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack",
 };
 
-export interface Ingredient { id: number; name: string; emoji: string; category: string; shelf_life_days: number }
-export interface PantryItem { id: string; quantity: string | null; expires_on: string | null; ingredients: Ingredient }
+export interface Ingredient {
+  id: number; name: string; emoji: string; category: string; shelf_life_days: number;
+  aisle: string | null; storage_guide: string | null; storage_tip: string | null; household_id: string | null;
+}
+// Columns to select when embedding an ingredient
+export const ING_COLS = "id,name,emoji,category,shelf_life_days,aisle,storage_guide,storage_tip,household_id";
+
+export type StoreIn = "counter" | "pantry" | "fridge" | "freezer";
+export interface StorageGuide { slug: string; label: string; store_in: StoreIn; keeps: string; tip: string }
+export const STORE_IN_LABEL: Record<StoreIn, string> = { fridge: "Fridge", freezer: "Freezer", counter: "Counter", pantry: "Cupboard" };
+// expires_on is still stored (the expiry feature is paused, not removed) but the app no longer shows it.
+export interface PantryItem { id: string; quantity: string | null; expires_on: string | null; created_at: string; ingredients: Ingredient }
 export interface ShoppingItem { id: string; quantity: string | null; for_recipe: string | null; ingredients: Ingredient }
 export interface InfantSafety {
   min_age_months: number; texture: string; choking_notes: string; allergen_notes: string | null;

@@ -2,21 +2,21 @@
 
 Built at **Supabase Builder Day NYC** (Dec 10, 2026).
 
-Tote & Table is a market-list and pantry app where **recipes unlock as your shopping list grows**. It knows what is already in your pantry, when each item expires, and ranks meals that use up food before it goes bad. Plan breakfast, lunch, dinner and snacks for adults, kids, toddlers and infants, and let an AI chef invent meals from whatever is about to expire.
+Tote & Table is a market-list and pantry app where **recipes unlock as your shopping list grows**. It knows what is already in your pantry, tells you how to store each thing so it lasts, and ranks meals by what you already have. Plan breakfast, lunch, dinner and snacks for adults, kids, toddlers and infants, and let an AI chef invent meals from the fresh food you have.
 
 ## What it does
 
 | | |
 |---|---|
-| 🧺 **Pantry** | Add what you have. Expiry dates auto-fill from typical shelf life (berries ~4 days, eggs ~4 weeks, rice ~1 year) and are editable. Items are colour-coded by freshness. |
-| 🛒 **Market list** | Build your list. Tick an item when it's in your basket and it moves to the pantry with its expiry date. Shared live across the household. |
-| 📖 **Recipes unlock** | Every recipe shows how much of it you already have (pantry) and will have (list). Sections: *Ready to cook*, *Unlocked by your list*, *Almost there*. Recipes that use expiring food rank first. One tap adds missing ingredients to the list; "Cooked it" uses up the earliest-expiring items. |
+| 🧺 **Pantry** | Add anything you have. Items are grouped by where they live (fridge, freezer, counter, cupboard), each with a storage tip: how long it keeps and how to keep it fresh. |
+| 🛒 **Market list** | Build your list from a 1,250-item catalog or type anything (new items get an aisle you pick). Grouped by store section, with storage tips. Tick an item when it's in your basket and it moves to the pantry. Shared live across the household. |
+| 📖 **Recipes unlock** | Every recipe shows how much of it you already have (pantry) and will have (list). Sections: *Ready to cook*, *Unlocked by your list*, *Almost there*. One tap adds missing ingredients to the list; "Cooked it" uses up the matching pantry items. |
 | 🔎 **Recipe library** | 321 recipes (293 originals plus 28 adapted from USDA Team Nutrition) you can filter by meal type (breakfast to drinks and desserts, plus sides, soups, sauces, baking, freezer meals), name, prep and total time, skill level, who you're cooking for (infant stages to older adults, plus groups like picky eaters or athletes), diet, allergens, cuisine, cooking method, cost per serving, calories and protein, ingredient count, freezer-friendly and basic equipment. Pantry ranking still applies to every result. |
 | 👶 **Infant recipes** | A separately reviewed category: each recipe has a minimum age, texture, choking and allergen notes, storage guidance and excluded foods. The database refuses infant recipes that use honey, added salt or added sugar below the safe age. |
 | 🗓️ **Meal plan** | A 7-day planner by meal and audience (adults, kids, toddlers, infants). "Shop for this week" adds everything missing to the list. |
-| ✨ **AI chef** | Suggests 3 meals that prioritise soon-to-expire food, with age-appropriate rules for little ones. Save any idea to your cookbook. |
+| ✨ **AI chef** | Suggests 3 meals that use up fresh pantry food first, with age-appropriate rules for little ones. Save any idea to your cookbook. |
 | 📸 **Receipt / fridge scan** | Snap a receipt or your fridge; AI turns it into pantry items with shelf lives. |
-| ⏰ **Expiry alerts** | A nightly job flags items expiring within 2 days. |
+| 🧊 **Storage tips** | 74 storage guides (fridge, freezer, counter or cupboard, how long, how to keep it fresh) written from USDA FoodKeeper, FoodSafety.gov and CDC infant-feeding guidance. Expiry dates and alerts are paused for now: the data and the job are kept, only hidden and unscheduled. |
 | 🏠 **Households** | Share one pantry and list with a partner or roommates via an invite code. |
 
 ## Supabase products used
@@ -28,7 +28,7 @@ Tote & Table is a market-list and pantry app where **recipes unlock as your shop
 | **Realtime** | `postgres_changes` on list, pantry, plan and alerts keeps every household member in sync. |
 | **Edge Functions** | `ai-chef` calls Claude for recipe ideas and photo scanning, acting as the signed-in user so RLS still applies. |
 | **Storage** | Private `receipts` bucket, one folder per household, with RLS policies. |
-| **Cron** (`pg_cron`) | `pantry-expiry-sweep` runs daily at 12:00 UTC and writes expiry alerts. |
+| **Cron** (`pg_cron`) | `pantry-expiry-sweep` (expiry alerts) is paused: unscheduled in migration 0019, function kept. Re-schedule it to bring alerts back. |
 
 ## Project layout
 
