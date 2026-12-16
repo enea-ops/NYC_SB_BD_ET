@@ -19,12 +19,15 @@ function text(n: Note) {
     case "dish_claimed": return `${who} is bringing ${n.detail ?? "a dish"} to ${n.event_title ?? "your event"}`;
     case "event_message": return `${who} in ${n.event_title ?? "an event"}: ${n.detail ?? ""}`;
     case "event_updated": return `${n.event_title ?? "An event"} changed time or place`;
+    case "recipe_submitted": return `${who} submitted "${n.detail ?? "a recipe"}" to the catalog`;
+    case "recipe_approved": return `"${n.detail ?? "Your recipe"}" is now in the catalog`;
+    case "recipe_rejected": return `"${n.detail ?? "Your recipe"}" wasn't accepted. See the reviewer's note`;
     default: return "Something new";
   }
 }
 
 // In-app only: nothing here sends email or push notifications.
-export default function Notifications({ onOpen }: { onOpen: (target: { event?: string; handle?: string; tab?: "social" }) => void }) {
+export default function Notifications({ onOpen }: { onOpen: (target: { event?: string; handle?: string; tab?: "social"; recipes?: "mine" | "review" }) => void }) {
   const [notes, setNotes] = useState<Note[]>([]);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -65,7 +68,9 @@ export default function Notifications({ onOpen }: { onOpen: (target: { event?: s
   }
   function go(n: Note) {
     setOpen(false);
-    if (n.event_id) onOpen({ event: n.event_id });
+    if (n.type === "recipe_submitted") onOpen({ recipes: "review" });
+    else if (n.type === "recipe_approved" || n.type === "recipe_rejected") onOpen({ recipes: "mine" });
+    else if (n.event_id) onOpen({ event: n.event_id });
     else if (n.type === "follow_request") onOpen({ tab: "social", handle: n.actor_handle ?? undefined });
     else if (n.actor_handle) onOpen({ handle: n.actor_handle });
   }
@@ -84,7 +89,7 @@ export default function Notifications({ onOpen }: { onOpen: (target: { event?: s
       {open && (
         <div className="bell-panel" role="dialog" aria-label="Notifications">
           <div className="panel-head"><h2>Notifications</h2>{notes.length > 0 && <button type="button" className="link small" onClick={clear}>Clear all</button>}</div>
-          {notes.length === 0 && <p className="muted small">Nothing yet. Follows, likes, invites, RSVPs, dish sign-ups and event messages show up here.</p>}
+          {notes.length === 0 && <p className="muted small">Nothing yet. Follows, likes, invites, RSVPs, dish sign-ups, event messages and recipe reviews show up here.</p>}
           <ul>
             {notes.map((n) => (
               <li key={n.id}>

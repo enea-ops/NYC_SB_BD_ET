@@ -4,7 +4,7 @@ import { supabase, type Ingredient } from "./supabase";
 import Auth, { SetPassword } from "./components/Auth";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
-import Recipes from "./components/Recipes";
+import RecipeHub, { type RecipeView } from "./components/RecipeHub";
 import MealPlan from "./components/MealPlan";
 import AIChef from "./components/AIChef";
 import Household from "./components/Household";
@@ -57,6 +57,7 @@ export default function App() {
   // Deep links from notifications: a person's profile or an event.
   const [openHandle, setOpenHandle] = useState<string | null>(null);
   const [openEvent, setOpenEvent] = useState<string | null>(null);
+  const [recipeView, setRecipeView] = useState<RecipeView | null>(null);
   // True after someone opens a password reset link: they choose a new password before anything else.
   const { profile, save: saveCooking } = useCookingProfile(session?.user.id);
   const [tourStep, setTourStep] = useState<number | null>(null);
@@ -112,7 +113,7 @@ export default function App() {
   // First visit (no cooking profile yet): open setup. It stays open while the answers are saved.
   useEffect(() => { if (profile === null) setSetupOpen(true); }, [profile]);
 
-  const goTab = useCallback((t: string) => { setTab(t as Tab); setOpenHandle(null); setOpenEvent(null); }, []);
+  const goTab = useCallback((t: string) => { setTab(t as Tab); setOpenHandle(null); setOpenEvent(null); setRecipeView(null); }, []);
 
   if (!ready) return <div className="splash"><Illustration name="market" className="splash-ill" />Tote &amp; Table</div>;
   if (!session) return <Auth />;
@@ -138,14 +139,15 @@ export default function App() {
           <div className="topbar-right">
             <div className={`live ${live ? "on" : ""}`} title="Supabase Realtime" role="status">{live ? "Live with your household" : "Connecting"}</div>
             <Notifications onOpen={(t) => {
-              if (t.event) { setOpenEvent(t.event); setTab("events"); }
+              if (t.recipes) { setRecipeView(t.recipes); setTab("recipes"); }
+              else if (t.event) { setOpenEvent(t.event); setTab("events"); }
               else { setOpenHandle(t.handle ?? null); setTab("social"); }
             }} />
           </div>
         </div>
         <nav className="tabs container" aria-label="Sections">
           {TABS.map((t) => (
-            <button type="button" key={t.id} className={`${tab === t.id ? "active" : ""}${tourStep !== null && tab === t.id ? " tour-on" : ""}`} aria-current={tab === t.id ? "page" : undefined} onClick={() => { setTab(t.id); setOpenHandle(null); setOpenEvent(null); }}>
+            <button type="button" key={t.id} className={`${tab === t.id ? "active" : ""}${tourStep !== null && tab === t.id ? " tour-on" : ""}`} aria-current={tab === t.id ? "page" : undefined} onClick={() => { setTab(t.id); setOpenHandle(null); setOpenEvent(null); setRecipeView(null); }}>
               {t.label}
             </button>
           ))}
@@ -154,7 +156,7 @@ export default function App() {
       <main className="container">
         {tab === "pantry" && <Pantry ctx={ctx} />}
         {tab === "list" && <MarketList ctx={ctx} />}
-        {tab === "recipes" && <Recipes ctx={ctx} />}
+        {tab === "recipes" && <RecipeHub ctx={ctx} initial={recipeView} />}
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "chef" && <AIChef ctx={ctx} />}
         {tab === "social" && <Community ctx={ctx} openHandle={openHandle} />}
