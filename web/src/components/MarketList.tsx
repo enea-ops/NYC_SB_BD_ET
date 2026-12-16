@@ -3,6 +3,7 @@ import type { Ctx } from "../App";
 
 import Figure, { PageHead } from "./Figure";
 import AddItem from "./AddItem";
+import Who from "./Who";
 import { StorageNote } from "./Storage";
 import QuickStart from "./QuickStart";
 import UnlockIdeas from "./UnlockIdeas";
@@ -58,7 +59,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
-    supabase.from("shopping_items").select(`id, quantity, for_recipe, ingredients(${ING_COLS})`)
+    supabase.from("shopping_items").select(`id, quantity, for_recipe, added_by, ingredients(${ING_COLS})`)
       .eq("household_id", ctx.householdId).order("created_at")
       .then(({ data }) => { setItems((data ?? []) as unknown as ShoppingItem[]); setLoaded(true); });
     supabase.rpc("recipe_matches", { p_household: ctx.householdId }).then(({ data }) => {
@@ -260,7 +261,8 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
                     <button type="button" className="tick" onClick={() => bought(i)} title="Bought it" aria-label={`Bought ${i.ingredients.name}`} />
                     <div className="grow">
                       <span>{i.ingredients.name}<Qty i={i} />
-                        {i.for_recipe && <small className="for">{i.for_recipe === "staple" ? "staple" : `for ${i.for_recipe}`}</small>}</span>
+                        {i.for_recipe && <small className="for">{i.for_recipe === "staple" ? "staple" : `for ${i.for_recipe}`}</small>}
+                        <Who people={ctx.people} id={i.added_by} /></span>
                       <StorageNote ing={i.ingredients} guides={ctx.guides} compact />
                     </div>
                     <button type="button" className="ghost sm" onClick={() => remove(i.id)} aria-label={`Remove ${i.ingredients.name}`}>Remove</button>
@@ -297,7 +299,8 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
                       <button type="button" key={i.id} className={`list-row basket-row ${got ? "got" : ""}`} aria-pressed={got} onClick={() => toggleBasket(i.id)}>
                         <span className="tick-mark" aria-hidden="true" />
                         <span className="grow">{i.ingredients.name}<Qty i={i} />
-                          {i.for_recipe && <small className="for">for {i.for_recipe}</small>}</span>
+                          {i.for_recipe && <small className="for">for {i.for_recipe}</small>}
+                          <Who people={ctx.people} id={i.added_by} /></span>
                       </button>
                     );
                   })}

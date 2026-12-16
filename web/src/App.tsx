@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { supabase, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
+import { supabase, errMsg, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
 import Auth, { SetPassword } from "./components/Auth";
+import type { ShareKind } from "./components/ShareComposer";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
 import RecipeHub, { type RecipeView } from "./components/RecipeHub";
@@ -20,7 +21,8 @@ import ProfileMenu, { type AccountSection, type Me } from "./components/ProfileM
 import Account from "./components/Account";
 import GuestEvent from "./components/GuestEvent";
 import { PENDING_INVITE_KEY } from "./social";
-import { errMsg } from "./supabase";
+import HouseSwitch from "./components/HouseSwitch";
+import type { HouseholdSummary, Person } from "./household";
 import { useCookingProfile, DEFAULT_PROFILE, type CookingProfile } from "./profile";
 
 const TABS = [
@@ -54,6 +56,13 @@ export interface Ctx {
   setCookFor: (c: CookFor) => void;
   // Open Eating out with a meal-out form already filled in (from a meal plan block)
   logMealOut: (d: OutDraft) => void;
+  // Everyone in this household, for the "added by" initials on shared things
+  people: Person[];
+  households: HouseholdSummary[];
+  switchHousehold: (id: string) => Promise<void>;
+  reloadHousehold: () => Promise<void>;
+  // Open Community with the share form ready for this kind (from Pantry, Meal plan or a cooked recipe)
+  share: (k: ShareKind) => void;
 }
 
 export type CookFor = { kind: "anyone" | "me" | "household" } | { kind: "event"; event: string; title: string };
@@ -72,6 +81,7 @@ export default function App() {
   // Deep links from notifications: a person's profile or an event.
   const [openHandle, setOpenHandle] = useState<string | null>(null);
   const [openEvent, setOpenEvent] = useState<string | null>(null);
+  const [openShare, setOpenShare] = useState<{ kind: ShareKind; at: number } | null>(null);
   const [recipeView, setRecipeView] = useState<RecipeView | null>(null);
   // True after someone opens a password reset link: they choose a new password before anything else.
   const { profile, save: saveCooking } = useCookingProfile(session?.user.id);
@@ -103,10 +113,28 @@ export default function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  const [households, setHouseholds] = useState<HouseholdSummary[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+
+  // Which household you're looking at, and the others you belong to. If someone removed
+  // you from a household, this moves you to the one you picked before it.
   const loadHousehold = useCallback(async () => {
-    const { data } = await supabase.rpc("my_household");
+    const [{ data }, { data: list }] = await Promise.all([supabase.rpc("my_household"), supabase.rpc("my_households")]);
     setHouseholdId(data as string | null);
+    setHouseholds((list ?? []) as HouseholdSummary[]);
   }, []);
+
+  useEffect(() => {
+    if (!householdId) { setPeople([]); return; }
+    supabase.rpc("household_people", { p_household: householdId }).then(({ data }) => setPeople((data ?? []) as Person[]));
+  }, [householdId, version]);
+
+  // Coming back to the app: pick up joins, removals and renames made elsewhere.
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === "visible") loadHousehold(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [loadHousehold]);
 
   useEffect(() => {
     if (!session) { setHouseholdId(null); return; }
@@ -195,6 +223,15 @@ export default function App() {
     cooking, saveCooking, startTour: () => setTourStep(0),
     cookFor: cookFor ?? { kind: hasNeeds ? "me" : "anyone" }, setCookFor,
     logMealOut: (d) => { setOutDraft(d); setTab("out"); },
+    people, households, reloadHousehold: loadHousehold,
+    switchHousehold: async (id) => {
+      const { error } = await supabase.rpc("switch_household", { p_household: id });
+      if (error) { toast(errMsg(error)); return; }
+      await loadHousehold();
+      const h = households.find((x) => x.id === id);
+      if (h) toast(`Now in ${h.name}`);
+    },
+    share: (k) => { setOpenHandle(null); setOpenShare({ kind: k, at: Date.now() }); setTab("social"); },
   };
   const endTour = () => { setTourStep(null); if (!cooking.tour_done_at) saveCooking({ tour_done_at: new Date().toISOString() }); };
 
@@ -204,7 +241,7 @@ export default function App() {
         <div className="topbar-inner container">
           <div className="brand"><span className="wordmark">Tote &amp; Table</span><span className="tag">Shop smarter, waste less</span></div>
           <div className="topbar-right">
-            <div className={`live ${live ? "on" : ""}`} title="Supabase Realtime" role="status">{live ? "Live with your household" : "Connecting"}</div>
+            <HouseSwitch houses={households} live={live} onSwitch={(id) => ctx.switchHousehold(id)} onManage={() => goTab("home")} />
             <Notifications onOpen={(t) => {
               if (t.recipes) { setRecipeView(t.recipes); setTab("recipes"); }
               else if (t.event) { setOpenEvent(t.event); setTab("events"); }
@@ -228,9 +265,9 @@ export default function App() {
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "out" && <EatingOut ctx={ctx} draft={outDraft} onDraftUsed={clearOutDraft} />}
         {tab === "chef" && <AIChef ctx={ctx} />}
-        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} />}
+        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} openShare={openShare} />}
         {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
-        {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
+        {tab === "home" && <Household ctx={ctx} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
         {tab === "account" && (
           <Account ctx={ctx} section={accountSection} setSection={setAccountSection} onSaved={() => setMeTick((n) => n + 1)}
             onSetup={() => setSetupOpen(true)} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
