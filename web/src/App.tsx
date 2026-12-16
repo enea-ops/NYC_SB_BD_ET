@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { supabase, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
+import { supabase, errMsg, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
 import Auth, { SetPassword } from "./components/Auth";
+import type { ShareKind } from "./components/ShareComposer";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
 import RecipeHub, { type RecipeView } from "./components/RecipeHub";
@@ -18,6 +19,10 @@ import Onboarding from "./components/Onboarding";
 import Tour from "./components/Tour";
 import ProfileMenu, { type AccountSection, type Me } from "./components/ProfileMenu";
 import Account from "./components/Account";
+import GuestEvent from "./components/GuestEvent";
+import { PENDING_INVITE_KEY } from "./social";
+import HouseSwitch from "./components/HouseSwitch";
+import type { HouseholdSummary, Person } from "./household";
 import { useCookingProfile, DEFAULT_PROFILE, type CookingProfile } from "./profile";
 
 const TABS = [
@@ -51,6 +56,13 @@ export interface Ctx {
   setCookFor: (c: CookFor) => void;
   // Open Eating out with a meal-out form already filled in (from a meal plan block)
   logMealOut: (d: OutDraft) => void;
+  // Everyone in this household, for the "added by" initials on shared things
+  people: Person[];
+  households: HouseholdSummary[];
+  switchHousehold: (id: string) => Promise<void>;
+  reloadHousehold: () => Promise<void>;
+  // Open Community with the share form ready for this kind (from Pantry, Meal plan or a cooked recipe)
+  share: (k: ShareKind) => void;
 }
 
 export type CookFor = { kind: "anyone" | "me" | "household" } | { kind: "event"; event: string; title: string };
@@ -69,6 +81,7 @@ export default function App() {
   // Deep links from notifications: a person's profile or an event.
   const [openHandle, setOpenHandle] = useState<string | null>(null);
   const [openEvent, setOpenEvent] = useState<string | null>(null);
+  const [openShare, setOpenShare] = useState<{ kind: ShareKind; at: number } | null>(null);
   const [recipeView, setRecipeView] = useState<RecipeView | null>(null);
   // True after someone opens a password reset link: they choose a new password before anything else.
   const { profile, save: saveCooking } = useCookingProfile(session?.user.id);
@@ -81,6 +94,10 @@ export default function App() {
   const [me, setMe] = useState<Me>({ email: null, handle: null, name: null });
   const [meTick, setMeTick] = useState(0);
   const [recovering, setRecovering] = useState(() => /type=recovery/.test(window.location.hash));
+  // An emailed event invite (?invite=<token>): a guest page that works without an account.
+  const [inviteToken, setInviteToken] = useState(() => new URLSearchParams(window.location.search).get("invite"));
+  const [joining, setJoining] = useState<string | null>(null);   // event title while signing up from an invite
+  const [pendingInvite, setPendingInvite] = useState(() => localStorage.getItem(PENDING_INVITE_KEY));
 
   useEffect(() => {
     // Guest (anonymous) access was removed: sign out any guest session left in the browser.
@@ -96,10 +113,28 @@ export default function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  const [households, setHouseholds] = useState<HouseholdSummary[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+
+  // Which household you're looking at, and the others you belong to. If someone removed
+  // you from a household, this moves you to the one you picked before it.
   const loadHousehold = useCallback(async () => {
-    const { data } = await supabase.rpc("my_household");
+    const [{ data }, { data: list }] = await Promise.all([supabase.rpc("my_household"), supabase.rpc("my_households")]);
     setHouseholdId(data as string | null);
+    setHouseholds((list ?? []) as HouseholdSummary[]);
   }, []);
+
+  useEffect(() => {
+    if (!householdId) { setPeople([]); return; }
+    supabase.rpc("household_people", { p_household: householdId }).then(({ data }) => setPeople((data ?? []) as Person[]));
+  }, [householdId, version]);
+
+  // Coming back to the app: pick up joins, removals and renames made elsewhere.
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === "visible") loadHousehold(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [loadHousehold]);
 
   useEffect(() => {
     if (!session) { setHouseholdId(null); return; }
@@ -143,13 +178,39 @@ export default function App() {
     (toast as unknown as { t?: number }).t = window.setTimeout(() => setToastMsg(null), /error|not |could|declined|please|failed/i.test(m) ? 8000 : 3200);
   }, []);
 
+  const clearInvite = useCallback(() => {
+    localStorage.removeItem(PENDING_INVITE_KEY); setPendingInvite(null); setInviteToken(null); setJoining(null);
+    const u = new URL(window.location.href); u.searchParams.delete("invite"); history.replaceState(null, "", u.pathname + u.search + u.hash);
+  }, []);
+  // Signed in with an invite: join the event as a normal guest (answer and dishes carry over).
+  const acceptInvite = useCallback(async (token: string, quiet = false) => {
+    const { data, error } = await supabase.rpc("accept_event_invite", { p_token: token });
+    if (error) {
+      const m = errMsg(error);
+      if (/profile/i.test(m)) {
+        localStorage.setItem(PENDING_INVITE_KEY, token); setPendingInvite(token); setInviteToken(null);
+        if (!quiet) { toast("Pick a handle in Community, then the event is added to your Events"); setTab("social"); }
+      } else { if (!quiet) toast(m); clearInvite(); }
+      return;
+    }
+    clearInvite(); setOpenEvent(data as string); setTab("events");
+  }, [clearInvite, toast]);
+  useEffect(() => {
+    if (session && householdId && pendingInvite) acceptInvite(pendingInvite, true);
+  }, [session, householdId, pendingInvite, tab, meTick, acceptInvite]);
+
   // First visit (no cooking profile yet): open setup. It stays open while the answers are saved.
   useEffect(() => { if (profile === null) setSetupOpen(true); }, [profile]);
 
   const goTab = useCallback((t: string) => { setTab(t as Tab); setOpenHandle(null); setOpenEvent(null); setRecipeView(null); }, []);
 
   if (!ready) return <div className="splash"><Illustration name="market" className="splash-ill" />Tote &amp; Table</div>;
-  if (!session) return <Auth />;
+  if (inviteToken && !(joining && !session) && !(session && pendingInvite === inviteToken)) return (
+    <GuestEvent token={inviteToken} signedIn={!!session}
+      onJoin={(title) => { localStorage.setItem(PENDING_INVITE_KEY, inviteToken); setPendingInvite(inviteToken); setJoining(title); }}
+      onAccept={() => acceptInvite(inviteToken)} />
+  );
+  if (!session) return <Auth invite={joining} onBack={joining ? () => { setJoining(null); localStorage.removeItem(PENDING_INVITE_KEY); setPendingInvite(null); } : undefined} />;
   if (recovering) return <SetPassword onDone={() => { setRecovering(false); history.replaceState(null, "", window.location.pathname); }} />;
   if (!householdId) return <div className="splash">Setting up your kitchen…</div>;
 
@@ -162,6 +223,15 @@ export default function App() {
     cooking, saveCooking, startTour: () => setTourStep(0),
     cookFor: cookFor ?? { kind: hasNeeds ? "me" : "anyone" }, setCookFor,
     logMealOut: (d) => { setOutDraft(d); setTab("out"); },
+    people, households, reloadHousehold: loadHousehold,
+    switchHousehold: async (id) => {
+      const { error } = await supabase.rpc("switch_household", { p_household: id });
+      if (error) { toast(errMsg(error)); return; }
+      await loadHousehold();
+      const h = households.find((x) => x.id === id);
+      if (h) toast(`Now in ${h.name}`);
+    },
+    share: (k) => { setOpenHandle(null); setOpenShare({ kind: k, at: Date.now() }); setTab("social"); },
   };
   const endTour = () => { setTourStep(null); if (!cooking.tour_done_at) saveCooking({ tour_done_at: new Date().toISOString() }); };
 
@@ -171,7 +241,7 @@ export default function App() {
         <div className="topbar-inner container">
           <div className="brand"><span className="wordmark">Tote &amp; Table</span><span className="tag">Shop smarter, waste less</span></div>
           <div className="topbar-right">
-            <div className={`live ${live ? "on" : ""}`} title="Supabase Realtime" role="status">{live ? "Live with your household" : "Connecting"}</div>
+            <HouseSwitch houses={households} live={live} onSwitch={(id) => ctx.switchHousehold(id)} onManage={() => goTab("home")} />
             <Notifications onOpen={(t) => {
               if (t.recipes) { setRecipeView(t.recipes); setTab("recipes"); }
               else if (t.event) { setOpenEvent(t.event); setTab("events"); }
@@ -195,9 +265,9 @@ export default function App() {
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "out" && <EatingOut ctx={ctx} draft={outDraft} onDraftUsed={clearOutDraft} />}
         {tab === "chef" && <AIChef ctx={ctx} />}
-        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} />}
+        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} openShare={openShare} />}
         {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
-        {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
+        {tab === "home" && <Household ctx={ctx} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
         {tab === "account" && (
           <Account ctx={ctx} section={accountSection} setSection={setAccountSection} onSaved={() => setMeTick((n) => n + 1)}
             onSetup={() => setSetupOpen(true)} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />

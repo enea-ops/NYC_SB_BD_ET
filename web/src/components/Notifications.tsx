@@ -5,10 +5,11 @@ import { ago } from "../social";
 interface Note {
   id: number; type: string; created_at: string; read: boolean; actor_handle: string | null; actor_name: string | null;
   post_id: string | null; post_title: string | null; event_id: string | null; event_title: string | null; detail: string | null;
+  guest_name?: string | null;   // someone invited by email, without an account
 }
 
 function text(n: Note) {
-  const who = n.actor_name || (n.actor_handle ? "@" + n.actor_handle : "Someone");
+  const who = n.actor_name || (n.actor_handle ? "@" + n.actor_handle : n.guest_name ? `${n.guest_name} (by email)` : "Someone");
   switch (n.type) {
     case "follow": return `${who} followed you`;
     case "follow_request": return `${who} asked to follow you`;

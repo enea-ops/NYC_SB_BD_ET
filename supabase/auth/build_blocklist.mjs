@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
-const out = here("../migrations/20261224000002_blocked_email_domains_seed.sql");
+const out = here("../migrations/20261226000002_blocked_email_domains_seed.sql");
 
 const domains = [...new Set(
   readFileSync(here("./disposable_email_domains.conf"), "utf8")

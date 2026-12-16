@@ -3,10 +3,11 @@ import Captcha, { captchaOn } from "./Captcha";
 import { supabase, errMsg } from "../supabase";
 import Illustration from "./Illustrations";
 
-// Where links in sign-up, confirm and reset emails send people back to: this app, without any #hash.
-const here = () => window.location.origin + window.location.pathname;
+// Where links in sign-up, confirm and reset emails send people back to: this app, keeping
+// ?invite=… so someone who signs up from an event invite lands back on it, but without any #hash.
+const here = () => window.location.origin + window.location.pathname + window.location.search;
 
-export default function Auth() {
+export default function Auth({ invite, onBack }: { invite?: string | null; onBack?: () => void } = {}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   // "check" = signed up (or tried to sign in) but the email isn't confirmed yet.
@@ -106,6 +107,7 @@ export default function Auth() {
         </div>
       ) : (
       <form className="auth-card" onSubmit={submit}>
+        {invite && <p className="note invite-note">Join to add <b>{invite}</b> to your events. Your answer and dishes come with you. {onBack && <button type="button" className="link" onClick={onBack}>Back to the invite</button>}</p>}
         <h2>{mode === "up" ? "Create your kitchen" : mode === "in" ? "Welcome back" : "Reset your password"}</h2>
         {mode === "forgot" && <p className="hint">Enter the email you signed up with and we’ll send you a link to choose a new password.</p>}
         <label>Email<input type="email" name="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
