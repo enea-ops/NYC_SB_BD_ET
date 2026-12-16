@@ -31,6 +31,7 @@ import { recipes as more6 } from "./recipes_more6.mjs";
 import { recipes as nhlbiLatino } from "./recipes_nhlbi_latino.mjs";
 import { recipes as nhlbiHome } from "./recipes_nhlbi_aa.mjs";
 import { recipes as inspired } from "./recipes_inspired.mjs";
+import { STOCKED, marketsFor } from "./markets.mjs";
 import { ingredients as ingredientsTJ, products as tjProducts, recipes as tjRecipes, tjTips, MARKET as TJ_MARKET } from "./storehacks_tj.mjs";
 
 const recipes2 = [...usdaRecipes, ...more1, ...more2, ...more3];
@@ -207,6 +208,20 @@ for (const [name, ing, section, note] of tjProducts) {
   const a = name.toLowerCase().trim();
   if (!a.includes("(") && a !== ing && !names.has(a) && !aliasTaken.has(a)) { productAliases[a] = ing; aliasTaken.add(a); }
 }
+// Stores come from what each store actually carries (markets.mjs), not from a hand-written list.
+for (const [item, mk] of Object.entries(STOCKED)) {
+  if (!names.has(item)) errors.push(`markets.mjs: unknown item ${item}`);
+  for (const m of mk) if (!MARKETS.includes(m)) errors.push(`markets.mjs: ${item}: unknown market ${m}`);
+}
+const restock = (r) => {
+  const mk = marketsFor(r.hack.items);
+  const tips = Object.fromEntries(Object.entries({ ...(r.hack.tips ?? {}), ...(tjTips[r.t] ? { [TJ_MARKET]: tjTips[r.t] } : {}) })
+    .filter(([m]) => mk.includes(m)));
+  if (!mk.length) errors.push(`${r.t}: no store carries all of ${r.hack.items.join(", ")}`);
+  return { ...r, hack: { ...r.hack, mk, tips } };
+};
+const restocked = hackRecipes.map(restock);
+for (let i = 0; i < tjRecipes.length; i++) tjRecipes[i] = restock(tjRecipes[i]);
 for (const r of tjRecipes) {
   checkHack(r);
   if (!r.hack.mk.includes(TJ_MARKET)) errors.push(`${r.t}: Trader Joe's batch recipe without the trader_joes market`);
@@ -216,6 +231,7 @@ for (const t of Object.keys(tjTips)) {
   const r = hackRecipes.find((x) => x.t === t);
   if (!r) errors.push(`tjTips: unknown shortcut meal ${t}`);
   else if (r.hack.tips?.[TJ_MARKET]) errors.push(`tjTips: ${t} already has a Trader Joe's tip`);
+  else if (!marketsFor(r.hack.items).includes(TJ_MARKET)) errors.push(`tjTips: Trader Joe's doesn't carry the items for ${t}`);
 }
 if (errors.length) {
   console.error(errors.join("\n"));
@@ -554,10 +570,8 @@ console.log(`Batch 5: ${hackRecipes.length} store hacks, ${ingredients5.length} 
 
 // ---- batch 8: Trader Joe's finds ----
 const PART8 = "20261222000002_trader_joes_finds_seed";
-const tipUpdate = (r) => {
-  const tips = { ...(r.hack.tips ?? {}), [TJ_MARKET]: tjTips[r.t] };
-  const mk = r.hack.mk.includes(TJ_MARKET) ? r.hack.mk : [...r.hack.mk, TJ_MARKET];
-  const body = JSON.stringify({ base: r.hack.base, markets: mk, store_items: r.hack.items, market_tips: tips, note: r.hack.note ?? null });
+const hackOnly = (r) => {
+  const body = JSON.stringify({ base: r.hack.base, markets: r.hack.mk, store_items: r.hack.items, market_tips: r.hack.tips, note: r.hack.note ?? null });
   if (body.includes("$h$")) throw new Error(`${r.t}: contains $h$`);
   return `select private.write_hack((select id from public.recipes where household_id is null and title = ${q(r.t)}), $h$${body}$h$::jsonb);`;
 };
@@ -606,9 +620,9 @@ const b8 = [
   "-- New shortcut meals",
   ...tjRecipes.map(hackLine),
   "",
-  "-- Existing shortcut meals that now name where to look at Trader Joe's",
-  ...hackRecipes.filter((r) => tjTips[r.t]).map(tipUpdate),
+  "-- Existing shortcut meals: stores worked out from what each store carries (markets.mjs), plus new Trader Joe's tips",
+  ...restocked.map(hackOnly),
   ...tail,
 ];
 writeFileSync(`${outDir}${PART8}.sql`, b8.join("\n"));
-console.log(`Batch 8: ${ingredientsTJ.length} new items, ${tjProducts.length} Trader Joe's products, ${Object.keys(productAliases).length} product-name aliases, ${tjRecipes.length} shortcut meals, ${Object.keys(tjTips).length} tips added.`);
+console.log(`Batch 8: ${ingredientsTJ.length} new items, ${tjProducts.length} Trader Joe's products, ${Object.keys(productAliases).length} product-name aliases, ${tjRecipes.length} shortcut meals, ${Object.keys(tjTips).length} tips added, stores rechecked for ${restocked.length} existing meals.`);

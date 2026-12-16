@@ -52,3 +52,15 @@ grant execute on function public.add_market_product_to_list(uuid, bigint) to aut
 update public.hack_bases set label = 'Ready to cook',
   blurb = 'Oven-ready pans and pre-marinated meats: the seasoning is done, you just cook it and add a side.'
 where slug = 'ready_to_cook';
+
+-- Meals are now listed under a store only when it carries every store-bought item (see supabase/library/markets.mjs),
+-- and the general option is a filter of its own, so name it for what it is.
+update public.markets set name = 'Most supermarkets',
+  note = 'Typical full-service supermarkets with a deli and hot case; most sell whole rotisserie chickens.'
+where slug = 'any_supermarket';
+update public.markets set note = 'Its own frozen and refrigerated lineup, no deli counter and no hot rotisserie chickens; items come and go.'
+where slug = 'trader_joes';
+update public.markets set note = 'Hot rotisserie chickens are sold at most locations, and the prepared foods case has oven-ready Gold Pan meals in their own pans (a Wegmans line).'
+where slug = 'wegmans';
+update public.markets set note = 'Rotating store-brand frozen and refrigerated meals at low prices; no hot case, so no hot rotisserie chickens.'
+where slug = 'aldi';

@@ -26,6 +26,17 @@ select pg_temp.check((select 'trader_joes' = any(h.markets) and h.market_tips ? 
 select pg_temp.check((select i.name from public.ingredient_aliases a join public.ingredients i on i.id = a.ingredient_id where a.alias = 'mandarin orange chicken') = 'frozen orange chicken',
   'typing a product name finds the generic item');
 
+-- stores: a meal shows under a store only if that store carries its store-bought items
+select pg_temp.check(not exists (select 1 from public.recipe_hacks where 'rotisserie chicken' = any(store_items)
+    and (markets && array['trader_joes', 'aldi'])), 'no rotisserie chicken meals under Trader Joe''s or Aldi');
+select pg_temp.check((select h.markets from public.recipe_hacks h join public.recipes r on r.id = h.recipe_id
+    where r.household_id is null and r.title = 'Oven-Ready Chicken Parmesan with Garlic Spaghetti') = array['wegmans'],
+  'Gold Pan style chicken parmesan is Wegmans only');
+select pg_temp.check((select 'costco' = any(h.markets) from public.recipe_hacks h join public.recipes r on r.id = h.recipe_id
+    where r.household_id is null and r.title = 'Rotisserie Chicken Street Tacos'), 'Costco has rotisserie chicken');
+select pg_temp.check(not exists (select 1 from public.recipe_hacks h where exists (select 1 from jsonb_object_keys(h.market_tips) k where not k = any(h.markets))),
+  'no where-to-look tips for stores a meal is not listed under');
+
 set local role authenticated;
 create temp table ids(k text primary key, v bigint);
 create temp table hh(v uuid);

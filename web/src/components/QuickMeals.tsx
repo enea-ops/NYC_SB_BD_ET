@@ -47,7 +47,8 @@ export default function QuickMeals({ ctx }: { ctx: Ctx }) {
     const h = hacks.get(r.id);
     if (!h) return false;
     if (base && h.base !== base) return false;
-    if (market && !h.markets.includes(market) && !h.markets.includes("any_supermarket")) return false;
+    // Only meals whose store-bought items this store really carries (worked out per item in supabase/library/markets.mjs)
+    if (market && !h.markets.includes(market)) return false;
     return true;
   }).sort((a, b) => Number(b.ready_now) - Number(a.ready_now) || b.coverage - a.coverage || a.minutes - b.minutes), [rows, hacks, base, market]);
 
@@ -75,7 +76,7 @@ export default function QuickMeals({ ctx }: { ctx: Ctx }) {
       <div className="filters">
         <div className="chips" role="group" aria-label="Store">
           <button type="button" className={!market ? "chip on" : "chip"} aria-pressed={!market} onClick={() => setMarket(null)}>Any store</button>
-          {look?.markets.filter((m) => m.slug !== "any_supermarket").map((m) => (
+          {look?.markets.map((m) => (
             <button type="button" key={m.slug} className={market === m.slug ? "chip on" : "chip"} aria-pressed={market === m.slug} onClick={() => setMarket(m.slug)}>{m.name}</button>
           ))}
         </div>
