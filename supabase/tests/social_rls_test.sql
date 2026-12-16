@@ -86,6 +86,11 @@ do $$ begin perform public.follow('alice'); raise exception 'FAILED: blocked use
 select pg_temp.as_user('a');
 insert into public.events(kind, title, starts_at, neighborhood, details)
   values ('potluck', 'Winter potluck', now() + interval '3 days', 'astoria', 'Buzz 4R');
+-- the app inserts and reads the new id back in one statement (insert ... returning)
+do $$ declare i uuid; begin
+  insert into public.events(kind, title, starts_at) values ('party', 'Returning check', now() + interval '4 days') returning id into i;
+  delete from public.events where id = i;
+end $$;
 select public.invite_to_event((select id from public.events), 'cal');
 do $$ begin perform public.invite_to_event((select id from public.events), 'bea'); raise exception 'FAILED: invited stranger';
 exception when raise_exception then if sqlerrm like 'FAILED%' then raise; end if; end $$;
