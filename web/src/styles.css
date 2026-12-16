@@ -344,6 +344,8 @@ button.chip.on { background: var(--color-accent-soft); color: var(--color-ink); 
 .auth-card h2 { font-size: var(--text-2xl); margin-bottom: var(--space-xs); }
 .auth-card label { display: flex; flex-direction: column; gap: var(--space-2xs); font-size: var(--text-sm); color: var(--color-ink-2); }
 .auth-card button { min-height: 44px; }
+.auth-card p { margin: 0; }
+.captcha { min-height: 65px; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 70rem) {
