@@ -72,7 +72,7 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
         {step === 1 && (
           <div className="col gap">
             <h1 id="onboard-title">How do you cook?</h1>
-            <p className="muted">Recipes are labeled with the same four levels. You can change this any time in Household.</p>
+            <p className="muted">Recipes are labeled with the same four levels. You can change this any time under Cooking and diet, in the round button next to the bell.</p>
             <SkillPicker value={skill} onChange={setSkill} />
             <label className="check-row plain"><input type="checkbox" checked={tips} onChange={(e) => setTips(e.target.checked)} /> Show tips from the next levels up while I cook</label>
             <StepNav back={() => setStep(0)} next={next} />

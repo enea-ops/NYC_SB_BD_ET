@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, errMsg, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
 import Auth, { SetPassword } from "./components/Auth";
@@ -38,6 +38,13 @@ const TABS = [
 ] as const;
 // "account" is the profile page behind the avatar next to the bell; it has no tab of its own.
 type Tab = (typeof TABS)[number]["id"] | "account";
+const TAB_IDS = new Set<string>([...TABS.map((t) => t.id), "account"]);
+// Each section has its own address (#/list, #/plan...) so the back button, refresh and
+// a saved home screen bookmark keep your place instead of dropping you on the Pantry.
+const tabFromHash = (): Tab | null => {
+  const m = window.location.hash.match(/^#\/([a-z]+)$/);
+  return m && TAB_IDS.has(m[1]) ? (m[1] as Tab) : null;
+};
 
 export interface Ctx {
   householdId: string;
@@ -71,7 +78,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [householdId, setHouseholdId] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("pantry");
+  const [tab, setTab] = useState<Tab>(() => tabFromHash() ?? "pantry");
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Ingredient[]>([]);
@@ -199,6 +206,34 @@ export default function App() {
   useEffect(() => {
     if (session && householdId && pendingInvite) acceptInvite(pendingInvite, true);
   }, [session, householdId, pendingInvite, tab, meTick, acceptInvite]);
+
+  // Keep the address in step with the section: a new history entry per section change,
+  // so Back returns to where you were. Skipped while a sign-in or reset link's tokens are in the address.
+  const fromHistory = useRef(false);
+  useEffect(() => {
+    if (!session || recovering) return;
+    const want = `#/${tab}`;
+    if (window.location.hash === want) { fromHistory.current = false; return; }
+    const url = window.location.pathname + window.location.search + want;
+    if (!tabFromHash() && !window.location.hash) history.replaceState(null, "", url);
+    else history.pushState(null, "", url);
+    if (!fromHistory.current) window.scrollTo(0, 0);
+    fromHistory.current = false;
+  }, [tab, session, recovering]);
+  useEffect(() => {
+    const onPop = () => {
+      const t = tabFromHash();
+      if (!t) return;
+      fromHistory.current = true;
+      setTab(t); setOpenHandle(null); setOpenEvent(null); setRecipeView(null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  // On a phone the section bar scrolls sideways: keep the open section in view.
+  useEffect(() => {
+    document.querySelector(".tabs .active")?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [tab]);
 
   // First visit (no cooking profile yet): open setup. It stays open while the answers are saved.
   useEffect(() => { if (profile === null) setSetupOpen(true); }, [profile]);

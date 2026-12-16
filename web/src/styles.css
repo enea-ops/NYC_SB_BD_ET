@@ -228,7 +228,7 @@ button.figure:hover span { color: var(--color-ink); text-decoration: underline; 
 .list-row.has-keep .tick, .list-row.has-keep > .ghost { margin-top: 2px; }
 .qty-pick { display: flex; gap: var(--space-3xs); }
 .qty-pick .amount { width: 72px; }
-.qty-pick select { min-height: 44px; max-width: 150px; }
+.qty-pick select { min-height: 44px; min-width: 6.5rem; max-width: 150px; }
 .qty-pick .amount[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--color-error); }
 .aisle-pick { display: flex; align-items: center; gap: var(--space-xs); font-size: var(--text-sm); color: var(--color-muted); }
 .aisle-pick select { min-height: 44px; }
