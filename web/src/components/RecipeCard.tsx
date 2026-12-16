@@ -5,6 +5,7 @@ import { labelOf, SKILL_LABEL, COST_LABEL, TEXTURE_LABEL, type Taxonomy } from "
 import { scaleQuantity, timeParts, tipsFor, tierIndex, saltGrams, TIER_INFO, type Skill } from "../cooking";
 import { Stepper } from "./Onboarding";
 import { HACK_CATEGORY } from "../hacks";
+import { useSeasonal, seasonState, STATE_LABEL, STATE_HINT } from "../seasonal";
 
 // recipe_matches plus sugar, which the Recipes tab reads from recipe_library
 export type CardRecipe = RecipeMatch & { sugar_g?: number | null };
@@ -26,7 +27,9 @@ export const COOKED_HIDE_DAYS = 7;
 
 // extra: shown under the card head (the Quick meals view puts the store-bought details there)
 // hideable: offer "Hide" (the Recipes tab keeps hidden recipes in their own section)
-export default function RecipeCard({ r, ctx, tax, serves, extra, hideable }: { r: CardRecipe; ctx: Ctx; tax: Taxonomy | null; serves: number; extra?: React.ReactNode; hideable?: boolean }) {
+// inSeason: when a season filter is on, the produce in this recipe that peaks then
+export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSeason }: { r: CardRecipe; ctx: Ctx; tax: Taxonomy | null; serves: number; extra?: React.ReactNode; hideable?: boolean; inSeason?: string[] }) {
+  const seasonal = useSeasonal();
   const [open, setOpen] = useState(false);
   const [people, setPeople] = useState<number | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -134,6 +137,7 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable }: { r
             {diets.map((d) => <span key={d} className="pill diet">{labelOf(tax?.diets, d)}</span>)}
             {planAhead && <span className="pill plan-ahead">{r.overnight ? "Start the day before" : "Plan ahead"}</span>}
             {r.freezer_friendly && <span className="pill">Freezer-friendly</span>}
+            {inSeason && inSeason.length > 0 && <span className="pill season" title="Produce at its best this season">In season: {inSeason.slice(0, 3).join(", ")}{inSeason.length > 3 ? ` +${inSeason.length - 3}` : ""}</span>}
             {!extra && r.categories?.includes(HACK_CATEGORY) && <span className="pill hack">Store shortcut</span>}
           </div>
         </div>
@@ -218,7 +222,8 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable }: { r
           </div>
           <ul>{detail.ingredients.map((i) => (
             <li key={i.ingredients.name}>{i.ingredients.name} {i.quantity && <small className="muted mono">{scaleQuantity(i.quantity, factor)}</small>}
-              {i.note && <small className="muted"> ({i.note})</small>}{i.optional && <small className="muted"> optional</small>}</li>
+              {i.note && <small className="muted"> ({i.note})</small>}{i.optional && <small className="muted"> optional</small>}
+              {!seasonal.get(i.ingredients.name)?.basic && <SeasonTag state={seasonState(seasonal.get(i.ingredients.name))} />}</li>
           ))}</ul>
           {factor !== 1 && <p className="muted small">Amounts like "to taste" aren't scaled. Cooking times stay about the same; larger batches may need a bigger pan or a few extra minutes.</p>}
           <ol>{detail.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
@@ -257,4 +262,10 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable }: { r
       )}
     </div>
   );
+}
+
+// Small tag beside an ingredient that is in season this month
+export function SeasonTag({ state }: { state: ReturnType<typeof seasonState> }) {
+  if (!state) return null;
+  return <small className={`season-tag ${state}`} title={STATE_HINT[state]}> {STATE_LABEL[state]}</small>;
 }

@@ -5,6 +5,8 @@ import { useTaxonomy, SKILLS, SKILL_LABEL, TIME_BUCKETS, COST_LABEL } from "../l
 import RecipeCard, { type CardRecipe } from "./RecipeCard";
 import { needsText, type GroupNeeds } from "./Needs";
 import { PageHead } from "./Figure";
+import InSeasonNow from "./InSeasonNow";
+import { SEASONS, SEASON_LABEL, seasonOf, monthNow, recipesInSeason, type Season } from "../seasonal";
 
 interface Filters {
   category: string | null; query: string; max_prep: number | null; time_bucket: string | null; skill: string | null;
@@ -41,6 +43,9 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
   const [events, setEvents] = useState<{ id: string; title: string; starts_at: string }[]>([]);
   const [hides, setHides] = useState<Hide[]>([]);
   const [showHidden, setShowHidden] = useState(false);
+  const [season, setSeason] = useState<Season | null>(null);
+  const [seasonal, setSeasonal] = useState<Map<number, string[]> | null>(null);
+  const nowSeason = seasonOf(monthNow());
   const cf = ctx.cookFor;
   const cfKey = cf.kind === "event" ? `event:${cf.event}` : cf.kind;
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -112,11 +117,20 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
     return () => { stale = true; };
   }, [ctx.householdId, ctx.version, aud, f, needs, cf.kind]);
 
+  // Season filter: recipes tagged for it or built on produce that peaks then
+  useEffect(() => {
+    if (!season) { setSeasonal(null); return; }
+    let stale = false;
+    recipesInSeason(season).then((m) => { if (!stale) setSeasonal(m); });
+    return () => { stale = true; };
+  }, [season, ctx.version]);
+
   const active = useMemo(() => Object.entries(f).filter(([k, v]) =>
     k !== "category" && k !== "query" && (Array.isArray(v) ? v.length > 0 : v !== null && v !== false)).length, [f]);
 
   const hiddenIds = new Set(hides.map((h) => h.recipe_id));
-  const list: CardRecipe[] = (rows ?? []).filter((r) => !hiddenIds.has(r.id)).map((r) => ({ ...r, sugar_g: sugar.get(r.id) ?? null }));
+  const list: CardRecipe[] = (rows ?? []).filter((r) => !hiddenIds.has(r.id) && (!season || !seasonal || seasonal.has(r.id)))
+    .map((r) => ({ ...r, sugar_g: sugar.get(r.id) ?? null }));
   const serves = cf.kind === "anyone" || cf.kind === "me" ? ctx.cooking.servings : Math.max(1, needs?.people ?? ctx.cooking.servings);
   const needLine = needs ? needsText(needs, tax) : "";
   const pickCookFor = (v: string) => {
@@ -135,7 +149,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
     items.length ? (
       <>
         <div className="section"><h2>{title}</h2>{hint && <small>{hint}</small>}</div>
-        <div className="recipes">{items.map((r) => <RecipeCard key={r.id} r={r} ctx={ctx} tax={tax} serves={serves} hideable />)}</div>
+        <div className="recipes">{items.map((r) => <RecipeCard key={r.id} r={r} ctx={ctx} tax={tax} serves={serves} hideable inSeason={season ? seasonal?.get(r.id) : undefined} />)}</div>
       </>
     ) : null;
 
@@ -187,7 +201,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
       <div className="row gap search-row">
         <input className="grow" type="search" aria-label="Search recipes" placeholder="Search recipes by name" value={query} onChange={(e) => setQuery(e.target.value)} />
         <button type="button" className={open ? "on" : ""} aria-expanded={open} onClick={() => setOpen(!open)}>Filters{active ? ` (${active})` : ""}</button>
-        {(active > 0 || f.category || query || aud) && <button type="button" className="ghost" onClick={() => { setF(EMPTY); setQuery(""); setAud(null); }}>Clear</button>}
+        {(active > 0 || f.category || query || aud || season) && <button type="button" className="ghost" onClick={() => { setF(EMPTY); setQuery(""); setAud(null); setSeason(null); }}>Clear</button>}
       </div>
       <div className="filters">
         <div className="chips" role="group" aria-label="Meal">
@@ -203,6 +217,14 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
         <div className="chips" role="group" aria-label="Who it is for">
           <button type="button" className={!aud ? "chip on" : "chip"} aria-pressed={!aud} onClick={() => setAud(null)}>Everyone</button>
           {AUDIENCES.map((a) => <button type="button" key={a} className={aud === a ? "chip on" : "chip"} aria-pressed={aud === a} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}
+        </div>
+        <div className="chips" role="group" aria-label="Season">
+          <button type="button" className={!season ? "chip on" : "chip"} aria-pressed={!season} onClick={() => setSeason(null)}>Any season</button>
+          {[nowSeason, ...SEASONS.filter((s) => s !== nowSeason)].map((s) => (
+            <button type="button" key={s} className={season === s ? "chip on" : "chip"} aria-pressed={season === s} onClick={() => setSeason(s)}>
+              {SEASON_LABEL[s]}{s === nowSeason ? " (now)" : ""}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -260,6 +282,8 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
         </div>
       )}
 
+      <InSeasonNow ctx={ctx} onSeason={() => setSeason(nowSeason)} seasonOn={season === nowSeason} />
+      {season && <p className="hint">{SEASON_LABEL[season]} recipes: made for the season or built on Northeast produce at its best then.</p>}
       {stageNote && <p className="note">{stageNote}</p>}
       {babies && (
         <p className="hint">Infant recipes are a separate, reviewed category. Each one has a minimum age, texture and choking notes, and no honey, added salt or added sugar. Check with your pediatrician, especially about allergens.</p>

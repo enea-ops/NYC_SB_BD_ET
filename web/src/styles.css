@@ -707,3 +707,12 @@ main > section > .seg { align-self: flex-start; }
 @media (max-width: 45rem) {
   .plan-tray-list { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(180px, 72%); overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: var(--space-2xs); }
 }
+
+/* What's in season (Recipes tab) */
+.in-season { margin: var(--space-sm) 0; }
+.in-season h2 { margin: 0; font-size: var(--text-md, 1.05rem); }
+.in-season-head { align-items: center; }
+.in-season-group { margin-top: var(--space-sm); }
+.pill.season { background: color-mix(in oklab, var(--color-accent) 14%, var(--color-paper)); color: var(--color-ink); }
+.season-tag { color: var(--color-accent); font-weight: 600; }
+.season-tag.stored, .season-tag.shipped { color: var(--color-muted); font-weight: 500; }
