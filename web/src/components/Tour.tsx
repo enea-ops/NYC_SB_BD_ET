@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-// A short guided tour of each tab, shown once after setup (and on request from Household).
+// A short guided tour of each tab, shown once after setup (and on request from your profile).
 export const TOUR: { tab: string; title: string; body: string }[] = [
   { tab: "pantry", title: "Pantry", body: "What you have at home. Add things as you buy them and remove them as you use them up. Every recipe is ranked by what's here." },
   { tab: "list", title: "Market list", body: "Your shopping list, shared live with your household. Check things off as you shop and they move into the pantry. In the store, it sorts by aisle." },
@@ -10,7 +10,7 @@ export const TOUR: { tab: string; title: string; body: string }[] = [
   { tab: "chef", title: "AI chef", body: "Stuck? Ask for a new idea built from what's in your pantry and on your list." },
   { tab: "social", title: "Community", body: "Share recipes and market lists and follow other cooks. Your profile stays private until you choose otherwise." },
   { tab: "events", title: "Events", body: "Host a potluck or dinner, invite friends, and let guests claim dishes. Menus can respect everyone's needs without showing whose they are." },
-  { tab: "home", title: "Household", body: "Invite the people you live with, change your cooking level and table size, add family members without an account, or take this tour again." },
+  { tab: "home", title: "Household", body: "Invite the people you live with and add family members without an account. Your own cooking level, allergies, profile and password are under the round button next to the bell, where you can also take this tour again." },
 ];
 
 export default function Tour({ step, setStep, go, done }: {

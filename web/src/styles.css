@@ -644,3 +644,10 @@ main > section > .seg { align-self: flex-start; }
 .finder-list small { font-size: var(--text-xs); color: var(--color-ink-2); }
 .finder-list small.muted { color: var(--color-muted); }
 .finder-list .pill { margin-left: var(--space-2xs); }
+
+/* Avatar next to the bell: your profile, cooking needs and account */
+.me-btn { min-height: 40px; width: 40px; padding: 0; display: grid; place-items: center; border-radius: var(--radius-pill); }
+.me-btn .avatar { width: 30px; height: 30px; }
+.me-head { display: flex; gap: var(--space-sm); align-items: center; padding-bottom: var(--space-sm); }
+.me-panel { width: min(92vw, 320px); }
+.account-form button { align-self: flex-start; }
