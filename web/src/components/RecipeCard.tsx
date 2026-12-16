@@ -18,8 +18,15 @@ interface Detail {
 // Diet tags worth showing on the card face (the rest are in the detail view)
 const HEADLINE_DIETS = ["vegan", "vegetarian", "gluten_free", "dairy_free", "high_protein", "high_fiber", "keto", "no_added_sugar"];
 
+// A pantry item the recipe uses, and what the cook says is left of it
+interface CookRow { id: string; name: string; quantity: string | null; staple: boolean; optional: boolean; use: "all" | "some" | "none"; left: string }
+
+// How long a cooked recipe stays off the ranked list (cook_recipe sets the same)
+export const COOKED_HIDE_DAYS = 7;
+
 // extra: shown under the card head (the Quick meals view puts the store-bought details there)
-export default function RecipeCard({ r, ctx, tax, serves, extra }: { r: CardRecipe; ctx: Ctx; tax: Taxonomy | null; serves: number; extra?: React.ReactNode }) {
+// hideable: offer "Hide" (the Recipes tab keeps hidden recipes in their own section)
+export default function RecipeCard({ r, ctx, tax, serves, extra, hideable }: { r: CardRecipe; ctx: Ctx; tax: Taxonomy | null; serves: number; extra?: React.ReactNode; hideable?: boolean }) {
   const [open, setOpen] = useState(false);
   const [people, setPeople] = useState<number | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -27,6 +34,8 @@ export default function RecipeCard({ r, ctx, tax, serves, extra }: { r: CardReci
   const [day, setDay] = useState(isoDate(new Date()));
   const [meal, setMeal] = useState<Meal>(r.meal_type);
   const [aud, setAud] = useState<Audience>(r.audiences[0] ?? "adults");
+  const [cookRows, setCookRows] = useState<CookRow[] | null>(null);
+  const [saving, setSaving] = useState(false);
 
   async function toggle() {
     setOpen(!open);
@@ -50,10 +59,44 @@ export default function RecipeCard({ r, ctx, tax, serves, extra }: { r: CardReci
     ctx.toast(data ? `Added ${data} item(s) to your market list` : "Nothing to add"); ctx.refresh();
   }
 
-  async function cooked() {
-    const { data, error } = await supabase.rpc("cook_recipe", { p_household: ctx.householdId, p_recipe: r.id });
+  // "Cooked it" asks what's left of each pantry item the recipe uses before taking anything out
+  async function startCook() {
+    if (cookRows) { setCookRows(null); return; }
+    const { data: ri, error } = await supabase.from("recipe_ingredients").select("ingredient_id, optional").eq("recipe_id", r.id);
     if (error) return ctx.toast(errMsg(error));
-    ctx.toast(`Used up ${data} pantry item(s)`); ctx.refresh();
+    const opt = new Map((ri ?? []).map((x) => [x.ingredient_id as number, x.optional as boolean]));
+    const { data: items, error: e2 } = opt.size
+      ? await supabase.from("pantry_items").select("id, quantity, ingredient_id, created_at, ingredients(name, staple)")
+        .eq("household_id", ctx.householdId).in("ingredient_id", [...opt.keys()]).order("created_at")
+      : { data: [], error: null };
+    if (e2) return ctx.toast(errMsg(e2));
+    setCookRows(((items ?? []) as unknown as { id: string; quantity: string | null; ingredient_id: number; ingredients: { name: string; staple: boolean } }[])
+      .map((p) => {
+        const staple = p.ingredients.staple, optional = !!opt.get(p.ingredient_id);
+        // Staples (oil, salt, spices) and optional extras usually aren't used up
+        return { id: p.id, name: p.ingredients.name, quantity: p.quantity, staple, optional, use: staple || optional ? "none" : "all", left: "" } as CookRow;
+      }));
+  }
+
+  const setRow = (id: string, patch: Partial<CookRow>) => setCookRows((rows) => rows && rows.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+
+  async function cooked() {
+    if (!cookRows) return;
+    const used = cookRows.filter((x) => x.use === "all" || (x.use === "some" && x.left.trim()))
+      .map((x) => ({ id: x.id, left: x.use === "some" ? x.left.trim() : null }));
+    setSaving(true);
+    const { data, error } = await supabase.rpc("cook_recipe", { p_household: ctx.householdId, p_recipe: r.id, p_used: used });
+    setSaving(false);
+    if (error) return ctx.toast(errMsg(error));
+    const kept = used.length - (data as number);
+    ctx.toast(`Cooked ${r.title}. ${data ? `Used up ${data} item${data === 1 ? "" : "s"}` : "Nothing used up"}${kept ? `, updated ${kept}` : ""}. Off your list for a week.`);
+    setCookRows(null); ctx.refresh();
+  }
+
+  async function hide() {
+    const { error } = await supabase.from("recipe_hides").upsert({ household_id: ctx.householdId, recipe_id: r.id, hidden_until: null }, { onConflict: "household_id,recipe_id" });
+    if (error) return ctx.toast(errMsg(error));
+    ctx.toast(`Hid ${r.title}. Find it under Cooked and hidden.`); ctx.refresh();
   }
 
   async function plan() {
@@ -118,11 +161,34 @@ export default function RecipeCard({ r, ctx, tax, serves, extra }: { r: CardReci
       )}
       {r.allergen_data_complete === false && <div className="muted small">Allergen info not reviewed for every ingredient.</div>}
       <div className="row gap wrap">
-        {r.ready_now && <button type="button" className="sm primary" onClick={cooked}>Cooked it</button>}
+        {r.ready_now && <button type="button" className="sm primary" aria-expanded={!!cookRows} onClick={startCook}>Cooked it</button>}
         {r.missing.length > 0 && <button type="button" className="sm" onClick={addMissing}>Add missing to list</button>}
         <button type="button" className="sm" aria-expanded={planning} onClick={() => setPlanning(!planning)}>Plan</button>
-        <button type="button" className="sm ghost" aria-expanded={open} onClick={toggle}>{open ? "Hide" : "Recipe"}</button>
+        <button type="button" className="sm ghost" aria-expanded={open} onClick={toggle}>{open ? "Close recipe" : "Recipe"}</button>
+        {hideable && <button type="button" className="sm ghost" title="Take this recipe off your list" onClick={hide}>Hide</button>}
       </div>
+      {cookRows && (
+        <div className="cook-form" role="group" aria-label="What you used">
+          <b>What's left in the pantry?</b>
+          {cookRows.length === 0 && <p className="muted small">This one only uses staples, so nothing comes out of your pantry.</p>}
+          {cookRows.map((x) => (
+            <div key={x.id} className="cook-row">
+              <span className="grow">{x.name}{x.quantity && <small className="muted mono"> {x.quantity}</small>}{x.staple && <small className="muted"> staple</small>}{x.optional && <small className="muted"> optional</small>}</span>
+              <select aria-label={`${x.name}: what's left`} value={x.use} onChange={(e) => setRow(x.id, { use: e.target.value as CookRow["use"] })}>
+                <option value="all">Used it all</option>
+                <option value="some">Some left</option>
+                <option value="none">Didn't use it</option>
+              </select>
+              {x.use === "some" && <input className="amount" aria-label={`${x.name}: amount left`} placeholder={x.quantity ? `of ${x.quantity}` : "how much"} value={x.left} maxLength={40} onChange={(e) => setRow(x.id, { left: e.target.value })} />}
+            </div>
+          ))}
+          <p className="muted small">It moves off your list for {COOKED_HIDE_DAYS} days. Used-up staples go back on your market list.</p>
+          <div className="row gap">
+            <button type="button" className="sm primary" disabled={saving} onClick={cooked}>Done</button>
+            <button type="button" className="sm ghost" onClick={() => setCookRows(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
       {planning && (
         <div className="plan-form">
           <input type="date" aria-label="Day" value={day} onChange={(e) => setDay(e.target.value)} />
