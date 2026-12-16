@@ -4,6 +4,9 @@ import type { Ctx } from "../App";
 import Figure, { PageHead } from "./Figure";
 import AddItem from "./AddItem";
 import { StorageNote } from "./Storage";
+import QuickStart from "./QuickStart";
+import { ChefPanel } from "./AIChef";
+import { Stepper } from "./Onboarding";
 import { shownQty } from "../storeUnits";
 import { supabase, errMsg, ING_COLS, type ShoppingItem } from "../supabase";
 import { RETAILERS, SECTION_LABEL, STORES, download, mailto, route, sectionOf, toCSV, toText, type Section } from "../shopping";
@@ -42,11 +45,15 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   const [basket, setBasket] = useStored<string[]>(`tote-basket-${ctx.householdId}`, []);
   const [opened, setOpened] = useState<string[]>([]);
   const [finishing, setFinishing] = useState(false);
+  // Who this shop is for: sizes example carts and bases, and the AI chef's meal plan. Saved on this device.
+  const [people, setPeople] = useStored<number>(`tote-shop-for-${ctx.householdId}`, ctx.cooking.servings || 2);
+  const [panel, setPanel] = useState<null | "quick" | "chef">(null);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     supabase.from("shopping_items").select(`id, quantity, for_recipe, ingredients(${ING_COLS})`)
       .eq("household_id", ctx.householdId).order("created_at")
-      .then(({ data }) => setItems((data ?? []) as unknown as ShoppingItem[]));
+      .then(({ data }) => { setItems((data ?? []) as unknown as ShoppingItem[]); setLoaded(true); });
     supabase.rpc("recipe_matches", { p_household: ctx.householdId }).then(({ data }) => {
       const rows = (data ?? []) as { ready_now: boolean; coverage: number }[];
       setUnlock({ now: rows.filter((r) => r.ready_now).length, after: rows.filter((r) => r.coverage >= 1).length });
@@ -63,6 +70,9 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
     document.addEventListener("visibilitychange", grab);
     return () => { document.removeEventListener("visibilitychange", grab); lock?.release().catch(() => {}); };
   }, [mode]);
+
+  // An empty list opens Quick start the first time.
+  useEffect(() => { if (loaded && items.length === 0) setPanel((p) => p ?? "quick"); }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const store = STORES.find((s) => s.id === storeId) ?? STORES[0];
   const retailer = RETAILERS.find((r) => r.id === retailerId) ?? RETAILERS[0];
@@ -151,6 +161,17 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
 
       {mode === "list" && (
         <div className="col gap no-print">
+          <div className="people">
+            <span>Shopping for</span>
+            <Stepper value={people} min={1} max={24} onChange={setPeople} label="people" />
+            <span>{people === 1 ? "person" : "people"}</span>
+          </div>
+          <div className="actions">
+            <button type="button" aria-expanded={panel === "quick"} onClick={() => setPanel(panel === "quick" ? null : "quick")}>Quick start: carts and bases</button>
+            <button type="button" aria-expanded={panel === "chef"} onClick={() => setPanel(panel === "chef" ? null : "chef")}>Ask the AI chef</button>
+          </div>
+          {panel === "quick" && <QuickStart ctx={ctx} people={people} onList={new Set(items.map((i) => i.ingredients.name))} onDone={() => setPanel(null)} />}
+          {panel === "chef" && <div className="panel"><ChefPanel ctx={ctx} focus="list" people={people} /></div>}
           <AddItem ctx={ctx} placeholder="Add anything, e.g. spinach" onAdd={add} />
           <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry. Tap Fridge, Freezer or Counter under an item for tips on keeping it fresh.</p>
         </div>
@@ -178,7 +199,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
                     <button type="button" className="tick" onClick={() => bought(i)} title="Bought it" aria-label={`Bought ${i.ingredients.name}`} />
                     <div className="grow">
                       <span>{i.ingredients.name}<Qty i={i} />
-                        {i.for_recipe && <small className="for">for {i.for_recipe}</small>}</span>
+                        {i.for_recipe && <small className="for">{i.for_recipe === "staple" ? "staple" : `for ${i.for_recipe}`}</small>}</span>
                       <StorageNote ing={i.ingredients} guides={ctx.guides} compact />
                     </div>
                     <button type="button" className="ghost sm" onClick={() => remove(i.id)} aria-label={`Remove ${i.ingredients.name}`}>Remove</button>

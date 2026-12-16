@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import ItemSearch from "./ItemSearch";
 import type { Ctx } from "../App";
 import { supabase, errMsg, MEALS, MEAL_LABEL } from "../supabase";
 import { useTaxonomy, SKILLS, SKILL_LABEL, SKILL_HINT, TEXTURE_LABEL, fmtMinutes } from "../library";
@@ -243,9 +244,9 @@ export default function RecipeEditor({ ctx, recipeId, onDone, startAsHack = fals
                   </optgroup>
                 ))}
               </select>
-              <input className="ing-name" aria-label={`Ingredient ${i + 1}`} list="ingredient-names" value={r.name} placeholder="Ingredient"
-                onChange={(e) => setIng(r.key, { name: e.target.value })}
-                onBlur={() => { if (!r.unit && !r.amount && r.name) { const c = ctx.catalog.find((x) => x.name === r.name.trim().toLowerCase()); setIng(r.key, { unit: defaultUnit(c?.category, r.name) }); } }} />
+              <ItemSearch className="ing-name" items={ctx} label={`Ingredient ${i + 1}`} value={r.name} placeholder="Ingredient"
+                onChange={(v) => setIng(r.key, { name: v })}
+                onPick={(v) => { if (!r.unit && !r.amount) { const c = ctx.catalog.find((x) => x.name === v.trim().toLowerCase()); setIng(r.key, { name: v, unit: defaultUnit(c?.category, v) }); } }} />
               <input className="ing-note" aria-label={`Note ${i + 1}`} value={r.note} maxLength={120} placeholder="diced, room temperature" onChange={(e) => setIng(r.key, { note: e.target.value })} />
               <label className="check-row small"><input type="checkbox" checked={r.optional} onChange={(e) => setIng(r.key, { optional: e.target.checked })} /> optional</label>
               <button type="button" className="ghost sm" aria-label={`Remove ingredient ${i + 1}`} onClick={() => setIngs(ings.filter((x) => x.key !== r.key))}>Remove</button>

@@ -9,10 +9,11 @@ export interface CookingProfile {
   skill_level: Skill; show_tips: boolean; servings: number;
   avoid_allergens: string[]; diets: string[]; share_needs: boolean;
   tour_done_at: string | null; pantry_setup_done_at: string | null;
+  track_spending: boolean; // eating-out amounts and the Spending view, off unless switched on
 }
 export const DEFAULT_PROFILE: CookingProfile = {
   skill_level: "beginner", show_tips: true, servings: 2, avoid_allergens: [], diets: [], share_needs: true,
-  tour_done_at: null, pantry_setup_done_at: null,
+  tour_done_at: null, pantry_setup_done_at: null, track_spending: false,
 };
 
 export function useCookingProfile(userId: string | undefined) {
@@ -21,7 +22,7 @@ export function useCookingProfile(userId: string | undefined) {
   useEffect(() => {
     if (!userId) { setProfile(undefined); return; }
     supabase.from("cooking_profiles")
-      .select("skill_level,show_tips,servings,avoid_allergens,diets,share_needs,tour_done_at,pantry_setup_done_at")
+      .select("skill_level,show_tips,servings,avoid_allergens,diets,share_needs,tour_done_at,pantry_setup_done_at,track_spending")
       .eq("user_id", userId).maybeSingle()
       .then(({ data, error }) => setProfile(error ? { ...DEFAULT_PROFILE, tour_done_at: "unknown" } : (data as CookingProfile | null)));
   }, [userId]);

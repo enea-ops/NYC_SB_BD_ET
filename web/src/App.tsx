@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { supabase, ING_COLS, type Ingredient, type StorageGuide } from "./supabase";
+import { supabase, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
 import Auth, { SetPassword } from "./components/Auth";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
@@ -11,6 +11,8 @@ import Household from "./components/Household";
 import Illustration from "./components/Illustrations";
 import Community from "./components/Community";
 import Events from "./components/Events";
+import EatingOut from "./components/EatingOut";
+import type { OutDraft } from "./eatingOut";
 import Notifications from "./components/Notifications";
 import Onboarding from "./components/Onboarding";
 import Tour from "./components/Tour";
@@ -21,6 +23,7 @@ const TABS = [
   { id: "list", label: "Market list" },
   { id: "recipes", label: "Recipes" },
   { id: "plan", label: "Meal plan" },
+  { id: "out", label: "Eating out" },
   { id: "chef", label: "AI chef" },
   { id: "social", label: "Community" },
   { id: "events", label: "Events" },
@@ -43,6 +46,8 @@ export interface Ctx {
   // Who the next meal is for: set from an event page to find dishes that fit its guests
   cookFor: CookFor;
   setCookFor: (c: CookFor) => void;
+  // Open Eating out with a meal-out form already filled in (from a meal plan block)
+  logMealOut: (d: OutDraft) => void;
 }
 
 export type CookFor = { kind: "anyone" | "me" | "household" } | { kind: "event"; event: string; title: string };
@@ -67,6 +72,8 @@ export default function App() {
   const [tourStep, setTourStep] = useState<number | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [cookFor, setCookFor] = useState<CookFor | null>(null);
+  const [outDraft, setOutDraft] = useState<OutDraft | null>(null);
+  const clearOutDraft = useCallback(() => setOutDraft(null), []);
   const [recovering, setRecovering] = useState(() => /type=recovery/.test(window.location.hash));
 
   useEffect(() => {
@@ -98,7 +105,7 @@ export default function App() {
 
   useEffect(() => {
     if (!session) return;
-    supabase.from("storage_guides").select("slug,label,store_in,keeps,tip")
+    supabase.from("storage_guides").select(GUIDE_COLS)
       .then(({ data }) => setGuides(Object.fromEntries(((data ?? []) as StorageGuide[]).map((g) => [g.slug, g]))));
     supabase.from("ingredient_aliases").select("alias,ingredient_id").range(0, 4999)
       .then(({ data }) => setAliases(Object.fromEntries(((data ?? []) as { alias: string; ingredient_id: number }[]).map((a) => [a.alias, a.ingredient_id]))));
@@ -110,7 +117,7 @@ export default function App() {
     const filter = `household_id=eq.${householdId}`;
     const bump = () => setVersion((v) => v + 1);
     const ch = supabase.channel(`household-${householdId}`);
-    for (const table of ["shopping_items", "pantry_items", "meal_plan"]) {
+    for (const table of ["shopping_items", "pantry_items", "meal_plan", "spots", "meals_out"]) {
       ch.on("postgres_changes", { event: "*", schema: "public", table, filter }, bump);
     }
     ch.subscribe((status) => setLive(status === "SUBSCRIBED"));
@@ -141,6 +148,7 @@ export default function App() {
     householdId, version, refresh: () => setVersion((v) => v + 1), toast, catalog, aliases, guides, go: setTab,
     cooking, saveCooking, startTour: () => setTourStep(0),
     cookFor: cookFor ?? { kind: hasNeeds ? "me" : "anyone" }, setCookFor,
+    logMealOut: (d) => { setOutDraft(d); setTab("out"); },
   };
   const endTour = () => { setTourStep(null); if (!cooking.tour_done_at) saveCooking({ tour_done_at: new Date().toISOString() }); };
 
@@ -171,6 +179,7 @@ export default function App() {
         {tab === "list" && <MarketList ctx={ctx} />}
         {tab === "recipes" && <RecipeHub ctx={ctx} initial={recipeView} />}
         {tab === "plan" && <MealPlan ctx={ctx} />}
+        {tab === "out" && <EatingOut ctx={ctx} draft={outDraft} onDraftUsed={clearOutDraft} />}
         {tab === "chef" && <AIChef ctx={ctx} />}
         {tab === "social" && <Community ctx={ctx} openHandle={openHandle} />}
         {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
@@ -184,10 +193,6 @@ export default function App() {
       )}
       {tourStep !== null && !showSetup && <Tour step={tourStep} setStep={setTourStep} go={goTab} done={endTour} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
-      <datalist id="ingredient-names">
-        {catalog.map((i) => <option key={i.id} value={i.name} />)}
-        {Object.keys(aliases).map((a) => <option key={`a-${a}`} value={a} />)}
-      </datalist>
     </div>
   );
 }

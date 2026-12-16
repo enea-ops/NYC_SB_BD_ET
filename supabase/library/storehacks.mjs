@@ -22,7 +22,10 @@ const FAMILY = [PS, CH, TE, AD, OL, "family_friendly", "busy_professionals"];
 export const PREPARED_GUIDE = ["prepared_foods", "Store-cooked and prepared foods", "fridge",
   "3 to 4 days in the fridge; 2 to 4 months frozen",
   "Get hot food home and into the fridge within 2 hours (1 hour on a hot day). Pull rotisserie chicken off the bone while it's warm, then chill it in shallow containers. Eat within 3 to 4 days, or freeze in portions with the date on the bag for 2 to 4 months. Reheat until steaming hot all the way through (165°F / 74°C).",
-  []];
+  [],
+  // freezer guidance (same shape as freezer.mjs)
+  "2 to 4 months",
+  "Freeze in meal-size portions in airtight bags or containers, labeled with the date. Pull chicken off the bone first. Thaw in the fridge overnight and reheat until steaming hot. Creamy sides like mac and cheese and mashed potatoes can turn a little grainy, so stir in a splash of milk as they warm."];
 
 // New catalog items. Same shape as ingredients3.mjs: name, category, aisle, storage guide, shelf days, perishable, attrs.
 const item = (name, category, aisle, guide, shelf, per, attrs = {}) => ({ name, category, aisle, guide, shelf, per, attrs });

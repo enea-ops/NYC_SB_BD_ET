@@ -13,7 +13,8 @@ Tote & Table is a market-list and pantry app where **recipes unlock as your shop
 | 📖 **Recipes unlock** | Every recipe shows how much of it you already have (pantry) and will have (list). Sections: *Ready to cook*, *Unlocked by your list*, *Almost there*. One tap adds missing ingredients to the list; "Cooked it" uses up the matching pantry items. |
 | 🔎 **Recipe library** | 321 recipes (293 originals plus 28 adapted from USDA Team Nutrition) you can filter by meal type (breakfast to drinks and desserts, plus sides, soups, sauces, baking, freezer meals), name, prep and total time, skill level, who you're cooking for (infant stages to older adults, plus groups like picky eaters or athletes), diet, allergens, cuisine, cooking method, cost per serving, calories and protein, ingredient count, freezer-friendly and basic equipment. Pantry ranking still applies to every result. |
 | 👶 **Infant recipes** | A separately reviewed category: each recipe has a minimum age, texture, choking and allergen notes, storage guidance and excluded foods. The database refuses infant recipes that use honey, added salt or added sugar below the safe age. |
-| 🗓️ **Meal plan** | A 7-day planner by meal and audience (adults, kids, toddlers, infants). "Shop for this week" adds everything missing to the list. |
+| 🗓️ **Meal plan** | A 7-day planner by meal and audience (adults, kids, toddlers, infants). "Shop for this week" adds everything missing to the list. Any slot can be a night off instead: eating out, takeout, delivery or leftovers. |
+| 🍜 **Eating out** | A household guide to good local places (neighborhood, cuisine, price, dishes worth ordering, notes), a log of meals out you can fill from a scanned receipt after checking it, and an opt-in spending summary. |
 | ✨ **AI chef** | Suggests 3 meals that use up fresh pantry food first, with age-appropriate rules for little ones. Save any idea to your cookbook. |
 | 📸 **Receipt / fridge scan** | Snap a receipt or your fridge; AI turns it into pantry items with shelf lives. |
 | 🧊 **Storage tips** | 74 storage guides (fridge, freezer, counter or cupboard, how long, how to keep it fresh) written from USDA FoodKeeper, FoodSafety.gov and CDC infant-feeding guidance. Expiry dates and alerts are paused for now: the data and the job are kept, only hidden and unscheduled. |
@@ -26,7 +27,7 @@ Tote & Table is a market-list and pantry app where **recipes unlock as your shop
 | **Auth** | Email/password accounts (no guest access). A trigger gives every new user a household. |
 | **Database + RLS** | Households, pantry, list, recipes, meal plan. Every table is protected by row-level security scoped to household membership. Matching logic (`recipe_matches`) runs in Postgres. |
 | **Realtime** | `postgres_changes` on list, pantry, plan and alerts keeps every household member in sync. |
-| **Edge Functions** | `ai-chef` calls Claude for recipe ideas and photo scanning, acting as the signed-in user so RLS still applies. |
+| **Edge Functions** | `ai-chef` calls Claude for recipe ideas and photo scanning, and `meal-receipt` reads restaurant and takeout receipts. Both act as the signed-in user so RLS still applies. |
 | **Storage** | Private `receipts` bucket, one folder per household, with RLS policies. |
 | **Cron** (`pg_cron`) | `pantry-expiry-sweep` (expiry alerts) is paused: unscheduled in migration 0019, function kept. Re-schedule it to bring alerts back. |
 
@@ -36,6 +37,7 @@ Tote & Table is a market-list and pantry app where **recipes unlock as your shop
 supabase/migrations/   schema, RLS, RPC functions, cron + storage, seed data
 supabase/library/      recipe library source data (ingredients*.mjs, recipes*.mjs) and build.mjs, which generates the seed migrations
 supabase/functions/ai-chef/   Edge Function (Deno) for AI suggestions and photo scanning
+supabase/functions/meal-receipt/   Edge Function that reads restaurant, takeout and delivery receipts
 web/                   React + Vite + TypeScript front end
 ```
 
@@ -103,6 +105,16 @@ Add an admin in the SQL editor: `insert into private.app_admins(user_id) values 
 - **Timing:** prep, cook and waiting time are shown separately. Overnight recipes say to start the day before, and long rests say to plan ahead.
 - **Nutrition per serving:** calories, protein, carbs, fat, fiber, sugar, sodium and the salt it works out to.
 - **Cooking for a group:** pick yourself, your household (plus family members without an account) or an event, and recipes are filtered to fit everyone's allergies and diets, pantry-ready first. `public.group_needs()` returns one combined list, never whose need is whose, and other people's needs only count when they leave sharing on. Cooking profiles are readable only by their owner; household diners only by that household (`supabase/migrations/20261217000001_cooking_profile.sql`, checked by `supabase/tests/cooking_profile_test.sql`).
+
+## Eating out
+
+Not every day is a cooking day (`supabase/migrations/20261218000001_eating_out.sql`, checked by `supabase/tests/eating_out_test.sql`).
+
+- **Plan nights off:** "Not cooking" on any meal plan slot adds an eating out, takeout, delivery or leftovers block, optionally at one of your spots. Once the day comes, "Log it" turns it into a log entry.
+- **My spots:** the household's own guide. Name, NYC neighborhood (no address or GPS), cuisine, kind of place, price, been or want to try, favorite, rating, dishes worth ordering, what it's good for and notes, with search and filters and a map search link. Only household members can see or change spots.
+- **Meals out log:** where, when, which meal, dine in, takeout or delivery, how many people, what you had, rating and notes. "Scan a receipt" uploads the photo to the household's private receipts folder and the `meal-receipt` function reads the place, date, items and amounts; everything opens in the form to check and edit, and nothing is saved until you do.
+- **Spending (opt-in):** off unless a person switches it on (`cooking_profiles.track_spending`). With it off, amounts aren't shown or saved from receipts. With it on: monthly total, per meal and per person, by dine in, takeout and delivery, top places and the last six months.
+- **Sharing:** "Share" on a spot posts a Community snapshot (`publish_spot`) under the usual post privacy rules, with only the public facts: never notes, ratings or visits. Others can save it to their own spots as want to try (`save_shared_spot`).
 
 ## Install it on your iPhone
 
