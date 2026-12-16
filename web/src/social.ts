@@ -15,11 +15,13 @@ export interface PublicProfile {
 }
 
 export interface Post {
-  id: string; kind: "recipe" | "list" | "note"; title: string; body: string | null;
+  id: string; kind: "recipe" | "list" | "note" | "spot"; title: string; body: string | null;
   payload: {
     items?: { name: string; quantity: string | null; category: string }[];
     ingredients?: { name: string; quantity: string | null }[];
     steps?: string[]; description?: string | null; meal_type?: string; minutes?: number; servings?: number; cuisine?: string | null;
+    // kind "spot": a place from someone's eating-out guide
+    name?: string; kind?: string; price?: number | null; dishes?: string[]; good_for?: string[];
   };
   tags: string[]; neighborhood: string | null; neighborhood_label: string | null; market: string | null;
   audience: "followers" | "public"; created_at: string; author_handle: string; author_name: string | null;

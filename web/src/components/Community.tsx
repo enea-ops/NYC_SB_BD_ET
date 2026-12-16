@@ -6,6 +6,7 @@ import {
   ago, BOROUGHS, COOKS_FOR, DIETS, dietLabel, MARKET_SUGGESTIONS, tagify, useCuisines, useNeighborhoods,
   type Post, type Profile, type PublicProfile,
 } from "../social";
+import { GOOD_FOR_LABEL, SPOT_KIND_LABEL, mapsLink, priceLabel, type GoodFor, type SpotKind } from "../eatingOut";
 
 type View = { name: "feed" } | { name: "people" } | { name: "me" } | { name: "person"; handle: string };
 
@@ -291,6 +292,11 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
     if (error) return ctx.toast(errMsg(error));
     ctx.toast("Saved to your recipes"); ctx.refresh();
   }
+  async function saveSpot() {
+    const { error } = await supabase.rpc("save_shared_spot", { p_post: post.id, p_household: ctx.householdId });
+    if (error) return ctx.toast(errMsg(error));
+    ctx.toast(`Saved ${post.title} to your spots as want to try`); ctx.refresh();
+  }
   async function addList() {
     let n = 0;
     for (const i of post.payload.items ?? []) {
@@ -312,7 +318,7 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
         <span className="muted small">{ago(post.created_at)}</span>
       </header>
       <div className="meta">
-        <span className="pill">{post.kind === "recipe" ? "Recipe" : post.kind === "list" ? "Market list" : "Note"}</span>
+        <span className="pill">{post.kind === "recipe" ? "Recipe" : post.kind === "list" ? "Market list" : post.kind === "spot" ? "Spot" : "Note"}</span>
         {post.neighborhood_label && <span>{post.neighborhood_label}</span>}
         {post.market && <span>at {post.market}</span>}
         {post.is_mine && <span className="pill">{post.audience === "public" ? "Everyone" : "Followers"}</span>}
@@ -324,6 +330,18 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
         <div className="detail">
           <ul className="post-items">{(open ? items : items.slice(0, 8)).map((i) => <li key={i.name}>{i.name} {i.quantity && <small className="muted">{i.quantity}</small>}</li>)}</ul>
           {items.length > 8 && <button type="button" className="link" onClick={() => setOpen(!open)}>{open ? "Show less" : `All ${items.length} items`}</button>}
+        </div>
+      )}
+      {post.kind === "spot" && (
+        <div className="detail">
+          <div className="meta">
+            {post.payload.kind && <span>{SPOT_KIND_LABEL[post.payload.kind as SpotKind] ?? post.payload.kind}</span>}
+            {post.payload.cuisine && <span>{post.payload.cuisine}</span>}
+            {post.payload.price ? <span className="mono">{priceLabel(post.payload.price)}</span> : null}
+          </div>
+          {(post.payload.dishes ?? []).length > 0 && <p className="small"><b>Order:</b> {post.payload.dishes!.join(", ")}</p>}
+          {(post.payload.good_for ?? []).length > 0 && <div className="tags">{post.payload.good_for!.map((g) => <span key={g} className="pill">{GOOD_FOR_LABEL[g as GoodFor] ?? g}</span>)}</div>}
+          <a className="small" href={mapsLink(post.title, post.neighborhood_label)} target="_blank" rel="noreferrer">Look up on a map</a>
         </div>
       )}
       {post.kind === "recipe" && (
@@ -344,6 +362,7 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
         </button>
         {post.kind === "recipe" && !post.is_mine && <button type="button" className="sm" onClick={saveRecipe}>Save to my recipes</button>}
         {post.kind === "list" && !post.is_mine && <button type="button" className="sm" onClick={addList}>Add to my list</button>}
+        {post.kind === "spot" && !post.is_mine && <button type="button" className="sm" onClick={saveSpot}>Save to my spots</button>}
         <span className="grow" />
         {post.is_mine
           ? <button type="button" className="sm ghost" onClick={remove}>Delete</button>

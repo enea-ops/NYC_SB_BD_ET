@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import "./cooking.css";
+import "./eating-out.css";
 import { registerServiceWorker } from "./pwa";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
