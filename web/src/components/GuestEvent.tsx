@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase, errMsg } from "../supabase";
 import { icsFor } from "../social";
-import { COURSES, RSVP_LABEL } from "./Events";
+import { RSVP_LABEL } from "./Events";
+import { COURSES, KINDS, kindOf, groupSpots, type Kind } from "./Board";
 
 // The page behind an emailed invite link (…/?invite=<token>). Works without an account: see the
 // event, answer, and sign up for dishes by name. Joining the app moves all of it into the account.
-interface GuestDish { id: string; label: string; course: string; recipe_title: string | null; taken: boolean; by: string | null; mine: boolean }
+interface GuestDish { id: string; kind: Kind; label: string; course: string; recipe_title: string | null; note: string | null; taken: boolean; by: string | null; mine: boolean; assigned?: boolean }
 interface GuestView {
   id: string; kind: "potluck" | "party"; title: string; starts_at: string; details: string | null; neighborhood_label: string | null;
   host: { handle: string; display_name: string | null }; is_past: boolean; going: number;
@@ -23,6 +24,7 @@ export default function GuestEvent({ token, signedIn, onJoin, onAccept }: {
   const [toast, setToast] = useState<string | null>(null);
   const [label, setLabel] = useState("");
   const [course, setCourse] = useState("side");
+  const [kind, setKind] = useState<Kind>("dish");
 
   const say = (m: string) => { setToast(m); window.setTimeout(() => setToast(null), 3500); };
   const load = useCallback(async () => {
@@ -62,17 +64,18 @@ export default function GuestEvent({ token, signedIn, onJoin, onAccept }: {
     if (!who) { say("Add your name first, so everyone knows who's bringing it"); return; }
     const { data, error } = await supabase.rpc("guest_claim_dish", { p_token: token, p_dish: d.id, p_name: who });
     if (error) return say(errMsg(error));
-    say(data ? `You're bringing: ${d.label}` : "Someone just claimed that one");
+    say(data ? `You've got it: ${d.label}` : "Someone just took that one");
     load();
   }
   async function addDish(e: React.FormEvent) {
     e.preventDefault();
-    if (!who) return say("Add your name first, so everyone knows who's bringing it");
-    if (!label.trim()) return say("Name the dish");
-    if (await act(() => supabase.rpc("guest_add_dish", { p_token: token, p_label: label.trim(), p_course: course, p_name: who }), `You're bringing: ${label.trim()}`)) setLabel("");
+    if (!who) return say("Add your name first, so everyone knows who's on it");
+    if (!label.trim()) return say("Name it first");
+    if (await act(() => supabase.rpc("guest_add_dish", { p_token: token, p_label: label.trim(), p_course: kind === "dish" ? course : "supplies", p_name: who, p_kind: kind }), `You've got it: ${label.trim()}`)) setLabel("");
   }
 
   const open = ev.dishes.filter((d) => !d.taken).length;
+  const mine = ev.dishes.filter((d) => d.mine);
   return (
     <Shell>
       <div className="col gap-lg guest-event">
@@ -109,35 +112,66 @@ export default function GuestEvent({ token, signedIn, onJoin, onAccept }: {
         {ev.details && <div className="panel"><h2>Details</h2><p className="pre">{ev.details}</p></div>}
 
         {(ev.kind === "potluck" || ev.dishes.length > 0) && (
-          <div className="panel dishes">
-            <div className="panel-head"><h2>{ev.kind === "potluck" ? "Who's bringing what" : "Menu"}</h2><small>{open} open · {ev.dishes.length - open} claimed</small></div>
-            {ev.dishes.length === 0 && <p className="muted small">Nothing on the sheet yet.</p>}
-            {COURSES.map(([c, title]) => {
-              const list = ev.dishes.filter((d) => d.course === c);
-              if (!list.length) return null;
-              return (
-                <div key={c} className="list-group">
-                  <h3>{title}</h3>
-                  {list.map((d) => (
-                    <div key={d.id} className={`list-row dish ${d.taken ? "taken" : ""}`}>
-                      <div className="grow">
-                        <span className="dish-name">{d.label}</span>
-                        {d.recipe_title && d.recipe_title !== d.label && <small>{d.recipe_title}</small>}
-                        <div className="small muted">{d.mine ? "You're bringing this" : d.taken ? `${d.by ?? "Someone"} is bringing this` : "Open"}</div>
+          <div className="panel board-panel">
+            <div className="panel-head"><h2>Sign-up board</h2><small>{open} open · {ev.dishes.length - open} taken</small></div>
+            <p className="muted small">Pick up anything that's open: food, things to bring, jobs, or other ways to help.</p>
+            {mine.length > 0 && (
+              <div className="your-part">
+                <b>Your part</b>
+                <ul>{mine.map((d) => <li key={d.id}>{d.label}{d.assigned && <span className="pill diet">{host} asked you</span>}</li>)}</ul>
+              </div>
+            )}
+            {ev.dishes.length === 0 && <p className="muted small">Nothing on the board yet.</p>}
+            <div className="board">
+              {KINDS.filter((k) => ev.dishes.some((d) => d.kind === k.id)).map((k) => {
+                const list = ev.dishes.filter((d) => d.kind === k.id);
+                const groups = k.id === "dish"
+                  ? COURSES.map(([c, t]) => ({ title: t, items: list.filter((d) => d.course === c) })).filter((g) => g.items.length)
+                  : [{ title: "", items: list }];
+                return (
+                  <section key={k.id} className={`board-col kind-${k.id}`} aria-label={k.title}>
+                    <header><h3>{k.title}</h3><small>{list.filter((d) => !d.taken).length} open</small></header>
+                    {groups.map((g) => (
+                      <div key={g.title} className="board-group">
+                        {g.title && <h4>{g.title}</h4>}
+                        {groupSpots(g.items).map((grp) => {
+                          const d = grp.first; const openOne = grp.spots.find((s) => !s.taken); const iHave = grp.spots.some((s) => s.mine);
+                          return (
+                            <div key={grp.key} className={`board-card ${openOne ? "" : "taken"}`}>
+                              <div className="board-card-head">
+                                <span className="grow">
+                                  <b>{d.label}</b>{grp.spots.length > 1 && <span className="muted"> · {grp.spots.length} people</span>}
+                                  {d.recipe_title && d.recipe_title !== d.label && <small className="muted">Recipe: {d.recipe_title}</small>}
+                                  {d.note && <small>{d.note}</small>}
+                                </span>
+                                {!locked && openOne && !iHave && <button type="button" className="sm primary" onClick={() => claim(openOne)}>{k.take}</button>}
+                              </div>
+                              <ul className="slots">
+                                {grp.spots.map((s) => (
+                                  <li key={s.id} className={s.taken ? "filled" : "open"}>
+                                    <span className="grow">{s.mine ? <b>You{s.assigned ? ` (${host} asked you)` : ""}</b> : s.taken ? (s.by ?? "Someone") : <span className="muted">Open</span>}</span>
+                                    {!locked && s.mine && <button type="button" className="sm ghost" onClick={() => act(() => supabase.rpc("guest_unclaim_dish", { p_token: token, p_dish: s.id }))}>Drop</button>}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          );
+                        })}
                       </div>
-                      {!locked && !d.taken && <button type="button" className="sm primary" onClick={() => claim(d)}>I'll bring it</button>}
-                      {!locked && d.mine && <button type="button" className="sm ghost" onClick={() => act(() => supabase.rpc("guest_unclaim_dish", { p_token: token, p_dish: d.id }))}>Drop</button>}
-                    </div>
-                  ))}
+                    ))}
+                  </section>
+                );
+              })}
+            </div>
+            {!locked && (
+              <form className="col add-spot-form" onSubmit={addDish}>
+                <h3>Want to bring or do something else?</h3>
+                <div className="seg" role="group" aria-label="What kind">
+                  {KINDS.map((k) => <button type="button" key={k.id} className={kind === k.id ? "on" : ""} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>{k.one}</button>)}
                 </div>
-              );
-            })}
-            {!locked && ev.kind === "potluck" && (
-              <form className="col dish-form" onSubmit={addDish}>
-                <h3>Bringing something else?</h3>
                 <div className="row gap wrap">
-                  <input className="grow" aria-label="Dish" placeholder="Dish or item" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
-                  <select aria-label="Course" value={course} onChange={(e) => setCourse(e.target.value)}>{COURSES.map(([c, t]) => <option key={c} value={c}>{t}</option>)}</select>
+                  <input className="grow" aria-label={kindOf(kind).one} placeholder={kindOf(kind).placeholder} maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} />
+                  {kind === "dish" && <select aria-label="Course" value={course} onChange={(e) => setCourse(e.target.value)}>{COURSES.filter(([c]) => c !== "supplies").map(([c, t]) => <option key={c} value={c}>{t}</option>)}</select>}
                   <button type="submit" className="sm">Add</button>
                 </div>
               </form>
@@ -148,7 +182,7 @@ export default function GuestEvent({ token, signedIn, onJoin, onAccept }: {
         {!ev.me.joined && (
           <div className="panel join-card">
             <h2>Want the chat and the guest list?</h2>
-            <p>Join Tote &amp; Table for free. This event, your answer and your dishes come with you, and you can put what you're bringing straight on a market list.</p>
+            <p>Join Tote &amp; Table for free. This event, your answer and your spots on the board come with you, and you can put what you're bringing straight on a market list.</p>
             {signedIn
               ? <button type="button" className="primary" onClick={onAccept}>Add to my events</button>
               : <button type="button" className="primary" onClick={() => onJoin(ev.title)}>Create an account</button>}

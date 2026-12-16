@@ -19,6 +19,9 @@ function text(n: Note) {
     case "invite": return `${who} invited you to ${n.event_title ?? "an event"}`;
     case "rsvp": return `${who} ${n.detail === "going" ? "is coming to" : n.detail === "maybe" ? "might come to" : "can't make"} ${n.event_title ?? "your event"}`;
     case "dish_claimed": return `${who} is bringing ${n.detail ?? "a dish"} to ${n.event_title ?? "your event"}`;
+    case "task_claimed": return `${who} signed up for "${n.detail ?? "a job"}" at ${n.event_title ?? "your event"}`;
+    case "task_assigned": return `${who} asked you to take "${n.detail ?? "something"}" for ${n.event_title ?? "an event"}`;
+    case "task_dropped": return `${who} can't do "${n.detail ?? "their part"}" for ${n.event_title ?? "your event"} anymore. It's open again`;
     case "event_message": return `${who} in ${n.event_title ?? "an event"}: ${n.detail ?? ""}`;
     case "event_updated": return `${n.event_title ?? "An event"} changed time or place`;
     case "group_invite": return `${who} invited you to the group ${n.detail ?? ""}`;
