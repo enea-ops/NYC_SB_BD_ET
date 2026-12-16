@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Ctx } from "../App";
 import { supabase, errMsg, isoDate, MEAL_LABEL, MEALS, type Meal } from "../supabase";
-import { BOROUGHS, MARKET_SUGGESTIONS, tagify, useNeighborhoods, type Profile } from "../social";
+import { BOROUGHS, MARKET_SUGGESTIONS, tagify, useMyGroups, useNeighborhoods, type Profile } from "../social";
 import { fmtMinutes, useTaxonomy } from "../library";
 import { PLAN_OUT_LABEL, type PlanOutKind } from "../eatingOut";
 import RecipeEditor, { type RecipePayload } from "./RecipeEditor";
@@ -42,17 +42,23 @@ const when = (iso: string) => {
 };
 const toggleIn = <T,>(set: Set<T>, v: T) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n; };
 
-export default function ShareComposer({ ctx, me, initial, onDone }: {
+export default function ShareComposer({ ctx, me, initial, onDone, group }: {
   ctx: Ctx; me: Profile; initial: ShareKind | null; onDone: (posted: boolean) => void;
+  // Opened from inside a group: posts there by default
+  group?: { id: string; name: string } | null;
 }) {
   const hoods = useNeighborhoods();
+  const groups = useMyGroups();
   const [kind, setKind] = useState<ShareKind | null>(initial);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [tags, setTags] = useState("");
   const [hood, setHood] = useState(me.neighborhood ?? "");
   const [market, setMarket] = useState("");
-  const [audience, setAudience] = useState<"followers" | "public">(me.is_public ? "public" : "followers");
+  // "followers", "public", or "group:<id>"
+  const [audience, setAudience] = useState<string>(group ? `group:${group.id}` : me.is_public ? "public" : "followers");
+  const groupId = audience.startsWith("group:") ? audience.slice(6) : null;
+  const groupName = groupId ? (groups.find((g) => g.id === groupId)?.name ?? group?.name ?? "the group") : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -119,11 +125,11 @@ export default function ShareComposer({ ctx, me, initial, onDone }: {
       const { error } = await supabase.rpc("publish_post", {
         p_kind: kind, p_title: t, p_body: body.trim() || null,
         p_tags: tags.split(/[,\s]+/).map(tagify).filter(Boolean).slice(0, 8),
-        p_neighborhood: hood || null, p_market: market.trim() || null, p_audience: audience,
-        p_household: ctx.householdId, p_recipe: rid, p_pick: pick,
+        p_neighborhood: hood || null, p_market: market.trim() || null, p_audience: groupId ? "group" : audience,
+        p_household: ctx.householdId, p_recipe: rid, p_pick: pick, p_group: groupId,
       });
       if (error) throw error;
-      ctx.toast(audience === "public" && me.is_public ? "Shared in the Community feed" : "Shared with your followers");
+      ctx.toast(groupId ? `Shared in ${groupName}` : audience === "public" && me.is_public ? "Shared in the Community feed" : "Shared with your followers");
       onDone(true);
     } catch (err) { setError(errMsg(err)); } finally { setBusy(false); }
   }
@@ -175,14 +181,21 @@ export default function ShareComposer({ ctx, me, initial, onDone }: {
           </details>
           <div className="row gap wrap share-send">
             <label className="field">Who sees it
-              <select value={audience} onChange={(e) => setAudience(e.target.value as "followers" | "public")}>
+              <select value={audience} onChange={(e) => setAudience(e.target.value)}>
                 <option value="followers">Followers</option>
                 <option value="public">Everyone</option>
+                {(groups.length > 0 || group) && (
+                  <optgroup label="A group">
+                    {group && !groups.some((g) => g.id === group.id) && <option value={`group:${group.id}`}>{group.name}</option>}
+                    {groups.map((g) => <option key={g.id} value={`group:${g.id}`}>{g.name}</option>)}
+                  </optgroup>
+                )}
               </select>
             </label>
             <span className="grow" />
             <button type="submit" className="primary" disabled={busy}>{busy ? "Sharing…" : "Share"}</button>
           </div>
+          {groupId && <p className="hint">Only members of {groupName} will see this. It won't show in the main feed or on your profile.</p>}
           {!me.is_public && audience === "public" && <p className="hint">Your profile is private, so only followers you approved will see this until you make your profile public.</p>}
           {kind !== "recipe" && kind !== "note" && kind !== "list" && <p className="hint">Posts a copy as it is now. Imported recipes show by name with their source, never the full recipe.</p>}
           {error && <p className="note error" role="alert">{error}</p>}

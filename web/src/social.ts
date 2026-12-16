@@ -26,9 +26,11 @@ export interface Post {
     dishes?: string[] | SharedDish[];
     // kind "plan": scheduled meals in day order
     meals?: (Partial<SharedDish> & { day: string; meal: string; out?: string })[];
+    // a public post someone shared into a group, credited to its author
+    shared_from?: { handle: string; display_name: string | null };
   };
   tags: string[]; neighborhood: string | null; neighborhood_label: string | null; market: string | null;
-  audience: "followers" | "public"; created_at: string; author_handle: string; author_name: string | null;
+  audience: "followers" | "public" | "group"; created_at: string; author_handle: string; author_name: string | null;
   like_count: number; liked_by_me: boolean; is_mine: boolean;
 }
 
@@ -37,6 +39,22 @@ export interface Post {
 export interface SharedDish {
   title: string; minutes?: number; meal_type?: string; recipe_id?: number; credit?: string; servings?: number;
   ingredients?: { name: string; quantity: string | null }[]; steps?: string[];
+}
+
+// A group you're in, invited to, or asked to join (my_groups)
+export interface MyGroup {
+  id: string; name: string; about: string | null; is_listed: boolean; neighborhood_label: string | null;
+  role: "owner" | "member"; status: "member" | "invited" | "requested"; members: number; requests: number;
+  last_post_at: string | null; invited_by_handle: string | null;
+}
+
+// Groups you're a full member of, for share and invite pickers.
+export function useMyGroups(version = 0) {
+  const [rows, setRows] = useState<MyGroup[]>([]);
+  useEffect(() => {
+    supabase.rpc("my_groups").then(({ data }) => setRows(((data ?? []) as MyGroup[]).filter((g) => g.status === "member")));
+  }, [version]);
+  return rows;
 }
 
 export interface Neighborhood { slug: string; label: string; borough: string }

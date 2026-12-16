@@ -3,16 +3,19 @@ import type { Ctx } from "../App";
 import { PageHead } from "./Figure";
 import { supabase, errMsg, MEAL_LABEL, type Meal } from "../supabase";
 import {
-  ago, BOROUGHS, COOKS_FOR, DIETS, dietLabel, MARKET_SUGGESTIONS, tagify, useCuisines, useNeighborhoods,
+  ago, BOROUGHS, COOKS_FOR, DIETS, dietLabel, MARKET_SUGGESTIONS, tagify, useCuisines, useMyGroups, useNeighborhoods,
   type Post, type Profile, type PublicProfile, type SharedDish,
 } from "../social";
 import ShareComposer, { SHARE_KINDS, type ShareKind } from "./ShareComposer";
+import Groups from "./Groups";
 import { PLAN_OUT_LABEL, type PlanOutKind } from "../eatingOut";
 import { GOOD_FOR_LABEL, SPOT_KIND_LABEL, mapsLink, priceLabel, type GoodFor, type SpotKind } from "../eatingOut";
 
-type View = { name: "feed" } | { name: "people" } | { name: "me" } | { name: "person"; handle: string };
+type View = { name: "feed" } | { name: "groups"; open?: string | null } | { name: "people" } | { name: "me" } | { name: "person"; handle: string };
 
-export default function Community({ ctx, openHandle, openShare }: { ctx: Ctx; openHandle: string | null; openShare?: { kind: ShareKind; at: number } | null }) {
+export default function Community({ ctx, openHandle, openShare, openGroup }: {
+  ctx: Ctx; openHandle: string | null; openShare?: { kind: ShareKind; at: number } | null; openGroup?: { id: string; at: number } | null;
+}) {
   const [me, setMe] = useState<Profile | null | undefined>(undefined);
   const [view, setView] = useState<View>({ name: "feed" });
 
@@ -23,6 +26,7 @@ export default function Community({ ctx, openHandle, openShare }: { ctx: Ctx; op
   }, []);
   useEffect(() => { loadMe(); }, [loadMe]);
   useEffect(() => { if (openShare) setView({ name: "feed" }); }, [openShare]);
+  useEffect(() => { if (openGroup) setView({ name: "groups", open: openGroup.id }); }, [openGroup]);
   useEffect(() => {
     if (openHandle) setView(me && openHandle === me.handle ? { name: "me" } : { name: "person", handle: openHandle });
   }, [openHandle, me?.handle]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -43,11 +47,12 @@ export default function Community({ ctx, openHandle, openShare }: { ctx: Ctx; op
       ) : (
         <>
           <div className="seg" role="tablist" aria-label="Community">
-            {([["feed", "Feed"], ["people", "People"], ["me", "My profile"]] as const).map(([id, label]) => (
+            {([["feed", "Feed"], ["groups", "Groups"], ["people", "People"], ["me", "My profile"]] as const).map(([id, label]) => (
               <button type="button" key={id} role="tab" aria-selected={view.name === id} className={view.name === id ? "on" : ""} onClick={() => setView({ name: id } as View)}>{label}</button>
             ))}
           </div>
           {view.name === "feed" && <Feed ctx={ctx} me={me} openPerson={openPerson} openShare={openShare ?? null} />}
+          {view.name === "groups" && <Groups key={view.open ?? "list"} ctx={ctx} me={me} openPerson={openPerson} initial={view.open ?? null} />}
           {view.name === "people" && <People ctx={ctx} openPerson={openPerson} />}
           {view.name === "me" && <MyProfile ctx={ctx} me={me} onSaved={setMe} openPerson={openPerson} />}
           {view.name === "person" && <Person ctx={ctx} handle={view.handle} openPerson={openPerson} back={() => setView({ name: "people" })} />}
@@ -156,11 +161,16 @@ function ReportForm({ ctx, post, handle, event, onDone }: { ctx: Ctx; post?: str
 }
 export { ReportForm };
 
-function PostCard({ ctx, post, openPerson, onTag, onChange }: {
+export function PostCard({ ctx, post, openPerson, onTag, onChange, inGroup }: {
   ctx: Ctx; post: Post; openPerson: (h: string) => void; onTag: (t: string) => void; onChange: (p: Post | null) => void;
+  // the group this card is shown in, so it isn't offered as a place to share to
+  inGroup?: string;
 }) {
   const [reporting, setReporting] = useState(false);
   const [open, setOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  // Yours, or a public post from a public profile (the server checks the profile part)
+  const canShare = post.is_mine || (post.audience === "public" && !post.payload.shared_from);
 
   async function like() {
     const next = { ...post, liked_by_me: !post.liked_by_me, like_count: post.like_count + (post.liked_by_me ? -1 : 1) };
@@ -231,8 +241,11 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
         <span className="pill">{KIND_LABEL[post.kind] ?? "Note"}</span>
         {post.neighborhood_label && <span>{post.neighborhood_label}</span>}
         {post.market && <span>at {post.market}</span>}
-        {post.is_mine && <span className="pill">{post.audience === "public" ? "Everyone" : "Followers"}</span>}
+        {post.is_mine && post.audience !== "group" && <span className="pill">{post.audience === "public" ? "Everyone" : "Followers"}</span>}
       </div>
+      {post.payload.shared_from && (
+        <p className="small muted shared-from">Shared from <button type="button" className="link" onClick={() => openPerson(post.payload.shared_from!.handle)}>{post.payload.shared_from.display_name || "@" + post.payload.shared_from.handle}</button></p>
+      )}
       <h3 className="post-title">{post.title}</h3>
       {(post.body || post.payload.description) && <p className="post-body">{post.body || post.payload.description}</p>}
 
@@ -291,12 +304,36 @@ function PostCard({ ctx, post, openPerson, onTag, onChange }: {
         )}
         {post.kind === "spot" && !post.is_mine && <button type="button" className="sm" onClick={saveSpot}>Save to my spots</button>}
         <span className="grow" />
+        {canShare && <button type="button" className="sm ghost" aria-expanded={sharing} onClick={() => setSharing(!sharing)}>Share to a group</button>}
         {post.is_mine
           ? <button type="button" className="sm ghost" onClick={remove}>Delete</button>
           : <button type="button" className="sm ghost" onClick={() => setReporting(!reporting)}>Report</button>}
       </footer>
       {reporting && <ReportForm ctx={ctx} post={post.id} onDone={() => setReporting(false)} />}
+      {sharing && <ShareToGroup ctx={ctx} post={post} skip={inGroup} onDone={() => setSharing(false)} />}
     </article>
+  );
+}
+
+function ShareToGroup({ ctx, post, skip, onDone }: { ctx: Ctx; post: Post; skip?: string; onDone: () => void }) {
+  const groups = useMyGroups().filter((g) => g.id !== skip);
+  const [note, setNote] = useState("");
+  async function share(g: { id: string; name: string }) {
+    const { error } = await supabase.rpc("share_to_group", { p_post: post.id, p_group: g.id, p_body: note.trim() || null });
+    if (error) return ctx.toast(errMsg(error));
+    ctx.toast(`Shared in ${g.name}`); onDone();
+  }
+  return (
+    <div className="report share-to-group">
+      {groups.length === 0
+        ? <p className="small muted">You're not in any other groups yet. Start one under <b>Groups</b>.</p>
+        : <>
+            <input aria-label="Add a note (optional)" placeholder="Add a note (optional)" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <div className="chips">{groups.map((g) => <button type="button" key={g.id} className="chip" onClick={() => share(g)}>{g.name}</button>)}</div>
+            <p className="hint">{post.is_mine ? "Posts a copy for the group's members only." : `Posts a copy for the group's members only, credited to @${post.author_handle}.`}</p>
+          </>}
+      <div className="actions"><button type="button" className="sm ghost" onClick={onDone}>Cancel</button></div>
+    </div>
   );
 }
 

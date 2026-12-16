@@ -4,7 +4,7 @@ import { EventNeeds } from "./Needs";
 import { PageHead } from "./Figure";
 import { ReportForm } from "./Community";
 import { supabase, errMsg } from "../supabase";
-import { ago, BOROUGHS, icsFor, useNeighborhoods } from "../social";
+import { ago, BOROUGHS, icsFor, useMyGroups, useNeighborhoods } from "../social";
 
 interface EventRow {
   id: string; kind: "potluck" | "party"; title: string; starts_at: string; neighborhood_label: string | null;
@@ -391,6 +391,7 @@ function Dishes({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
 function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void }) {
   const [people, setPeople] = useState<{ handle: string; display_name: string | null; relation: string }[]>([]);
   const [handle, setHandle] = useState("");
+  const groups = useMyGroups();
   useEffect(() => {
     if (!ev.is_host) return;
     supabase.rpc("my_connections").then(({ data }) => setPeople(((data ?? []) as typeof people).filter((p) => p.relation === "following" || p.relation === "follower")));
@@ -402,6 +403,12 @@ function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
     const { error } = await supabase.rpc("invite_to_event", { p_event: ev.id, p_handle: h.replace(/^@/, "") });
     if (error) return ctx.toast(errMsg(error));
     ctx.toast(`Invited @${h.replace(/^@/, "")}`); setHandle(""); reload();
+  }
+  async function inviteGroup(g: { id: string; name: string }) {
+    const { data, error } = await supabase.rpc("invite_group_to_event", { p_event: ev.id, p_group: g.id });
+    if (error) return ctx.toast(errMsg(error));
+    const n = data as number;
+    ctx.toast(n ? `Invited ${n} ${n === 1 ? "person" : "people"} from ${g.name}` : `Everyone in ${g.name} is already invited`); reload();
   }
   async function removeGuest(h: string) {
     const { error } = await supabase.rpc("remove_guest", { p_event: ev.id, p_handle: h });
@@ -431,7 +438,15 @@ function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
             <input className="grow" aria-label="Handle" placeholder="@handle" value={handle} onChange={(e) => setHandle(e.target.value)} autoCapitalize="none" />
             <button type="submit" className="sm">Invite</button>
           </form>
-          <p className="hint">You can invite people you follow, people who follow you, and your household. Guests see each other's names and the sign-up sheet.</p>
+          {groups.length > 0 && (
+            <>
+              <h3>Invite a whole group</h3>
+              <div className="chips">{groups.map((g) => (
+                <button type="button" key={g.id} className="chip" onClick={() => inviteGroup(g)}>+ {g.name} <span className="mono small">{g.members - 1}</span></button>
+              ))}</div>
+            </>
+          )}
+          <p className="hint">You can invite people you follow, people who follow you, your household, and people in your groups. Guests see each other's names and the sign-up sheet.</p>
         </>
       )}
     </div>

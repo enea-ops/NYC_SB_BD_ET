@@ -494,7 +494,7 @@ button.pill.tag { min-height: 26px; border: 0; box-shadow: none; cursor: pointer
 button.pill.tag:hover { background: var(--color-accent-soft); box-shadow: none; }
 .report { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-2); }
 
-ul.people { list-style: none; margin: 0; padding: 0; }
+ul.people { display: block; list-style: none; margin: 0; padding: 0; }
 ul.people li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); padding: var(--space-sm) 0; border-top: 1px solid var(--color-rule); }
 ul.people li:first-child { border-top: 0; }
 ul.people li > .small { flex-basis: 100%; order: 3; }
@@ -614,7 +614,7 @@ main > section > .seg { align-self: flex-start; }
 .preview .check-row { text-transform: none; padding: 2px 0; }
 .preview .check-row small { margin-left: auto; color: var(--color-muted); font: 400 var(--text-xs) var(--font-outlier); }
 .preview h3 { font-size: var(--text-sm); color: var(--color-muted); margin-top: var(--space-xs); }
-.people { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; font-size: var(--text-sm); }
+div.people { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; font-size: var(--text-sm); }
 .use-pop { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-sm) var(--space-md); border-top: 1px dashed var(--color-rule); font-size: var(--text-sm); }
 .use-pop .row { gap: var(--space-xs); flex-wrap: wrap; }
 .edit-row { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; padding: var(--space-sm) var(--space-md); border-top: 1px dashed var(--color-rule); }
@@ -753,3 +753,25 @@ li.dish { padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-
 .plan-post-day li { display: flex; flex-direction: column; padding: 2px 0; }
 .plan-post-day li > small:first-child { text-transform: uppercase; letter-spacing: 0.04em; font-size: 10px; }
 @media (max-width: 45rem) { .share-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------------------------------------------------------------- Community groups */
+ul.group-list { list-style: none; margin: 0; padding: 0; }
+button.group-row { display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-height: 64px; padding: var(--space-xs) 0; border-radius: 0; background: none; box-shadow: none; border-top: 1px solid var(--color-rule); text-align: left; font-weight: 400; }
+ul.group-list li:first-child button.group-row { border-top: 0; }
+button.group-row:hover { background: color-mix(in oklab, var(--color-paper-3) 50%, transparent); box-shadow: none; }
+button.group-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+button.group-row b { font-weight: 500; }
+.group-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: var(--radius-input); background: var(--color-accent-soft); color: var(--color-accent-deep); font: 500 var(--text-lg) / 1 var(--font-display); }
+.group-mark.lg { width: 56px; height: 56px; font-size: var(--text-xl); }
+.group-head { display: flex; flex-direction: column; gap: var(--space-xs); margin-bottom: var(--space-md); }
+.group-head h2 { margin: 0; }
+.group-head p { margin: 0; }
+.group-head > .link { align-self: flex-start; }
+.small.block { display: block; margin-top: 2px; }
+details.member-more { margin-left: auto; }
+details.member-more summary { list-style: none; cursor: pointer; font-size: var(--text-sm); color: var(--color-muted); padding: 2px var(--space-xs); }
+details.member-more summary::-webkit-details-marker { display: none; }
+details.member-more[open] .actions { margin-top: var(--space-xs); }
+.shared-from { margin: 0; }
+.confirm { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-3); }
+.share-to-group { display: flex; flex-direction: column; gap: var(--space-xs); }

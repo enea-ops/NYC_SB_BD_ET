@@ -72,6 +72,7 @@ export default function App() {
   // Deep links from notifications: a person's profile or an event.
   const [openHandle, setOpenHandle] = useState<string | null>(null);
   const [openEvent, setOpenEvent] = useState<string | null>(null);
+  const [openGroup, setOpenGroup] = useState<{ id: string; at: number } | null>(null);
   const [openShare, setOpenShare] = useState<{ kind: ShareKind; at: number } | null>(null);
   const [recipeView, setRecipeView] = useState<RecipeView | null>(null);
   // True after someone opens a password reset link: they choose a new password before anything else.
@@ -180,6 +181,7 @@ export default function App() {
             <Notifications onOpen={(t) => {
               if (t.recipes) { setRecipeView(t.recipes); setTab("recipes"); }
               else if (t.event) { setOpenEvent(t.event); setTab("events"); }
+              else if (t.group) { setOpenHandle(null); setOpenGroup({ id: t.group, at: Date.now() }); setTab("social"); }
               else { setOpenHandle(t.handle ?? null); setTab("social"); }
             }} />
             <ProfileMenu me={me} onOpen={(s) => { setAccountSection(s); goTab("account"); }} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
@@ -200,7 +202,7 @@ export default function App() {
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "out" && <EatingOut ctx={ctx} draft={outDraft} onDraftUsed={clearOutDraft} />}
         {tab === "chef" && <AIChef ctx={ctx} />}
-        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} openShare={openShare} />}
+        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} openShare={openShare} openGroup={openGroup} />}
         {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
         {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
         {tab === "account" && (
