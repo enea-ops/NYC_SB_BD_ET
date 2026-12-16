@@ -1,0 +1,92 @@
+import { useMemo, useState } from "react";
+import type { Ctx } from "../App";
+import type { Ingredient } from "../supabase";
+import { SECTION_LABEL, guessAisle, type Section } from "../shopping";
+import { KITCHEN, UNITS, formatAmount, formatQty, parseAmount, profileFor } from "../storeUnits";
+
+// Simple singular / plural forms, mirroring public.ensure_ingredient in the database.
+export function nameForms(raw: string): string[] {
+  const n = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  const out = [n];
+  if (n.endsWith("ies")) out.push(n.slice(0, -3) + "y");
+  if (n.endsWith("es")) out.push(n.slice(0, -2));
+  if (n.endsWith("s")) out.push(n.slice(0, -1));
+  else out.push(n + "s", n + "es");
+  if (n.endsWith("y")) out.push(n.slice(0, -1) + "ies");
+  return out;
+}
+
+const AISLE_CHOICES = (Object.keys(SECTION_LABEL) as Section[]).filter((s) => s !== "bulk");
+
+// The add bar for the pantry and the market list.
+// - Anything can be added. When the name isn't one the app knows, a store section picker appears
+//   (pre-filled with a guess) so the item still lands in the right aisle.
+// - Quantity is an amount plus a US unit that fits the item (eggs by the dozen, milk by the gallon,
+//   flour by the pound, herbs by the bunch). Left blank, the usual store size is used.
+export default function AddItem({ ctx, placeholder, kitchenUnits = false, onAdd }: {
+  ctx: Ctx; placeholder: string; kitchenUnits?: boolean;
+  onAdd: (name: string, qty: string | null, aisle: Section | null) => Promise<boolean>;
+}) {
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState<string | null>(null);
+  const [aisle, setAisle] = useState<Section | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const byName = useMemo(() => {
+    const m = new Map<string, Ingredient>();
+    const byId = new Map<number, Ingredient>();
+    for (const i of ctx.catalog) { m.set(i.name, i); byId.set(i.id, i); }
+    for (const [a, id] of Object.entries(ctx.aliases)) { const i = byId.get(id); if (i && !m.has(a)) m.set(a, i); }
+    return m;
+  }, [ctx.catalog, ctx.aliases]);
+
+  const trimmed = name.trim();
+  const match = trimmed ? nameForms(trimmed).map((f) => byName.get(f)).find(Boolean) ?? null : null;
+  const isNew = trimmed.length >= 2 && !match;
+  const picked = aisle ?? guessAisle(trimmed);
+  const profile = profileFor(match);
+  const units = kitchenUnits ? [...new Set([...profile.units, ...KITCHEN])] : profile.units;
+  const u = unit && units.includes(unit) ? unit : units[0];
+  const typed = parseAmount(amount);
+  const badAmount = amount.trim() !== "" && typed === null;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!trimmed || busy || badAmount) return;
+    setBusy(true);
+    const qty = formatQty(typed ?? profile.amount, u);
+    const ok = await onAdd(trimmed, qty, isNew ? picked : null);
+    setBusy(false);
+    if (ok) { setName(""); setAmount(""); setUnit(null); setAisle(null); }
+  }
+
+  const unitLabel = (id: string) => {
+    const x = UNITS[id];
+    return id === "count" ? "count" : (typed ?? profile.amount) > 1 ? x?.many ?? id : x?.one ?? id;
+  };
+
+  return (
+    <form className="addrow" onSubmit={submit}>
+      <input list="ingredient-names" aria-label="Item" placeholder={placeholder} value={name}
+        onChange={(e) => { setName(e.target.value); setAisle(null); setUnit(null); }} />
+      <div className="qty-pick">
+        <input aria-label="Amount" inputMode="decimal" placeholder={formatAmount(profile.amount)} value={amount}
+          onChange={(e) => setAmount(e.target.value)} className="amount" aria-invalid={badAmount}
+          title="A number, a fraction like 1/2, or a mix like 1 1/2" />
+        <select aria-label="Unit" value={u} onChange={(e) => setUnit(e.target.value)}>
+          {units.map((id) => <option key={id} value={id}>{unitLabel(id)}</option>)}
+        </select>
+      </div>
+      {isNew && (
+        <label className="aisle-pick">
+          <span>New item. Aisle</span>
+          <select value={picked} onChange={(e) => setAisle(e.target.value as Section)} aria-label="Store aisle for this new item">
+            {AISLE_CHOICES.map((s) => <option key={s} value={s}>{SECTION_LABEL[s]}</option>)}
+          </select>
+        </label>
+      )}
+      <button type="submit" className="primary" disabled={busy || badAmount}>Add</button>
+    </form>
+  );
+}

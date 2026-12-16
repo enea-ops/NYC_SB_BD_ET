@@ -36,7 +36,7 @@ export default function AIChef({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <PageHead title="AI chef" lede="Looks at your pantry (soonest-expiring first) and your market list, then invents meals that waste nothing" figure="pot" tint="sat">
+      <PageHead title="AI chef" lede="Looks at your pantry, fresh food first, and your market list, then invents meals that waste nothing" figure="pot" tint="sat">
         <p className="small muted">Runs in a Supabase Edge Function.</p>
       </PageHead>
       <div className="tray chef">

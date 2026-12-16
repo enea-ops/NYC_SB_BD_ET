@@ -70,7 +70,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <PageHead title="Recipes" lede="Ranked by what you already have and what’s about to expire" figure="recipes" tint="wed">
+      <PageHead title="Recipes" lede="Ranked by what you already have and what’s on your list" figure="recipes" tint="wed">
         <div className="summary">
           <div className="figure signal"><b>{ready.length}</b><span>ready to cook</span></div>
           <div className="figure"><b>{unlocked.length}</b><span>once you shop</span></div>
@@ -159,7 +159,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
       )}
       <p className="hint legend">
         <span className="mono">{rows === null ? "Loading" : `${list.length} recipe${list.length === 1 ? "" : "s"}.`}</span>
-        <span className="sw pantry" /> In pantry <span className="sw sw-list" /> On your list. Recipes that use food about to expire rank first.
+        <span className="sw pantry" /> In pantry <span className="sw sw-list" /> On your list. Recipes you can make with the most of what you have rank first.
       </p>
       {rows !== null && list.length === 0 && <div className="empty"><p>No recipes match these filters.</p></div>}
       <Section title="Ready to cook" hint="Everything is in your pantry" items={ready} />

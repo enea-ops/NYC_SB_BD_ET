@@ -3,18 +3,19 @@
 // that shoppers can still scan quickly.
 
 import type { ShoppingItem } from "./supabase";
+import { shownQty } from "./storeUnits";
 
 export type Section =
   | "produce" | "bulk" | "bakery" | "deli" | "cheese" | "meat" | "seafood" | "dairy" | "fridge"
   | "frozen" | "grains" | "canned" | "condiments" | "baking" | "spices" | "snacks" | "breakfast"
-  | "drinks" | "other";
+  | "drinks" | "international" | "baby" | "other";
 
 export const SECTION_LABEL: Record<Section, string> = {
   produce: "Produce", bulk: "Bulk bins", bakery: "Bakery & bread", deli: "Deli & prepared",
   cheese: "Cheese", meat: "Meat", seafood: "Seafood", dairy: "Dairy & eggs", fridge: "Refrigerated",
   frozen: "Frozen", grains: "Pasta, rice & grains", canned: "Canned & jarred", condiments: "Oils, sauces & condiments",
   baking: "Baking", spices: "Spices", snacks: "Snacks, nuts & dried fruit", breakfast: "Breakfast & spreads",
-  drinks: "Drinks", other: "Everything else",
+  drinks: "Drinks", international: "International foods", baby: "Baby", other: "Everything else",
 };
 
 // Ingredient names that belong somewhere other than their catalog category suggests.
@@ -51,10 +52,39 @@ const BY_NAME: Record<string, Section> = {
 const BY_CATEGORY: Record<string, Section> = {
   produce: "produce", fruit: "produce", bakery: "bakery", dairy: "dairy", meat: "meat", seafood: "seafood",
   protein: "fridge", deli: "deli", frozen: "frozen", grains: "grains", pantry: "canned", spices: "spices",
+  condiments: "condiments", baking: "baking", snacks: "snacks", drinks: "drinks", international: "international", baby: "baby",
 };
 
-export function sectionOf(i: { name: string; category: string }): Section {
+// The ingredient's own aisle wins (set on the newer catalog items and on items people add themselves).
+export function sectionOf(i: { name: string; category: string; aisle?: string | null }): Section {
+  if (i.aisle && i.aisle in SECTION_LABEL) return i.aisle as Section;
   return BY_NAME[i.name.toLowerCase()] ?? BY_CATEGORY[i.category] ?? "other";
+}
+
+// Best guess at the aisle for a name the app doesn't know yet. The person can change it before adding.
+const GUESS: [RegExp, Section][] = [
+  [/\b(baby|infant|toddler|formula|teething)\b/, "baby"],
+  [/\b(frozen|ice cream|popsicle|gelato)\b/, "frozen"],
+  [/\b(peanut|almond|cashew|sunflower|nut|seed) butter\b|\b(jam|jelly|preserves|spread)\b/, "breakfast"],
+  [/\b(spice|seasoning|powder|cumin|paprika|cinnamon|masala|salt|peppercorn|oregano|thyme)\b/, "spices"],
+  [/\b(sauce|oil|vinegar|ketchup|mustard|mayo|mayonnaise|dressing|paste|syrup|honey)\b/, "condiments"],
+  [/\b(canned|can of|beans|soup|broth|stock|tomatoes)\b/, "canned"],
+  [/\b(cheese|brie|gouda|cheddar|parm)/, "cheese"],
+  [/\b(milk|yogurt|yoghurt|butter|cream|egg|eggs|kefir)\b/, "dairy"],
+  [/\b(chicken|beef|pork|lamb|turkey|steak|sausage|bacon|veal|duck|ribs|mince|brisket|goat)\b/, "meat"],
+  [/\b(fish|salmon|tuna|cod|shrimp|prawn|crab|lobster|clam|mussel|oyster|scallop|squid|tilapia|halibut)\b/, "seafood"],
+  [/\b(bread|bun|buns|roll|rolls|bagel|tortilla|pita|croissant|muffin|baguette|loaf)\b/, "bakery"],
+  [/\b(apple|banana|berry|berries|lettuce|greens|onion|garlic|pepper|tomato|potato|carrot|herb|fruit|squash|melon|grape|lemon|lime|orange|kale|spinach|cabbage|mushroom|cucumber|zucchini|celery|avocado|mango|pear|peach|plum|cilantro|parsley|basil|mint)\w*\b/, "produce"],
+  [/\b(hummus|dip|salsa|tofu|tempeh|kimchi|pickle|deli|salami|prosciutto|ham)\b/, "fridge"],
+  [/\b(pasta|noodle|noodles|rice|quinoa|oats|couscous|spaghetti|penne|grain|cereal)\b/, "grains"],
+  [/\b(flour|sugar|baking|yeast|cocoa|chocolate chips|extract|sprinkles)\b/, "baking"],
+  [/\b(chips|crackers|nuts|almond|cashew|pistachio|cookie|cookies|candy|snack|bar|bars|popcorn|pretzel|jerky)\b/, "snacks"],
+  [/\b(juice|soda|water|coffee|tea|wine|beer|kombucha|drink|seltzer)\b/, "drinks"],
+  [/\b(miso|nori|masa|gochu|dashi|sriracha|tahini|harissa|curry|plantain|yuca|dal)\w*/, "international"],
+];
+export function guessAisle(name: string): Section {
+  const n = name.toLowerCase();
+  return GUESS.find(([re]) => re.test(n))?.[1] ?? "other";
 }
 
 export interface StoreLayout {
@@ -73,7 +103,7 @@ export const STORES: StoreLayout[] = [
     name: "Whole Foods",
     note: "Typical Whole Foods path: produce and bulk by the entrance, bakery, prepared foods and cheese, the meat and seafood counters along the back, then the center aisles, dairy and frozen last.",
     order: ["produce", "fridge", "bulk", "bakery", "deli", "cheese", "meat", "seafood", "grains", "canned", "condiments",
-      "baking", "spices", "breakfast", "snacks", "drinks", "dairy", "frozen", "other"],
+      "international", "baking", "spices", "breakfast", "snacks", "drinks", "baby", "dairy", "frozen", "other"],
     // Nuts, seeds, oats and dried fruit are usually cheaper from the bulk bins.
     remap: { snacks: "bulk" },
     label: { deli: "Prepared foods & deli", cheese: "Specialty cheese", fridge: "Refrigerated (by produce)", bulk: "Bulk bins", meat: "Meat counter", seafood: "Seafood counter" },
@@ -84,8 +114,8 @@ export const STORES: StoreLayout[] = [
     note: "Typical Trader Joe's path: produce and flowers up front, bread, the long refrigerated wall (dips, cheese, dairy, packaged meat), the frozen aisles, then the center aisles with snacks and nuts near the registers.",
     order: ["produce", "bakery", "fridge", "deli", "cheese", "dairy", "meat", "frozen", "grains", "canned", "condiments",
       "baking", "spices", "breakfast", "drinks", "snacks", "other"],
-    // No fish counter: fresh fish is in the meat case, most seafood is frozen.
-    remap: { seafood: "meat", bulk: "snacks" },
+    // No fish counter: fresh fish is in the meat case, most seafood is frozen. No international or baby aisle.
+    remap: { seafood: "meat", bulk: "snacks", international: "canned", baby: "other" },
     label: { fridge: "Refrigerated: dips, tofu & fresh pasta", deli: "Deli & ready meals", meat: "Meat & fish case", cheese: "Cheese case" },
   },
   {
@@ -93,7 +123,7 @@ export const STORES: StoreLayout[] = [
     name: "Any store",
     note: "A common supermarket path: fresh foods around the edge first, then the center aisles, frozen last so it stays cold.",
     order: ["produce", "bakery", "deli", "cheese", "meat", "seafood", "fridge", "dairy", "grains", "canned", "condiments",
-      "baking", "spices", "breakfast", "snacks", "drinks", "frozen", "other"],
+      "international", "baking", "spices", "breakfast", "snacks", "drinks", "baby", "frozen", "other"],
     remap: { bulk: "snacks" },
   },
 ];
@@ -115,7 +145,11 @@ export function route(items: ShoppingItem[], store: StoreLayout): Stop[] {
   }));
 }
 
-const line = (i: ShoppingItem) => `${i.ingredients.name}${i.quantity ? ` (${i.quantity})` : ""}`;
+const qtyText = (i: ShoppingItem) => {
+  const q = shownQty(i.ingredients, i.quantity);
+  return q.main ? (q.note ? `${q.main}; ${q.note}` : q.main) : "";
+};
+const line = (i: ShoppingItem) => `${i.ingredients.name}${qtyText(i) ? ` (${qtyText(i)})` : ""}`;
 
 export function toText(stops: Stop[], title: string, checkboxes = false): string {
   const parts = [title];
@@ -130,7 +164,7 @@ const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` 
 
 export function toCSV(stops: Stop[]): string {
   const rows = [["section", "item", "quantity", "for_recipe"]];
-  for (const s of stops) for (const i of s.items) rows.push([s.label, i.ingredients.name, i.quantity ?? "", i.for_recipe ?? ""]);
+  for (const s of stops) for (const i of s.items) rows.push([s.label, i.ingredients.name, qtyText(i), i.for_recipe ?? ""]);
   return rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
 }
 
