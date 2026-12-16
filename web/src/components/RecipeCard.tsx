@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Ctx } from "../App";
-import { supabase, errMsg, isoDate, AUDIENCE_LABEL, MEALS, type RecipeMatch, type Meal, type Audience } from "../supabase";
+import { supabase, errMsg, AUDIENCE_LABEL, type RecipeMatch, type Audience } from "../supabase";
 import { labelOf, SKILL_LABEL, COST_LABEL, TEXTURE_LABEL, type Taxonomy } from "../library";
 import { scaleQuantity, timeParts, tipsFor, tierIndex, saltGrams, TIER_INFO, type Skill } from "../cooking";
 import { Stepper } from "./Onboarding";
@@ -30,10 +30,7 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable }: { r
   const [open, setOpen] = useState(false);
   const [people, setPeople] = useState<number | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [planning, setPlanning] = useState(false);
-  const [day, setDay] = useState(isoDate(new Date()));
-  const [meal, setMeal] = useState<Meal>(r.meal_type);
-  const [aud, setAud] = useState<Audience>(r.audiences[0] ?? "adults");
+  const [planned, setPlanned] = useState(false);
   const [cookRows, setCookRows] = useState<CookRow[] | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -99,10 +96,12 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable }: { r
     ctx.toast(`Hid ${r.title}. Find it under Cooked and hidden.`); ctx.refresh();
   }
 
+  // "Plan" drops the recipe into the meal plan's tray; people drag it onto a day and meal there.
   async function plan() {
-    const { error } = await supabase.from("meal_plan").insert({ household_id: ctx.householdId, day, meal_type: meal, audience: aud, recipe_id: r.id });
+    const audience: Audience = r.audiences.includes("adults") ? "adults" : r.audiences[0] ?? "adults";
+    const { error } = await supabase.from("meal_plan").insert({ household_id: ctx.householdId, day: null, meal_type: null, audience, recipe_id: r.id });
     if (error) return ctx.toast(errMsg(error));
-    ctx.toast(`Planned ${r.title}`); setPlanning(false); ctx.refresh();
+    ctx.toast(`Added ${r.title} to your meal plan. Drag it onto a day there.`); setPlanned(true); ctx.refresh();
   }
 
   const pct = Math.round(r.coverage * 100);
@@ -163,7 +162,8 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable }: { r
       <div className="row gap wrap">
         {r.ready_now && <button type="button" className="sm primary" aria-expanded={!!cookRows} onClick={startCook}>Cooked it</button>}
         {r.missing.length > 0 && <button type="button" className="sm" onClick={addMissing}>Add missing to list</button>}
-        <button type="button" className="sm" aria-expanded={planning} onClick={() => setPlanning(!planning)}>Plan</button>
+        <button type="button" className="sm" onClick={plan}>{planned ? "Plan again" : "Plan"}</button>
+        {planned && <button type="button" className="sm link" onClick={() => ctx.go("plan")}>Open meal plan</button>}
         <button type="button" className="sm ghost" aria-expanded={open} onClick={toggle}>{open ? "Close recipe" : "Recipe"}</button>
         {hideable && <button type="button" className="sm ghost" title="Take this recipe off your list" onClick={hide}>Hide</button>}
       </div>
@@ -187,14 +187,6 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable }: { r
             <button type="button" className="sm primary" disabled={saving} onClick={cooked}>Done</button>
             <button type="button" className="sm ghost" onClick={() => setCookRows(null)}>Cancel</button>
           </div>
-        </div>
-      )}
-      {planning && (
-        <div className="plan-form">
-          <input type="date" aria-label="Day" value={day} onChange={(e) => setDay(e.target.value)} />
-          <select aria-label="Meal" value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>{MEALS.map((m) => <option key={m}>{m}</option>)}</select>
-          <select aria-label="Who it is for" value={aud} onChange={(e) => setAud(e.target.value as Audience)}>{r.audiences.map((a) => <option key={a}>{a}</option>)}</select>
-          <button type="button" className="sm primary" onClick={plan}>Save</button>
         </div>
       )}
       {open && detail && (
