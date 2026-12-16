@@ -47,6 +47,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   const [finishing, setFinishing] = useState(false);
   // Who this shop is for: sizes example carts and bases, and the AI chef's meal plan. Saved on this device.
   const [people, setPeople] = useStored<number>(`tote-shop-for-${ctx.householdId}`, ctx.cooking.servings || 2);
+  const [kids, setKids] = useStored<number>(`tote-shop-kids-${ctx.householdId}`, 0);
   const [panel, setPanel] = useState<null | "quick" | "chef">(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -164,13 +165,15 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
           <div className="people">
             <span>Shopping for</span>
             <Stepper value={people} min={1} max={24} onChange={setPeople} label="people" />
-            <span>{people === 1 ? "person" : "people"}</span>
+            <span>{people === 1 ? "person" : "people"}, including</span>
+            <Stepper value={Math.min(kids, people)} min={0} max={people} onChange={setKids} label="kids" />
+            <span>{kids === 1 ? "kid" : "kids"}</span>
           </div>
           <div className="actions">
             <button type="button" aria-expanded={panel === "quick"} onClick={() => setPanel(panel === "quick" ? null : "quick")}>Quick start: carts and bases</button>
             <button type="button" aria-expanded={panel === "chef"} onClick={() => setPanel(panel === "chef" ? null : "chef")}>Ask the AI chef</button>
           </div>
-          {panel === "quick" && <QuickStart ctx={ctx} people={people} onList={new Set(items.map((i) => i.ingredients.name))} onDone={() => setPanel(null)} />}
+          {panel === "quick" && <QuickStart ctx={ctx} people={people} kids={Math.min(kids, people)} onList={new Set(items.map((i) => i.ingredients.name))} onDone={() => setPanel(null)} />}
           {panel === "chef" && <div className="panel"><ChefPanel ctx={ctx} focus="list" people={people} /></div>}
           <AddItem ctx={ctx} placeholder="Add anything, e.g. spinach" onAdd={add} />
           <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry. Tap Fridge, Freezer or Counter under an item for tips on keeping it fresh.</p>
