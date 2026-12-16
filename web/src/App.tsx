@@ -19,18 +19,27 @@ import Tour from "./components/Tour";
 import ProfileMenu, { type AccountSection, type Me } from "./components/ProfileMenu";
 import Account from "./components/Account";
 import { useCookingProfile, DEFAULT_PROFILE, type CookingProfile } from "./profile";
+import * as stylex from "@stylexjs/stylex";
+import { AppShell } from "@astryxdesign/core/AppShell";
+import { SideNav, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
+import { TopNav } from "@astryxdesign/core/TopNav";
+import { HStack } from "@astryxdesign/core/Stack";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { BookOpen, CalendarDays, ChefHat, House, PartyPopper, Refrigerator, ShoppingBasket, Users, Utensils } from "lucide-react";
 
+// Nine places, in three groups: the kitchen, food away from home, and people.
 const TABS = [
-  { id: "pantry", label: "Pantry" },
-  { id: "list", label: "Market list" },
-  { id: "recipes", label: "Recipes" },
-  { id: "plan", label: "Meal plan" },
-  { id: "out", label: "Eating out" },
-  { id: "chef", label: "AI chef" },
-  { id: "social", label: "Community" },
-  { id: "events", label: "Events" },
-  { id: "home", label: "Household" },
+  { id: "pantry", label: "Pantry", icon: Refrigerator, group: "Kitchen" },
+  { id: "list", label: "Market list", icon: ShoppingBasket, group: "Kitchen" },
+  { id: "recipes", label: "Recipes", icon: BookOpen, group: "Kitchen" },
+  { id: "plan", label: "Meal plan", icon: CalendarDays, group: "Kitchen" },
+  { id: "out", label: "Eating out", icon: Utensils, group: "Out and about" },
+  { id: "chef", label: "AI chef", icon: ChefHat, group: "Out and about" },
+  { id: "social", label: "Community", icon: Users, group: "People" },
+  { id: "events", label: "Events", icon: PartyPopper, group: "People" },
+  { id: "home", label: "Household", icon: House, group: "People" },
 ] as const;
+const GROUPS = ["Kitchen", "Out and about", "People"] as const;
 // "account" is the profile page behind the avatar next to the bell; it has no tab of its own.
 type Tab = (typeof TABS)[number]["id"] | "account";
 
@@ -165,30 +174,48 @@ export default function App() {
   };
   const endTour = () => { setTourStep(null); if (!cooking.tour_done_at) saveCooking({ tour_done_at: new Date().toISOString() }); };
 
-  return (
-    <div className="app">
-      <header className="topbar">
-        <div className="topbar-inner container">
-          <div className="brand"><span className="wordmark">Tote &amp; Table</span><span className="tag">Shop smarter, waste less</span></div>
-          <div className="topbar-right">
-            <div className={`live ${live ? "on" : ""}`} title="Supabase Realtime" role="status">{live ? "Live with your household" : "Connecting"}</div>
-            <Notifications onOpen={(t) => {
-              if (t.recipes) { setRecipeView(t.recipes); setTab("recipes"); }
-              else if (t.event) { setOpenEvent(t.event); setTab("events"); }
-              else { setOpenHandle(t.handle ?? null); setTab("social"); }
-            }} />
-            <ProfileMenu me={me} onOpen={(s) => { setAccountSection(s); goTab("account"); }} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
-          </div>
-        </div>
-        <nav className="tabs container" aria-label="Sections">
-          {TABS.map((t) => (
-            <button type="button" key={t.id} className={`${tab === t.id ? "active" : ""}${tourStep !== null && tab === t.id ? " tour-on" : ""}`} aria-current={tab === t.id ? "page" : undefined} onClick={() => { setTab(t.id); setOpenHandle(null); setOpenEvent(null); setRecipeView(null); }}>
-              {t.label}
-            </button>
+  const open = (t: Tab) => { setTab(t); setOpenHandle(null); setOpenEvent(null); setRecipeView(null); };
+  const nav = (
+    <SideNav
+      footer={
+        <SideNavSection title="Household status" isHeaderHidden>
+          <HStack gap={2} vAlign="center" paddingInline={3} paddingBlock={2}>
+            <StatusDot variant={live ? "success" : "neutral"} label={live ? "Live with your household" : "Connecting"} />
+            <span className="nav-status">{live ? "Live with your household" : "Connecting"}</span>
+          </HStack>
+        </SideNavSection>
+      }>
+      {GROUPS.map((g) => (
+        <SideNavSection key={g} title={g}>
+          {TABS.filter((t) => t.group === g).map((t) => (
+            <SideNavItem key={t.id} label={t.label} icon={t.icon} isSelected={tab === t.id} onClick={() => open(t.id)} />
           ))}
-        </nav>
-      </header>
-      <main className="container">
+        </SideNavSection>
+      ))}
+    </SideNav>
+  );
+  const bar = (
+    <TopNav label="Tote & Table" heading={
+      <HStack gap={2} vAlign="center">
+        <Illustration name="market" className="nav-mark" />
+        <span className="wordmark-fresh">Tote &amp; Table</span>
+      </HStack>
+    } endContent={
+      <HStack gap={2} vAlign="center">
+        <Notifications onOpen={(t) => {
+          if (t.recipes) { setRecipeView(t.recipes); setTab("recipes"); }
+          else if (t.event) { setOpenEvent(t.event); setTab("events"); }
+          else { setOpenHandle(t.handle ?? null); setTab("social"); }
+        }} />
+        <ProfileMenu me={me} onOpen={(s) => { setAccountSection(s); goTab("account"); }} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
+      </HStack>
+    } />
+  );
+
+  return (
+    <AppShell height="auto" variant="wash" sideNav={nav} topNav={bar} xstyle={shell.root}>
+      <div className={`app${tourStep !== null ? " touring" : ""}`}>
+      <div className="container page">
         {tab === "pantry" && <Pantry ctx={ctx} />}
         {tab === "list" && <MarketList ctx={ctx} />}
         {tab === "recipes" && <RecipeHub ctx={ctx} initial={recipeView} />}
@@ -202,7 +229,7 @@ export default function App() {
           <Account ctx={ctx} section={accountSection} setSection={setAccountSection} onSaved={() => setMeTick((n) => n + 1)}
             onSetup={() => setSetupOpen(true)} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
         )}
-      </main>
+      </div>
       {showSetup && profile !== undefined && (
         <Onboarding ctx={ctx} profile={cooking} save={saveCooking} onDone={(tour) => {
           setSetupOpen(false);
@@ -211,6 +238,11 @@ export default function App() {
       )}
       {tourStep !== null && !showSetup && <Tour step={tourStep} setStep={setTourStep} go={goTab} done={endTour} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
-    </div>
+      </div>
+    </AppShell>
   );
 }
+
+const shell = stylex.create({
+  root: { backgroundColor: "var(--color-background-body)" },
+});

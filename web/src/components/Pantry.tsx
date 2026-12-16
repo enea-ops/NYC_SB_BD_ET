@@ -132,19 +132,19 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
         <div className="summary">
           <div className="figure"><b>{items.length}</b><span>items in pantry</span></div>
           <div className="figure signal"><b>{cold}</b><span>in the fridge or freezer</span></div>
-          <button type="button" onClick={() => ctx.go("recipes")}>What can I cook?</button>
+          <Button label="What can I cook?" variant="primary" onClick={() => ctx.go("recipes")} />
         </div>
       </PageHead>
 
       <div className="col gap">
         <AddItem ctx={ctx} placeholder="Add anything, e.g. strawberries" kitchenUnits onAdd={add} />
-        <div className="actions">
-          <button type="button" onClick={() => fileRef.current?.click()} disabled={scanning}>{scanning ? "Reading photo…" : "Scan receipt or fridge photo"}</button>
+        <HStack gap={2} wrap="wrap">
+          <Button label={scanning ? "Reading photo…" : "Scan receipt or fridge photo"} isLoading={scanning} onClick={() => fileRef.current?.click()} />
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
-          <button type="button" aria-expanded={panel === "build"} onClick={() => toggle("build")}>Build your pantry</button>
-          <button type="button" aria-expanded={panel === "chef"} onClick={() => toggle("chef")}>Ask the AI chef</button>
-          <button type="button" aria-expanded={panel === "longer"} onClick={() => toggle("longer")}>Make food last longer</button>
-        </div>
+          <Button label="Build your pantry" aria-expanded={panel === "build"} onClick={() => toggle("build")} />
+          <Button label="Ask the AI chef" aria-expanded={panel === "chef"} onClick={() => toggle("chef")} />
+          <Button label="Make food last longer" aria-expanded={panel === "longer"} onClick={() => toggle("longer")} />
+        </HStack>
       </div>
 
       {panel === "build" && (
@@ -238,7 +238,7 @@ function PantryRow({ ctx, item: i, staple, onUse, onSave }: {
         <VStack gap={2} xstyle={styles.detail}>
           <HStack gap={2} vAlign="center" wrap="wrap">
             <Text type="code" size="sm" color="secondary">{[shown, i.ingredients.category].filter(Boolean).join(", ")}</Text>
-            {staple && <Token label="Staple" size="sm" color="green" />}
+            {staple && <Token label="Staple" size="sm" />}
           </HStack>
           <StorageNote ing={i.ingredients} guides={ctx.guides} compact />
           {mode === "use" && q.amount !== null && (

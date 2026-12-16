@@ -9,4 +9,5 @@
 @import "./styles.css" layer(app);
 @import "./cooking.css" layer(app);
 @import "./eating-out.css" layer(app);
+@import "./fresh.css" layer(app);
 @import "@astryxdesign/core/astryx.css";

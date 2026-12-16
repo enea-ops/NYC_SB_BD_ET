@@ -1,0 +1,18 @@
+/* Fresh design: the few app-level rules the Astryx shell needs. Colours and
+ * faces come from the direction's tokens (src/themes/directions.ts). */
+.nav-mark { width: 40px; height: auto; }
+.nav-status { font-size: var(--text-sm); color: var(--color-muted); }
+.ill.page-figure-fresh { flex: none; width: clamp(120px, 18vw, 200px); height: auto; }
+.app > .container.page { padding-block: var(--space-lg) var(--space-3xl); }
+@media (max-width: 40rem) { .ill.page-figure-fresh { width: 120px; } }
+
+/* The older CSS styles every <button>. Astryx buttons draw themselves, so give
+ * them a clean slate (what Astryx's own reset would do) and let their classes
+ * paint the rest. */
+:is(button, button:hover, button:active, button:focus-visible, button:disabled, button:disabled:hover):where([class*="astryx-"]) {
+  all: unset; box-sizing: border-box; cursor: pointer;
+}
+
+.wordmark-fresh { font: var(--display-weight) 1.375rem/1 var(--font-display); letter-spacing: var(--tracking-display); text-transform: var(--display-case); color: var(--color-ink); white-space: nowrap; }
+.figure b { font-size: var(--figure-size, 2.5rem); }
+.me-btn { font-family: var(--font-body); }

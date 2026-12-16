@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { Theme } from "@astryxdesign/core/theme";
 import "./app.css";
-import { toteTheme } from "./themes/tote/toteTheme";
+import { THEMES, currentLook } from "./themes/directions";
 import { registerServiceWorker } from "./pwa";
 
 // StyleX: in production the compiled CSS is appended to the built stylesheet.
@@ -15,7 +15,7 @@ if (import.meta.env.DEV) {
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <Theme theme={toteTheme} mode="light">
+    <Theme theme={THEMES[currentLook()]} mode="light">
       <App />
     </Theme>
   </React.StrictMode>,
