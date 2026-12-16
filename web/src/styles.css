@@ -714,6 +714,37 @@ main > section > .seg { align-self: flex-start; }
   .plan-tray-list { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(180px, 72%); overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: var(--space-2xs); }
 }
 
+/* ---------- households: who added what, switcher, members ---------- */
+.who { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; margin-left: var(--space-2xs); border-radius: var(--radius-pill);
+  font: 500 10px / 1 var(--font-body); letter-spacing: 0; vertical-align: 2px; color: var(--who-ink); background: var(--who-bg); box-shadow: 0 0 0 1px var(--color-paper); }
+.who.lg { width: 32px; height: 32px; margin: 0; font-size: var(--text-sm); vertical-align: middle; }
+.who.t0 { --who-bg: oklch(88% 0.08 160); --who-ink: oklch(36% 0.1 162); }
+.who.t1 { --who-bg: oklch(89% 0.07 70); --who-ink: oklch(40% 0.09 60); }
+.who.t2 { --who-bg: oklch(88% 0.06 250); --who-ink: oklch(38% 0.1 255); }
+.who.t3 { --who-bg: oklch(89% 0.07 20); --who-ink: oklch(42% 0.12 25); }
+.who.t4 { --who-bg: oklch(89% 0.06 310); --who-ink: oklch(40% 0.1 310); }
+.who.t5 { --who-bg: oklch(90% 0.07 110); --who-ink: oklch(40% 0.08 115); }
+.who.gone { --who-bg: var(--color-paper-3); --who-ink: var(--color-muted); }
+.planned-foot .who { margin-left: auto; }
+
+.house-btn { display: inline-flex; align-items: center; gap: var(--space-2xs); max-width: 16rem; min-height: 36px; font-weight: 400; color: var(--color-ink-2); }
+.house-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-dot { width: 8px; height: 8px; flex: none; border-radius: var(--radius-pill); background: var(--color-rule); }
+.house-btn.on .live-dot { background: var(--color-accent); }
+.caret { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; opacity: .6; }
+.house-panel { width: min(92vw, 320px); }
+.house-panel-head { margin: 0 0 var(--space-2xs); }
+@media (max-width: 45rem) { .house-btn { max-width: 9rem; } }
+
+.members.house-people li, .members.houses li { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+.members.house-people .grow { min-width: 10rem; }
+.two-col .panel > button.ghost.danger { align-self: flex-start; padding-left: 0; padding-right: 0; }
+.role-tag { margin-left: var(--space-xs); padding: 1px 6px; border-radius: var(--radius-pill); font-size: var(--text-xs); color: var(--color-accent-deep); background: var(--color-accent-soft); vertical-align: 1px; }
+.shared-list { margin: 0; padding-left: 1.1em; display: grid; gap: 2px; font-size: var(--text-sm); }
+.confirm { margin: var(--space-sm) 0; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-input); background: color-mix(in oklab, var(--color-error) 6%, var(--color-paper)); box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-error) 35%, var(--color-rule)); }
+.confirm p { margin: 0 0 var(--space-sm); }
+button.ghost.danger { box-shadow: none; color: var(--color-error); }
+button.ghost.danger:hover { box-shadow: none; }
 /* ---------- community sharing (bought, cooked, meal plan) ---------- */
 .share-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-card); background: var(--surface); box-shadow: 0 0 0 1px var(--color-rule); }
 .share-bar-label { font: 500 var(--text-lg) / 1 var(--font-display); margin-right: var(--space-xs); }
