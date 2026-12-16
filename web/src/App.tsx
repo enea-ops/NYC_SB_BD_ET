@@ -159,7 +159,7 @@ export default function App() {
     const filter = `household_id=eq.${householdId}`;
     const bump = () => setVersion((v) => v + 1);
     const ch = supabase.channel(`household-${householdId}`);
-    for (const table of ["shopping_items", "pantry_items", "meal_plan", "spots", "meals_out"]) {
+    for (const table of ["shopping_items", "pantry_items", "household_item_prefs", "meal_plan", "spots", "meals_out"]) {
       ch.on("postgres_changes", { event: "*", schema: "public", table, filter }, bump);
     }
     ch.subscribe((status) => setLive(status === "SUBSCRIBED"));
