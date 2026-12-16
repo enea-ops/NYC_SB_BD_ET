@@ -147,7 +147,7 @@ Suggest 3 recipes. Prioritise fresh (perishable) pantry items, oldest first, so 
       const b64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
       const out = await askClaude([
         { type: "image", source: { type: "base64", media_type: mediaType, data: b64 } },
-        { type: "text", text: "This is a grocery receipt or a photo of food in a fridge or pantry. List each distinct food item. Use simple lowercase generic names (e.g. \"strawberries\", not brand names or SKU codes), a quantity if visible in US store units that fit the item (e.g. "1 dozen" eggs, "1 gallon" milk, "2 lb" chicken, "1 bunch" cilantro, "1 can", "1 jar"), a category (produce, fruit, dairy, meat, seafood, bakery, pantry, frozen, deli, other), and a typical shelf life in days from today for how it is normally stored. Skip non-food items." },
+        { type: "text", text: `This is a grocery receipt or a photo of food in a fridge or pantry. List each distinct food item. Use simple lowercase generic names (e.g. "strawberries", not brand names or SKU codes), a quantity if visible in US store units that fit the item (e.g. "1 dozen" eggs, "1 gallon" milk, "2 lb" chicken, "1 bunch" cilantro, "1 can", "1 jar"), a category (produce, fruit, dairy, meat, seafood, bakery, pantry, frozen, deli, other), and a typical shelf life in days from today for how it is normally stored. Skip non-food items.` },
       ], "You extract grocery items from photos accurately.", SCAN_SCHEMA);
       return json(out);
     }
