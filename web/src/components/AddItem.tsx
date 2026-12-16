@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { Ctx } from "../App";
 import type { Ingredient } from "../supabase";
 import { SECTION_LABEL, guessAisle, type Section } from "../shopping";
+import ItemSearch from "./ItemSearch";
 import { KITCHEN, UNITS, formatAmount, formatQty, parseAmount, profileFor } from "../storeUnits";
 
 // Simple singular / plural forms, mirroring public.ensure_ingredient in the database.
@@ -68,8 +69,8 @@ export default function AddItem({ ctx, placeholder, kitchenUnits = false, onAdd 
 
   return (
     <form className="addrow" onSubmit={submit}>
-      <input list="ingredient-names" aria-label="Item" placeholder={placeholder} value={name}
-        onChange={(e) => { setName(e.target.value); setAisle(null); setUnit(null); }} />
+      <ItemSearch items={ctx} label="Item" placeholder={placeholder} value={name}
+        onChange={(v) => { setName(v); setAisle(null); setUnit(null); }} />
       <div className="qty-pick">
         <input aria-label="Amount" inputMode="decimal" placeholder={formatAmount(profile.amount)} value={amount}
           onChange={(e) => setAmount(e.target.value)} className="amount" aria-invalid={badAmount}
@@ -89,4 +90,52 @@ export default function AddItem({ ctx, placeholder, kitchenUnits = false, onAdd 
       <button type="submit" className="primary" disabled={busy || badAmount}>Add</button>
     </form>
   );
+}
+
+// Split a saved quantity ("1 1/2 lb", "2 cans", "3") into an amount and a store unit id.
+export function splitQty(q: string | null | undefined): { amount: number | null; unit: string | null } {
+  const t = (q ?? "").trim().toLowerCase();
+  const m = t.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)\s*(.*)$/);
+  if (!m) return { amount: null, unit: null };
+  const amount = parseAmount(m[1]);
+  const word = m[2].trim();
+  if (!word) return { amount, unit: "count" };
+  const hit = Object.values(UNITS).find((u) => u.id === word || u.one === word || u.many === word);
+  return { amount, unit: hit?.id ?? null };
+}
+
+// Amount + unit picker for an item, using the units that fit it (eggs by the dozen, milk by the gallon...).
+export function QtyPick({ ing, amount, unit, onAmount, onUnit, kitchen = true }: {
+  ing: Ingredient | null; amount: string; unit: string | null; onAmount: (v: string) => void; onUnit: (v: string) => void; kitchen?: boolean;
+}) {
+  const profile = profileFor(ing);
+  const units = [...new Set([...(unit ? [unit] : []), ...profile.units, ...(kitchen ? KITCHEN : [])])];
+  const typed = parseAmount(amount);
+  const label = (id: string) => {
+    const x = UNITS[id];
+    return id === "count" ? "count" : (typed ?? profile.amount) > 1 ? x?.many ?? id : x?.one ?? id;
+  };
+  return (
+    <div className="qty-pick">
+      <input aria-label="Amount" inputMode="decimal" placeholder={formatAmount(profile.amount)} value={amount}
+        onChange={(e) => onAmount(e.target.value)} className="amount" aria-invalid={amount.trim() !== "" && typed === null} />
+      <select aria-label="Unit" value={unit && units.includes(unit) ? unit : units[0]} onChange={(e) => onUnit(e.target.value)}>
+        {units.map((id) => <option key={id} value={id}>{label(id)}</option>)}
+      </select>
+    </div>
+  );
+}
+
+// Look an item up by name or alias (with simple plural forms).
+export function findItem(ctx: { catalog: Ingredient[]; aliases: Record<string, number> }, name: string): Ingredient | null {
+  const forms = nameForms(name);
+  for (const f of forms) {
+    const hit = ctx.catalog.find((i) => i.name === f);
+    if (hit) return hit;
+  }
+  for (const f of forms) {
+    const id = ctx.aliases[f];
+    if (id) return ctx.catalog.find((i) => i.id === id) ?? null;
+  }
+  return null;
 }
