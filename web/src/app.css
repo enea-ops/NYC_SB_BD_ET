@@ -1,0 +1,12 @@
+/* Cascade order. The app's own Dose styles sit in the "app" layer: above
+ * Astryx's reset layer, below Astryx's component layers, so Astryx components
+ * keep their look even where an app rule targets the same element (e.g. the
+ * global `button` rule). Inside the app layer nothing changes. StyleX output
+ * from our own code (priorityN layers) comes after all of these. */
+@layer reset, app, astryx-base, astryx-theme;
+
+@import "./prose-reset.css" layer(app);
+@import "./styles.css" layer(app);
+@import "./cooking.css" layer(app);
+@import "./eating-out.css" layer(app);
+@import "@astryxdesign/core/astryx.css";

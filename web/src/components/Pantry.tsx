@@ -1,4 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import * as stylex from "@stylexjs/stylex";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Heading } from "@astryxdesign/core/Heading";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { HStack, VStack } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
+import { Token } from "@astryxdesign/core/Token";
 import type { Ctx } from "../App";
 
 import Figure, { PageHead } from "./Figure";
@@ -184,23 +193,27 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
       {items.length === 0 && <div className="empty"><Figure name="emptyShelf" className="empty-figure" /><p>Your pantry is empty. Tap Build your pantry to tick off what you already have, or tick items off your market list and they land here automatically.</p></div>}
 
       {order.map((p) => (
-        <div key={p} className="place">
-          <div className="place-head">
-            <h2>{p === "other" ? "Everything else" : STORE_IN_LABEL[p]}</h2>
-            <small>{p === "other" ? "No storage tip for these yet" : PLACE_NOTE[p]}</small>
-          </div>
-          <div className="shelf">
-            {places.get(p)!.map((i) => (
-              <PantryLabel key={i.id} ctx={ctx} item={i} staple={staples.has(i.ingredients.id)} onUse={use} onSave={save} />
-            ))}
-          </div>
-        </div>
+        <VStack key={p} gap={2} xstyle={styles.place}>
+          <HStack gap={3} vAlign="end" wrap="wrap">
+            <Heading level={2}>{p === "other" ? "Everything else" : STORE_IN_LABEL[p]}</Heading>
+            <Text type="supporting" color="secondary">{p === "other" ? "No storage tip for these yet" : PLACE_NOTE[p]}</Text>
+          </HStack>
+          <Card padding={2} elevation="med">
+            <List hasDividers density="balanced">
+              {places.get(p)!.map((i) => (
+                <PantryRow key={i.id} ctx={ctx} item={i} staple={staples.has(i.ingredients.id)} onUse={use} onSave={save} />
+              ))}
+            </List>
+          </Card>
+        </VStack>
       ))}
     </section>
   );
 }
 
-function PantryLabel({ ctx, item: i, staple, onUse, onSave }: {
+// One pantry item as a row: name, then amount and aisle in the Dose label mono,
+// then where it keeps and the two everyday actions. Edit lives in the row menu.
+function PantryRow({ ctx, item: i, staple, onUse, onSave }: {
   ctx: Ctx; item: PantryItem; staple: boolean;
   onUse: (i: PantryItem, left: string | null, how: "used" | "tossed") => Promise<void>;
   onSave: (i: PantryItem, name: string, qty: string | null, staple: boolean) => Promise<boolean>;
@@ -209,6 +222,7 @@ function PantryLabel({ ctx, item: i, staple, onUse, onSave }: {
   const q = splitQty(i.quantity);
   const shown = shownQty(i.ingredients, i.quantity).main;
   const unitId = q.unit ?? profileFor(i.ingredients).units[0];
+  const name = i.ingredients.name;
 
   function used() {
     // More than one of something: ask how much was used instead of clearing it.
@@ -217,28 +231,42 @@ function PantryLabel({ ctx, item: i, staple, onUse, onSave }: {
   }
 
   return (
-    <div className="label">
-      <div className="label-main">
-        <div className="grow">
-          <div className="name">{i.ingredients.name}<small>{shown ? `${shown}, ` : ""}{i.ingredients.category}{staple ? ", staple" : ""}</small></div>
-        </div>
-      </div>
-      <StorageNote ing={i.ingredients} guides={ctx.guides} />
-      {mode === "use" && q.amount !== null && (
-        <UsePop amount={q.amount} unit={unitId} onCancel={() => setMode(null)}
-          onDone={(left) => { setMode(null); onUse(i, left > 0 ? formatQty(left, unitId) : null, "used"); }} />
-      )}
-      {mode === "edit" && <EditRow ctx={ctx} item={i} staple={staple} onCancel={() => setMode(null)} onSave={async (n, qty, s) => { if (await onSave(i, n, qty, s)) setMode(null); }} />}
-      <div className="label-foot">
-        <div className="actions">
-          <button type="button" className="ghost sm" aria-expanded={mode === "edit"} onClick={() => setMode(mode === "edit" ? null : "edit")}>Edit</button>
-          <button type="button" className="ghost sm" title="Used it" aria-expanded={mode === "use"} onClick={used}>Used</button>
-          <button type="button" className="ghost sm" title="Tossed it" onClick={() => onUse(i, null, "tossed")}>Tossed</button>
-        </div>
-      </div>
-    </div>
+    <ListItem
+      itemKey={i.id}
+      align="first-line"
+      label={<Text weight="medium" xstyle={styles.name}>{name}</Text>}
+      description={
+        <VStack gap={2} xstyle={styles.detail}>
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <Text type="code" size="sm" color="secondary">{[shown, i.ingredients.category].filter(Boolean).join(", ")}</Text>
+            {staple && <Token label="Staple" size="sm" color="green" />}
+          </HStack>
+          <StorageNote ing={i.ingredients} guides={ctx.guides} compact />
+          {mode === "use" && q.amount !== null && (
+            <UsePop amount={q.amount} unit={unitId} onCancel={() => setMode(null)}
+              onDone={(left) => { setMode(null); onUse(i, left > 0 ? formatQty(left, unitId) : null, "used"); }} />
+          )}
+          {mode === "edit" && <EditRow ctx={ctx} item={i} staple={staple} onCancel={() => setMode(null)} onSave={async (n, qty, s) => { if (await onSave(i, n, qty, s)) setMode(null); }} />}
+        </VStack>
+      }
+      endContent={
+        <HStack gap={1} vAlign="center">
+          <Button label={`Used ${name}`} variant="ghost" size="sm" onClick={used}>Used</Button>
+          <Button label={`Tossed ${name}`} variant="ghost" size="sm" onClick={() => onUse(i, null, "tossed")}>Tossed</Button>
+          <MoreMenu label={`More for ${name}`} size="sm" alignment="end" items={[
+            { label: mode === "edit" ? "Close edit" : "Edit name, amount or staple", onClick: () => setMode(mode === "edit" ? null : "edit") },
+          ]} />
+        </HStack>
+      }
+    />
   );
 }
+
+const styles = stylex.create({
+  place: { marginBlockStart: "var(--spacing-10)" },
+  name: { textTransform: "capitalize" },
+  detail: { paddingBlockStart: "var(--spacing-1)" },
+});
 
 // "How much did you use?" for items with a quantity over 1.
 function UsePop({ amount, unit, onDone, onCancel }: { amount: number; unit: string; onDone: (left: number) => void; onCancel: () => void }) {

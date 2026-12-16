@@ -8,20 +8,21 @@ Project-specific guidance for AI coding agents.
   accent, original line illustrations, no emoji. Its tokens live in
   `src/tokens.css` and its screens use plain CSS files (`styles.css`,
   `cooking.css`, `eating-out.css`). That design wins.
-- Astryx (`@astryxdesign/core` + `theme-neutral`) and StyleX are installed and
-  the StyleX compiler is wired into `vite.config.ts`, but no screen uses Astryx
-  yet. Its stylesheets and `<Theme>` provider are deliberately NOT imported,
-  because `reset.css` and the neutral theme would restyle every screen.
-- Do not rewrite existing screens to follow the Astryx rules below (no div,
-  no className, no CSS files). Those rules apply only to new code that adopts
-  Astryx, and only once the person asks to move a screen over.
-- Before any screen uses Astryx: build a Tote & Table theme with
-  `defineTheme({ extends: neutral, ... })` that maps the Dose tokens (paper,
-  ink, green accent, Schibsted Grotesk / Instrument Sans, radii, shadows), then
-  import the core stylesheets and wrap the app in `<Theme>`. Never ship the
-  stock neutral look.
-- StyleX output goes in CSS layers (`useCSSLayers: true`), so the existing
-  unlayered CSS still wins over it while the two coexist.
+- Astryx is wired: `src/main.tsx` wraps the app in `<Theme theme={toteTheme}
+  mode="light">`, and `src/app.css` imports Astryx's component CSS. The theme
+  is `src/themes/tote/toteTheme.ts` (extends neutral, Dose colors/fonts/radii,
+  Dose-style buttons). Keep its values in step with `src/tokens.css`.
+- Cascade: `@layer reset, app, astryx-base, astryx-theme`. All Dose CSS is in
+  the `app` layer, so Astryx components win where both target an element (the
+  global `button` rule), and `src/prose-reset.css` hands plain h1-h6/p/small
+  back to browser defaults so the theme's prose type doesn't restyle old
+  screens. Wiring the theme changed no pixels on any existing screen.
+- Screens moved to Astryx so far: the Pantry item list (rows in a Card/List,
+  Used/Tossed buttons, Edit in a MoreMenu). Everything else is still Dose CSS.
+- Do not rewrite other screens to follow the Astryx rules below (no div, no
+  className, no CSS files) unless the person asks for that screen. New Astryx
+  code should follow them and use theme tokens, never raw hex/px.
+- Never ship the stock neutral look: anything visual goes through toteTheme.
 - Use the local CLI: `npx astryx <cmd>` from `web/`.
 
 <!-- ASTRYX:START -->

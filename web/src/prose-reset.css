@@ -1,0 +1,6 @@
+/* Astryx themes give plain h1-h6, p, small, code, pre and hr default type in
+ * the reset layer. The Dose styles were written against browser defaults, so
+ * hand those elements back to the browser; the app's own rules follow this
+ * file. Astryx components style their own parts with classes, so they keep
+ * their look. */
+:where(h1, h2, h3, h4, h5, h6, p, small, code, pre, hr) { all: revert; }

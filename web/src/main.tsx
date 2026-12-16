@@ -1,9 +1,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import "./styles.css";
-import "./cooking.css";
-import "./eating-out.css";
+import { Theme } from "@astryxdesign/core/theme";
+import "./app.css";
+import { toteTheme } from "./themes/tote/toteTheme";
 import { registerServiceWorker } from "./pwa";
 
 // StyleX: in production the compiled CSS is appended to the built stylesheet.
@@ -15,7 +15,9 @@ if (import.meta.env.DEV) {
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <Theme theme={toteTheme} mode="light">
+      <App />
+    </Theme>
   </React.StrictMode>,
 );
 
