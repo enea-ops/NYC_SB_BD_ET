@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Ctx } from "../App";
+import { EventNeeds } from "./Needs";
 import { PageHead } from "./Figure";
 import { ReportForm } from "./Community";
 import { supabase, errMsg } from "../supabase";
@@ -265,6 +266,8 @@ function EventView({ ctx, id, back }: { ctx: Ctx; id: string; back: () => void }
       )}
 
       {ev.details && <div className="panel"><h2>Details</h2><p className="pre">{ev.details}</p></div>}
+
+      <EventNeeds householdId={ctx.householdId} eventId={ev.id} onFind={() => { ctx.setCookFor({ kind: "event", event: ev.id, title: ev.title }); ctx.go("recipes"); }} />
 
       <div className="two-col">
         <Dishes ctx={ctx} ev={ev} reload={load} />

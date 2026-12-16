@@ -1,0 +1,66 @@
+/* Cooking profile, first-run setup, app tour, group cooking and recipe timing/nutrition */
+
+/* ---- First-run setup ---- */
+.onboard-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; padding: var(--space-md); background: color-mix(in srgb, var(--color-ink) 35%, transparent); overflow-y: auto; }
+.onboard { width: min(720px, 100%); max-height: calc(100dvh - 2 * var(--space-md)); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-md); box-shadow: var(--shadow-lift); }
+.onboard h1 { font-family: var(--font-display); font-size: var(--text-xl); margin: 0; }
+.onboard h2 { font-size: var(--text-md); margin: var(--space-sm) 0 0; }
+.onboard-ill { width: 120px; height: auto; }
+.onboard-steps { display: flex; gap: var(--space-sm); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--color-muted); }
+.onboard-steps li { flex: 1; padding-top: var(--space-2xs); box-shadow: inset 0 2px 0 var(--color-rule); }
+.onboard-steps li.done { box-shadow: inset 0 2px 0 var(--color-accent-soft); }
+.onboard-steps li.on { color: var(--color-ink); box-shadow: inset 0 2px 0 var(--color-accent); }
+.onboard-list { margin: 0; padding-left: var(--space-md); display: grid; gap: var(--space-2xs); }
+.onboard-nav { justify-content: flex-end; margin-top: var(--space-sm); }
+.servings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
+
+/* Skill tiers */
+.tiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xs); }
+.tier { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3xs); height: auto; min-height: 0; padding: var(--space-sm); text-align: left; white-space: normal; background: var(--surface); color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-rule); border-radius: var(--radius-input); font-weight: normal; }
+.tier:hover { background: var(--color-paper-3); }
+.tier.on { box-shadow: 0 0 0 2px var(--color-accent); background: var(--color-accent-soft); }
+.tier small { font-size: var(--text-xs); }
+.tier-skills { margin: 0; padding-left: var(--space-md); color: var(--color-ink-2); }
+@media (max-width: 560px) { .tiers { grid-template-columns: minmax(0, 1fr); } }
+
+.stepper { display: inline-flex; align-items: center; gap: var(--space-xs); }
+.stepper .mono { min-width: 2ch; text-align: center; font-size: var(--text-md); }
+.stepper button { min-width: 36px; }
+
+/* Staples */
+.staples { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-md); }
+.staple-group h3 { margin: 0; font-size: var(--text-sm); }
+.staple-group .row.between { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--space-2xs); }
+.inset { margin-top: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-input); background: var(--color-paper); box-shadow: 0 0 0 1px var(--color-rule); }
+
+/* ---- App tour ---- */
+.tour { position: fixed; z-index: var(--z-modal); left: 50%; bottom: calc(var(--space-lg) + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(92vw, 460px); padding: var(--space-md); border-radius: var(--radius-card); background: var(--color-ink); color: var(--color-paper); box-shadow: var(--shadow-lift); animation: toast-in var(--dur-short) var(--ease-out); }
+.tour h2 { margin: 0 0 var(--space-2xs); font-family: var(--font-display); font-size: var(--text-lg); color: var(--color-paper); }
+.tour p { margin: 0 0 var(--space-sm); color: color-mix(in srgb, var(--color-paper) 85%, transparent); }
+.tour-count { font-size: var(--text-xs); opacity: .7; }
+.tour .ghost { color: var(--color-paper); }
+.tabs button.tour-on { color: var(--color-ink); box-shadow: inset 0 -3px 0 var(--color-accent); background: var(--color-accent-soft); padding: 0 var(--space-xs); border-radius: var(--radius-input) var(--radius-input) 0 0; }
+
+/* ---- Group cooking ---- */
+.cook-for { display: flex; flex-direction: column; gap: var(--space-2xs); padding: var(--space-md); margin-bottom: var(--space-md); }
+.cook-for p { margin: 0; }
+.cook-for-pick { white-space: nowrap; display: flex; align-items: center; gap: var(--space-xs); font-weight: 600; }
+.cook-for-pick select { font-weight: normal; }
+.needs-note { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; padding: var(--space-md); border-radius: var(--radius-card); background: var(--color-accent-soft); }
+
+/* ---- Recipe timing, tips and nutrition ---- */
+.meta .wait, .timing .wait dd { color: var(--color-accent-deep); }
+.meta .stretch { text-decoration: underline dotted; text-underline-offset: 3px; }
+.pill.plan-ahead { background: var(--color-ink); color: var(--color-paper); }
+.timing { display: flex; flex-wrap: wrap; gap: var(--space-md); margin: 0 0 var(--space-sm); }
+.timing dt { font-size: var(--text-xs); color: var(--color-muted); }
+.timing dd { margin: 0; }
+.plan-note { padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-3); font-size: var(--text-sm); }
+.scale-row { align-items: center; margin-top: var(--space-sm); }
+.tips { margin: var(--space-sm) 0; padding: var(--space-sm); border-radius: var(--radius-input); box-shadow: inset 3px 0 0 var(--color-accent); background: var(--color-paper); font-size: var(--text-sm); }
+.tips ul { margin: var(--space-2xs) 0 0; padding-left: var(--space-md); display: grid; gap: var(--space-2xs); }
+.tips .pill { margin-right: var(--space-3xs); }
+.nutri-line { font-size: var(--text-xs); }
+.detail .nutrition { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 420px) { .detail .nutrition { grid-template-columns: repeat(2, 1fr); } }
+.tips ul, .check-row.plain { text-transform: none; }

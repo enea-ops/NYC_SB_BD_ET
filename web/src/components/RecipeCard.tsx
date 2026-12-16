@@ -1,7 +1,12 @@
 import { useState } from "react";
 import type { Ctx } from "../App";
 import { supabase, errMsg, isoDate, AUDIENCE_LABEL, MEALS, type RecipeMatch, type Meal, type Audience } from "../supabase";
-import { labelOf, fmtMinutes, SKILL_LABEL, COST_LABEL, TEXTURE_LABEL, type Taxonomy } from "../library";
+import { labelOf, SKILL_LABEL, COST_LABEL, TEXTURE_LABEL, type Taxonomy } from "../library";
+import { scaleQuantity, timeParts, tipsFor, tierIndex, saltGrams, TIER_INFO, type Skill } from "../cooking";
+import { Stepper } from "./Onboarding";
+
+// recipe_matches plus sugar, which the Recipes tab reads from recipe_library
+export type CardRecipe = RecipeMatch & { sugar_g?: number | null };
 
 interface Detail {
   steps: string[];
@@ -12,8 +17,9 @@ interface Detail {
 // Diet tags worth showing on the card face (the rest are in the detail view)
 const HEADLINE_DIETS = ["vegan", "vegetarian", "gluten_free", "dairy_free", "high_protein", "high_fiber", "keto", "no_added_sugar"];
 
-export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; tax: Taxonomy | null }) {
+export default function RecipeCard({ r, ctx, tax, serves }: { r: CardRecipe; ctx: Ctx; tax: Taxonomy | null; serves: number }) {
   const [open, setOpen] = useState(false);
+  const [people, setPeople] = useState<number | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [planning, setPlanning] = useState(false);
   const [day, setDay] = useState(isoDate(new Date()));
@@ -56,9 +62,13 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
 
   const pct = Math.round(r.coverage * 100);
   const pantryPct = r.needed ? Math.round((r.in_pantry / r.needed) * 100) : 100;
-  const time = r.overnight
-    ? `${fmtMinutes(r.active_minutes)} active, then overnight`
-    : `${fmtMinutes(r.prep_minutes)} prep · ${fmtMinutes(r.cook_minutes)} cook${r.rest_minutes ? ` · ${fmtMinutes(r.rest_minutes)} rest` : ""}`;
+  const parts = timeParts(r);
+  const planAhead = r.overnight || r.rest_minutes >= 120;
+  const me = ctx.cooking.skill_level;
+  const stretch = tierIndex(r.skill_level) - tierIndex(me);
+  const forPeople = people ?? serves;
+  const factor = r.servings ? forPeople / r.servings : 1;
+  const tips = ctx.cooking.show_tips ? tipsFor(me, r.methods ?? []) : [];
   const diets = (r.diet_tags ?? []).filter((d) => HEADLINE_DIETS.includes(d)).slice(0, 3);
   const inf = r.infant_safety;
 
@@ -68,8 +78,8 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
         <div className="grow">
           <h3 className="name">{r.title} {r.source === "ai" && <span className="pill ai">AI</span>}</h3>
           <div className="meta">
-            <span className="mono">{r.overnight ? "Overnight" : fmtMinutes(r.minutes)}</span>
-            <span>{SKILL_LABEL[r.skill_level] ?? r.skill_level}</span>
+            {parts.map((p) => <span key={p.label} className={`mono ${p.wait ? "wait" : ""}`}>{p.label} {p.value}</span>)}
+            <span className={stretch > 0 ? "stretch" : ""} title={stretch > 0 ? `Above your level (${TIER_INFO[me].label})` : undefined}>{SKILL_LABEL[r.skill_level] ?? r.skill_level}</span>
             {r.cuisine && <span>{labelOf(tax?.cuisines, r.cuisine)}</span>}
             {r.cost_tier && <span className="mono" title={`About $${r.cost_per_serving} per serving (estimate)`}>{COST_LABEL[r.cost_tier].split(" ")[0]}</span>}
             <span>serves {r.servings}</span>
@@ -78,6 +88,7 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
             {inf ? <span className="pill infant">From {inf.min_age_months} months · {TEXTURE_LABEL[inf.texture] ?? inf.texture}</span>
               : r.audiences.map((a) => <span key={a} className="pill">{AUDIENCE_LABEL[a]}</span>)}
             {diets.map((d) => <span key={d} className="pill diet">{labelOf(tax?.diets, d)}</span>)}
+            {planAhead && <span className="pill plan-ahead">{r.overnight ? "Start the day before" : "Plan ahead"}</span>}
             {r.freezer_friendly && <span className="pill">Freezer-friendly</span>}
           </div>
         </div>
@@ -88,7 +99,11 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
       </div>
       <div className="meta">
         {r.ready_now ? <span className="ready-text">Ready to cook now</span> : <span className="mono">{r.in_pantry + r.on_list}/{r.needed} ingredients{r.on_list ? ` (${r.on_list} on list)` : ""}</span>}
-        {r.calories != null && <span className="mono">{r.calories} kcal · {r.protein_g} g protein</span>}
+        {r.calories != null && (
+          <span className="mono nutri-line" title="Per serving, estimated">
+            {r.calories} kcal · {r.protein_g} g protein · {r.fiber_g} g fiber{r.sugar_g != null ? ` · ${r.sugar_g} g sugar` : ""} · {r.sodium_mg} mg sodium
+          </span>
+        )}
       </div>
       {r.missing.length > 0 && <div className="muted small">Need: {r.missing.join(", ")}</div>}
       {(r.allergens?.length > 0 || r.may_contain?.length > 0) && (
@@ -114,7 +129,16 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
       )}
       {open && detail && (
         <div className="detail">
-          <p className="muted"><span className="mono">{time}</span>{r.description ? ` · ${r.description}` : ""}</p>
+          {r.description && <p className="muted">{r.description}</p>}
+          <dl className="timing" aria-label="Time">
+            {parts.map((p) => <div key={p.label} className={p.wait ? "wait" : ""}><dt>{p.label}</dt><dd className="mono">{p.value}</dd></div>)}
+            {!r.overnight && <div><dt>Total</dt><dd className="mono">{r.minutes} min</dd></div>}
+          </dl>
+          {r.overnight && <p className="plan-note"><b>Start the day before.</b> Do the prep ({r.prep_minutes} min) the evening before; it then sits overnight{r.cook_minutes ? ` and needs ${r.cook_minutes} min of cooking the next day` : " and is ready in the morning"}.</p>}
+          {!r.overnight && r.rest_minutes >= 120 && <p className="plan-note"><b>Plan ahead.</b> After the hands-on part it needs {Math.round(r.rest_minutes / 60)} hours to rest, chill or marinate.</p>}
+          {stretch > 0 && (
+            <p className="plan-note"><b>{SKILL_LABEL[r.skill_level]} recipe, {stretch === 1 ? "one level" : `${stretch} levels`} above your setting.</b> {TIER_INFO[r.skill_level as Skill]?.recipes} Read it through before you start.</p>
+          )}
           {inf && (
             <div className="safety">
               <b>Infant safety · from {inf.min_age_months} months · {TEXTURE_LABEL[inf.texture] ?? inf.texture}</b>
@@ -125,11 +149,23 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
               <div className="muted">Checked against {inf.reviewed_against}. Not medical advice; ask your pediatrician.</div>
             </div>
           )}
+          <div className="row gap scale-row">
+            <span>Amounts for</span>
+            <Stepper value={forPeople} min={1} max={48} label="people" onChange={setPeople} />
+            <span className="muted small">{forPeople === r.servings ? "as written" : `recipe serves ${r.servings}`}</span>
+          </div>
           <ul>{detail.ingredients.map((i) => (
-            <li key={i.ingredients.name}>{i.ingredients.name} {i.quantity && <small className="muted mono">{i.quantity}</small>}
+            <li key={i.ingredients.name}>{i.ingredients.name} {i.quantity && <small className="muted mono">{scaleQuantity(i.quantity, factor)}</small>}
               {i.note && <small className="muted"> ({i.note})</small>}{i.optional && <small className="muted"> optional</small>}</li>
           ))}</ul>
+          {factor !== 1 && <p className="muted small">Amounts like "to taste" aren't scaled. Cooking times stay about the same; larger batches may need a bigger pan or a few extra minutes.</p>}
           <ol>{detail.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+          {tips.length > 0 && (
+            <div className="tips">
+              <b>Tips from the next level up</b>
+              <ul>{tips.map((t) => <li key={t.text}><span className="pill">{TIER_INFO[t.tier].label}</span> {t.text}</li>)}</ul>
+            </div>
+          )}
           {r.calories != null && (
             <dl className="nutrition" aria-label="Nutrition per serving (estimate)">
               <div><dt>kcal</dt><dd>{r.calories}</dd></div>
@@ -137,10 +173,12 @@ export default function RecipeCard({ r, ctx, tax }: { r: RecipeMatch; ctx: Ctx; 
               <div><dt>Carbs</dt><dd>{r.carbs_g} g</dd></div>
               <div><dt>Fat</dt><dd>{r.fat_g} g</dd></div>
               <div><dt>Fiber</dt><dd>{r.fiber_g} g</dd></div>
+              {r.sugar_g != null && <div><dt>Sugar</dt><dd>{r.sugar_g} g</dd></div>}
               <div><dt>Sodium</dt><dd>{r.sodium_mg} mg</dd></div>
+              {r.sodium_mg != null && <div><dt>Salt</dt><dd>{saltGrams(r.sodium_mg)} g</dd></div>}
             </dl>
           )}
-          {r.calories != null && <p className="muted">Per serving, estimated.</p>}
+          {r.calories != null && <p className="muted">Per serving, estimated. Salt is worked out from sodium. Adults are advised to keep sodium under 2,300 mg a day.</p>}
           {r.diet_tags?.length > 0 && <div className="tags">{r.diet_tags.map((d) => <span key={d} className="pill diet">{labelOf(tax?.diets, d)}</span>)}</div>}
           <p className="muted">
             {r.methods?.length > 0 && <>Method: {r.methods.map((m) => labelOf(tax?.methods, m)).join(", ")}. </>}
