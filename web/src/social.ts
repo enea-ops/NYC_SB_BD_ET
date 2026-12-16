@@ -120,3 +120,66 @@ export function icsFor(e: { id: string; title: string; starts_at: string; kind: 
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Event invites by email. Each guest gets a private link to a page that works without an account.
+// ---------------------------------------------------------------------------------------------
+export const PENDING_INVITE_KEY = "tote-pending-invite";
+export const appBase = () => window.location.origin + window.location.pathname.replace(/index\.html$/, "");
+export const inviteLink = (token: string) => `${appBase()}?invite=${token}`;
+
+export interface EmailGuest { id: string; name: string; rsvp: string; email?: string; token?: string; emailed_at?: string | null }
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// "sam@x.com, Jo Park <jo@x.com>" or one per line
+export function parseEmails(text: string): { ok: { email: string; name: string | null }[]; bad: string[] } {
+  const ok: { email: string; name: string | null }[] = []; const bad: string[] = []; const seen = new Set<string>();
+  for (const raw of text.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean)) {
+    const m = raw.match(/^(.*?)\s*<([^>]+)>$/);
+    const email = (m ? m[2] : raw).trim().toLowerCase();
+    const name = m ? m[1].replace(/^["']|["']$/g, "").trim() || null : null;
+    if (!EMAIL_RE.test(email)) { bad.push(raw); continue; }
+    if (!seen.has(email)) { seen.add(email); ok.push({ email, name }); }
+  }
+  return { ok, bad };
+}
+
+export interface InviteResult { invited: number; emailed: number; configured: boolean; failed: number }
+
+// Adds the invites, then asks the event-invite function to email them. If no email sender is set
+// up yet (or the function isn't reachable) the invites still exist and the host shares the links.
+export async function inviteByEmail(eventId: string, list: { email: string; name: string | null }[]): Promise<InviteResult> {
+  const { data, error } = await supabase.rpc("invite_by_email", { p_event: eventId, p_invites: list });
+  if (error) throw error;
+  const rows = (data ?? []) as { id: string; is_new: boolean }[];
+  return { invited: rows.length, ...(await emailInvites(rows.map((r) => r.id))) };
+}
+
+export async function emailInvites(ids: string[]): Promise<Omit<InviteResult, "invited">> {
+  if (!ids.length) return { emailed: 0, configured: true, failed: 0 };
+  const { data, error } = await supabase.functions.invoke("event-invite", { body: { invite_ids: ids, app_url: appBase() } });
+  if (error || !data) return { emailed: 0, configured: false, failed: 0 };
+  const r = data as { configured: boolean; sent: string[]; failed: unknown[] };
+  return { emailed: r.sent?.length ?? 0, configured: !!r.configured, failed: r.failed?.length ?? 0 };
+}
+
+export function inviteToast(r: InviteResult) {
+  const who = `${r.invited} ${r.invited === 1 ? "person" : "people"}`;
+  if (!r.configured) return `Invited ${who}. Email isn't set up yet, so send them their links from the guest list`;
+  if (r.failed) return `Invited ${who}. ${r.failed} email${r.failed === 1 ? "" : "s"} couldn't be sent. Copy the link from the guest list instead`;
+  return `Invited ${who} and emailed their links`;
+}
+
+const fmtInviteWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+// "Email from my mail app": the same invite, sent from the host's own address.
+export function inviteMailto(g: EmailGuest, ev: { title: string; kind: string; starts_at: string; neighborhood_label: string | null }) {
+  const link = inviteLink(g.token ?? "");
+  const where = ev.neighborhood_label ? ` in ${ev.neighborhood_label}` : "";
+  const body = [
+    `Hi ${g.name.split(" ")[0]},`, "",
+    `You're invited to my ${ev.kind}: ${ev.title}, ${fmtInviteWhen(ev.starts_at)}${where}.`, "",
+    `Let me know if you can come${ev.kind === "potluck" ? " and pick a dish to bring" : ""}. You don't need an account:`, link, "",
+    "The link is just for you.",
+  ].join("\n");
+  return `mailto:${encodeURIComponent(g.email ?? "")}?subject=${encodeURIComponent(`You're invited: ${ev.title}`)}&body=${encodeURIComponent(body)}`;
+}
