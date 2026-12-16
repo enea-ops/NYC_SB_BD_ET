@@ -59,7 +59,7 @@ export default function Events({ ctx, openEvent }: { ctx: Ctx; openEvent: string
 
   if (hasProfile === false) return (
     <section>
-      <PageHead full title="Events" lede="Plan parties and potlucks, and let guests sign up for dishes so nobody brings the third pasta salad" figure="household" tint="wed" />
+      <PageHead title="Events" lede="Plan parties and potlucks, and let guests sign up for dishes so nobody brings the third pasta salad" figure="household" tint="wed" />
       <div className="empty"><p>Set up your profile first, so friends can invite you and you can invite them.</p>
         <button type="button" className="primary" onClick={() => ctx.go("social")}>Set up my profile</button></div>
     </section>

@@ -140,15 +140,6 @@ button.figure:hover span { color: var(--color-ink); text-decoration: underline; 
 .page-head .summary { margin-top: var(--space-md); padding: 0; border: 0; align-items: center; }
 .page-head .summary .figure span { color: var(--color-ink-2); }
 .ill.page-figure { position: relative; z-index: 1; width: 100%; max-width: 300px; justify-self: end; }
-/* Compact banner (the usual case): title and numbers on one short card. Full banner only when a section is empty. */
-.page-head.compact { min-height: 0; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-md); padding: var(--space-md) var(--space-lg); }
-.page-head.compact h1 { font-size: clamp(1.6rem, 2.8vw, 2.1rem); max-width: none; }
-.page-head.compact .lead { display: none; }
-.page-head.compact .page-head-text { gap: var(--space-2xs); }
-.page-head.compact .summary { margin-top: var(--space-2xs); gap: var(--space-lg); }
-.page-head.compact .figure b { font-size: var(--text-2xl); }
-.page-head.compact .ill.page-figure { width: 120px; max-width: 120px; }
-
 /* Second row of a section (Recipes: Library, Quick meals...; Plan: This week, Eating out; Community: Feed, Events...) */
 .section-nav { margin-bottom: var(--space-md); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .section-nav::-webkit-scrollbar { display: none; }
@@ -370,10 +361,8 @@ button.chip.on { background: var(--color-accent-soft); color: var(--color-ink); 
 @media (max-width: 45rem) {
   .page-head { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); padding: var(--space-lg) var(--space-md); min-height: 0; }
   .ill.page-figure { order: -1; width: min(70%, 220px); justify-self: center; }
-  .page-head.compact { grid-template-columns: minmax(0, 1fr); padding: var(--space-md); }
   .section-nav { display: flex; width: 100%; }
   .section-nav button { flex: 1 0 auto; padding-inline: 10px; font-size: var(--text-sm); }
-  .page-head.compact .ill.page-figure { display: none; }
   .tabs { display: none; }
   .topbar-inner { padding-bottom: var(--space-sm); align-items: center; }
   .trip-bar { top: 69px; }

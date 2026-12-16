@@ -44,7 +44,7 @@ export default function Community({ ctx, openHandle, openShare, openGroup, pick,
 
   return (
     <section>
-      <PageHead full={!me} title="Community" lede="See what people near you are cooking and buying. Your profile stays private until you say otherwise" figure="table" tint="fri" />
+      <PageHead title="Community" lede="See what people near you are cooking and buying. Your profile stays private until you say otherwise" figure="table" tint="fri" />
       {!me ? (
         <div className="panel">
           <h2>Set up your profile</h2>
