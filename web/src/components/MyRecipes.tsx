@@ -5,11 +5,13 @@ import { SKILL_LABEL, fmtMinutes, useTaxonomy } from "../library";
 import { tagify } from "../social";
 import RecipeEditor, { type RecipePayload } from "./RecipeEditor";
 import RecipePreview from "./RecipePreview";
+import ImportRecipe, { type ImportDraft } from "./ImportRecipe";
 
 interface Mine {
   id: number; title: string; meal_type: Meal; skill_level: string; total_minutes: number; overnight: boolean; source: string;
   author_is_me: boolean | null; updated_at: string; submission_id: number | null; submission_status: string | null;
   review_note: string | null; submitted_at: string | null; catalog_recipe_id: number | null; edited_since_submission: boolean;
+  imported: boolean; source_name: string | null; source_url: string | null; source_author: string | null;
 }
 
 // Shown to the author and stored with each submission, so we know exactly what they agreed to.
@@ -28,7 +30,9 @@ export default function MyRecipes({ ctx }: { ctx: Ctx }) {
   const tax = useTaxonomy();
   const [rows, setRows] = useState<Mine[] | null>(null);
   const [editing, setEditing] = useState<number | "new" | null>(null);
-  const [panel, setPanel] = useState<{ id: number; kind: "share" | "submit" | "view" } | null>(null);
+  const [panel, setPanel] = useState<{ id: number; kind: "share" | "submit" | "view" | "own" } | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [draft, setDraft] = useState<ImportDraft | null>(null);
 
   const load = useCallback(() => {
     supabase.rpc("my_recipes", { p_household: ctx.householdId }).then(({ data, error }) => {
@@ -38,6 +42,12 @@ export default function MyRecipes({ ctx }: { ctx: Ctx }) {
   }, [ctx]);
   useEffect(() => { load(); }, [load, ctx.version]);
 
+  if (draft) {
+    return <RecipeEditor ctx={ctx} recipeId={null} draft={draft} onDone={() => { setDraft(null); setImporting(false); load(); }} />;
+  }
+  if (importing) {
+    return <ImportRecipe onDraft={setDraft} onCancel={() => setImporting(false)} />;
+  }
   if (editing !== null) {
     return <RecipeEditor ctx={ctx} recipeId={editing === "new" ? null : editing} onDone={() => { setEditing(null); load(); }} />;
   }
@@ -58,7 +68,10 @@ export default function MyRecipes({ ctx }: { ctx: Ctx }) {
     <section className="my-recipes">
       <div className="section">
         <h2>Your household's recipes</h2>
-        <button type="button" className="primary" onClick={() => setEditing("new")}>Write a recipe</button>
+        <div className="row gap wrap">
+          <button type="button" onClick={() => setImporting(true)}>Import from a website or PDF</button>
+          <button type="button" className="primary" onClick={() => setEditing("new")}>Write a recipe</button>
+        </div>
       </div>
       <p className="hint">Only your household sees these. Share one with your followers, or submit it to the main catalog for everyone. Catalog submissions are checked by the Tote & Table team first.</p>
       {rows === null && <p className="hint">Loading…</p>}
@@ -75,6 +88,11 @@ export default function MyRecipes({ ctx }: { ctx: Ctx }) {
                   {MEAL_LABEL[r.meal_type]} · {SKILL_LABEL[r.skill_level] ?? r.skill_level} · {r.overnight ? "overnight" : fmtMinutes(r.total_minutes)}
                   {r.source === "ai" ? " · from the AI chef" : ""}
                 </div>
+                {r.imported && (
+                  <div className="small muted">Imported from {r.source_url
+                    ? <a href={r.source_url} target="_blank" rel="noreferrer">{r.source_name || r.source_url.replace(/^https?:\/\/(www\.)?/i, "").split("/")[0]}</a>
+                    : r.source_name}{r.source_author ? `, recipe by ${r.source_author}` : ""}</div>
+                )}
               </div>
               {r.submission_status && <span className={`pill status-${r.submission_status}`}>{STATUS[r.submission_status]}</span>}
               {!r.submission_status && r.catalog_recipe_id && <span className="pill status-approved">In the catalog</span>}
@@ -85,19 +103,52 @@ export default function MyRecipes({ ctx }: { ctx: Ctx }) {
             <div className="actions row gap wrap">
               <button type="button" className="sm" onClick={() => setPanel(panel?.id === r.id && panel.kind === "view" ? null : { id: r.id, kind: "view" })}>View</button>
               <button type="button" className="sm" onClick={() => setEditing(r.id)}>Edit</button>
-              <button type="button" className="sm" onClick={() => setPanel({ id: r.id, kind: "share" })}>Share with followers</button>
-              {r.submission_status === "pending"
-                ? <button type="button" className="sm ghost" onClick={() => withdraw(r.submission_id!)}>Withdraw from review</button>
-                : r.source !== "ai" && <button type="button" className="sm" onClick={() => setPanel({ id: r.id, kind: "submit" })}>{r.catalog_recipe_id ? "Submit an update" : "Submit to catalog"}</button>}
+              {r.imported
+                ? <button type="button" className="sm ghost" onClick={() => setPanel({ id: r.id, kind: "own" })}>It's my own recipe</button>
+                : <>
+                  <button type="button" className="sm" onClick={() => setPanel({ id: r.id, kind: "share" })}>Share with followers</button>
+                  {r.submission_status === "pending"
+                    ? <button type="button" className="sm ghost" onClick={() => withdraw(r.submission_id!)}>Withdraw from review</button>
+                    : r.source !== "ai" && <button type="button" className="sm" onClick={() => setPanel({ id: r.id, kind: "submit" })}>{r.catalog_recipe_id ? "Submit an update" : "Submit to catalog"}</button>}
+                </>}
               <button type="button" className="sm ghost" onClick={() => remove(r)}>Delete</button>
             </div>
             {panel?.id === r.id && panel.kind === "view" && <Preview id={r.id} tax={tax} />}
             {panel?.id === r.id && panel.kind === "share" && <SharePanel ctx={ctx} recipe={r} onDone={() => setPanel(null)} />}
             {panel?.id === r.id && panel.kind === "submit" && <SubmitPanel ctx={ctx} recipe={r} onDone={() => { setPanel(null); load(); }} />}
+            {panel?.id === r.id && panel.kind === "own" && <OwnPanel ctx={ctx} recipe={r} onDone={(changed) => { setPanel(null); if (changed) load(); }} />}
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+// Imported recipes stay in the household. Someone who imported their own recipe (from their blog,
+// or a PDF they wrote) can say so, which lets them share it like any other recipe.
+function OwnPanel({ ctx, recipe, onDone }: { ctx: Ctx; recipe: Mine; onDone: (changed: boolean) => void }) {
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function confirm() {
+    setBusy(true);
+    const { error } = await supabase.rpc("set_my_recipe_source", {
+      p_recipe: recipe.id, p_own: true,
+      p_source: { url: recipe.source_url, name: recipe.source_name, author: recipe.source_author },
+    });
+    setBusy(false);
+    if (error) return ctx.toast(errMsg(error));
+    ctx.toast("Marked as your own recipe. You can share it now");
+    onDone(true);
+  }
+  return (
+    <div className="tray">
+      <p>Imported recipes stay in your household because they're usually someone else's work. If you wrote this one yourself (say it's from your own blog or your family's recipe file), you can mark it as yours, and then share it with followers or submit it to the catalog.</p>
+      <label className="check-row"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> I wrote this recipe myself, or it's my family's. It isn't copied from someone else's website, book or magazine.</label>
+      <div className="row gap">
+        <button type="button" className="primary sm" disabled={!sure || busy} onClick={confirm}>{busy ? "Saving…" : "Mark as my own"}</button>
+        <button type="button" className="ghost sm" onClick={() => onDone(false)}>Cancel</button>
+      </div>
+    </div>
   );
 }
 

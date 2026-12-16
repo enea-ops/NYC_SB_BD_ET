@@ -678,3 +678,7 @@ main > section > .seg { align-self: flex-start; }
 .me-head { display: flex; gap: var(--space-sm); align-items: center; padding-bottom: var(--space-sm); }
 .me-panel { width: min(92vw, 320px); }
 .account-form button { align-self: flex-start; }
+
+/* Recipe import */
+.import-warnings ul { margin: var(--space-xs, 4px) 0 0; padding-left: 1.2em; }
+.import-recipe .seg { align-self: flex-start; }
