@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { Ctx } from "../App";
 import { supabase, errMsg, type RecipeMatch } from "../supabase";
 import { useTaxonomy } from "../library";
-import { HACK_CATEGORY, OFFERINGS_NOTE, useHackLookups, type RecipeHack, type Market } from "../hacks";
+import { HACK_CATEGORY, OFFERINGS_NOTE, PRODUCTS_NOTE, PRODUCT_SECTIONS, useHackLookups, useMarketProducts,
+  type RecipeHack, type Market, type MarketProduct } from "../hacks";
 import RecipeCard from "./RecipeCard";
 import RecipeEditor from "./RecipeEditor";
 import { PageHead } from "./Figure";
@@ -11,6 +12,7 @@ import { PageHead } from "./Figure";
 export default function QuickMeals({ ctx }: { ctx: Ctx }) {
   const tax = useTaxonomy();
   const look = useHackLookups();
+  const products = useMarketProducts();
   const [rows, setRows] = useState<RecipeMatch[] | null>(null);
   const [hacks, setHacks] = useState<Map<number, RecipeHack>>(new Map());
   const [market, setMarket] = useState<string | null>(null);
@@ -92,6 +94,9 @@ export default function QuickMeals({ ctx }: { ctx: Ctx }) {
       {(baseInfo || picked) && (
         <p className="hint">{baseInfo?.blurb}{baseInfo && picked?.note ? " " : ""}{picked?.note}</p>
       )}
+      {picked && (products ?? []).some((p) => p.market === picked.slug) && (
+        <ProductFinder ctx={ctx} market={picked} products={(products ?? []).filter((p) => p.market === picked.slug)} />
+      )}
       <p className="hint legend"><span className="mono">{rows === null ? "Loading" : `${list.length} meal${list.length === 1 ? "" : "s"}.`}</span> {OFFERINGS_NOTE}</p>
 
       {rows !== null && list.length === 0 && (
@@ -102,7 +107,7 @@ export default function QuickMeals({ ctx }: { ctx: Ctx }) {
           const h = hacks.get(r.id)!;
           return (
             <RecipeCard key={r.id} r={r} ctx={ctx} tax={tax} serves={ctx.cooking.servings}
-              extra={<HackStrip h={h} recipeId={r.id} ctx={ctx} marketName={marketName} market={market}
+              extra={<HackStrip h={h} recipeId={r.id} ctx={ctx} marketName={marketName} market={market} products={products ?? []}
                 baseLabel={look?.bases.find((b) => b.slug === h.base)?.label ?? h.base} />} />
           );
         })}
@@ -112,11 +117,16 @@ export default function QuickMeals({ ctx }: { ctx: Ctx }) {
 }
 
 // What makes a recipe a shortcut: the store items, where to look, and a button for the list.
-export function HackStrip({ h, recipeId, ctx, marketName, market, baseLabel }: {
+export function HackStrip({ h, recipeId, ctx, marketName, market, baseLabel, products = [] }: {
   h: RecipeHack; recipeId: number; ctx: Ctx; marketName: (s: string) => string; market: string | null; baseLabel: string;
+  products?: MarketProduct[];
 }) {
   const [tips, setTips] = useState(false);
+  // Named products that fit this meal's store items, per store
+  const fits = (m: string) => products.filter((p) => p.market === m && h.store_items.includes(p.item)).map((p) => p.product_name);
   const tipKeys = Object.keys(h.market_tips).filter((k) => !market || k === market);
+  for (const m of h.markets) if (!tipKeys.includes(m) && (!market || m === market) && fits(m).length) tipKeys.push(m);
+  const shelf = market ? fits(market) : [];
   async function addItems() {
     const { data, error } = await supabase.rpc("add_hack_items_to_list", { p_household: ctx.householdId, p_recipe: recipeId });
     if (error) return ctx.toast(errMsg(error));
@@ -129,6 +139,7 @@ export function HackStrip({ h, recipeId, ctx, marketName, market, baseLabel }: {
         <span className="pill hack">{baseLabel}</span>
         <span className="small"><b>Store-bought:</b> {h.store_items.join(", ")}</span>
       </div>
+      {shelf.length > 0 && <p className="small"><b>At {marketName(market!)}:</b> {shelf.join(", ")}</p>}
       {h.shortcut_note && <p className="small muted">{h.shortcut_note}</p>}
       <div className="row gap wrap">
         <span className="small muted">{h.markets.map(marketName).join(" · ")}</span>
@@ -137,8 +148,66 @@ export function HackStrip({ h, recipeId, ctx, marketName, market, baseLabel }: {
       </div>
       {tips && (
         <ul className="hack-tips small">
-          {tipKeys.map((k) => <li key={k}><b>{marketName(k)}:</b> {h.market_tips[k]}</li>)}
+          {tipKeys.map((k) => (
+            <li key={k}><b>{marketName(k)}:</b> {h.market_tips[k] ?? ""}
+              {k !== market && fits(k).length > 0 && <> {h.market_tips[k] ? " " : ""}<span className="muted">Look for {fits(k).join(", ")}.</span></>}
+            </li>
+          ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+// A store's named products, grouped by section, each standing for a generic item you can add to the list.
+function ProductFinder({ ctx, market, products }: { ctx: Ctx; market: Market; products: MarketProduct[] }) {
+  const [open, setOpen] = useState(false);
+  const [section, setSection] = useState<string | null>(null);
+  const [find, setFind] = useState("");
+  const f = find.trim().toLowerCase();
+  const shown = products.filter((p) => (!section || p.section === section)
+    && (!f || p.product_name.toLowerCase().includes(f) || p.item.includes(f) || (p.note ?? "").toLowerCase().includes(f)));
+  const sections = Object.keys(PRODUCT_SECTIONS).filter((s) => products.some((p) => p.section === s));
+  async function add(p: MarketProduct) {
+    const { data, error } = await supabase.rpc("add_market_product_to_list", { p_household: ctx.householdId, p_product: p.id });
+    if (error) return ctx.toast(errMsg(error));
+    ctx.toast(data ? `Added ${p.item} to your market list` : `${p.item} is already on your list`);
+    ctx.refresh();
+  }
+  return (
+    <div className="finder">
+      <div className="quick-head">
+        <h2>{market.name} finds</h2>
+        <button type="button" className="sm ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Hide products" : `Browse ${products.length} products`}
+        </button>
+      </div>
+      {open && (
+        <>
+          <p className="hint">{PRODUCTS_NOTE}</p>
+          <div className="row gap wrap">
+            <input className="grow" type="search" aria-label={`Search ${market.name} products`} placeholder="Search products" value={find} onChange={(e) => setFind(e.target.value)} />
+          </div>
+          <div className="chips" role="group" aria-label="Section">
+            <button type="button" className={!section ? "chip on" : "chip"} aria-pressed={!section} onClick={() => setSection(null)}>All</button>
+            {sections.map((s) => (
+              <button type="button" key={s} className={section === s ? "chip on" : "chip"} aria-pressed={section === s} onClick={() => setSection(s)}>{PRODUCT_SECTIONS[s]}</button>
+            ))}
+          </div>
+          <ul className="finder-list">
+            {shown.map((p) => (
+              <li key={p.id}>
+                <div>
+                  <b>{p.product_name}</b>{p.seasonal && <span className="pill">Seasonal</span>}
+                  <small>{p.note}</small>
+                  <small className="muted">Listed as {p.item}</small>
+                </div>
+                <button type="button" className="sm" onClick={() => add(p)} aria-label={`Add ${p.product_name} to market list`}>Add</button>
+              </li>
+            ))}
+            {shown.length === 0 && <li className="muted">No products match.</li>}
+          </ul>
+        </>
       )}
     </div>
   );

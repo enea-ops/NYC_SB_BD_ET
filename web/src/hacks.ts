@@ -33,3 +33,34 @@ export function useHackLookups() {
   }, []);
   return v;
 }
+
+// Store product finder (supabase/migrations/20261222000001_market_products.sql): named products a store sells,
+// each standing for a generic catalog item that our recipes use.
+export interface MarketProduct {
+  id: number; market: string; product_name: string; section: string; note: string | null; seasonal: boolean; item: string;
+}
+export const PRODUCT_SECTIONS: Record<string, string> = {
+  frozen: "Freezer", fresh_prepared: "Fresh and prepared", produce: "Produce", bakery: "Bakery", cheese: "Cheese",
+  dairy_eggs: "Dairy and eggs", dips_sauces: "Dips, sauces and dressings", meat_seafood_plant: "Meat, seafood and plant-based",
+  pantry: "Pantry", snacks_sweets: "Snacks and sweets", beverages: "Drinks",
+};
+export const PRODUCTS_NOTE =
+  "Product names are listed only to help you find a match on the shelf; descriptions are our own. Lineups change often and " +
+  "many items are seasonal. Tote & Table isn't affiliated with any store.";
+
+let productCache: Promise<MarketProduct[]> | null = null;
+
+export function useMarketProducts() {
+  const [v, setV] = useState<MarketProduct[] | null>(null);
+  useEffect(() => {
+    productCache ??= Promise.resolve(
+      supabase.from("market_products").select("id,market,product_name,section,note,seasonal,sort,ingredients(name)").order("sort"),
+    ).then(({ data, error }) => {
+      if (error) throw error;
+      return ((data ?? []) as unknown as (Omit<MarketProduct, "item"> & { ingredients: { name: string } | null })[])
+        .map(({ ingredients, ...p }) => ({ ...p, item: ingredients?.name ?? "" }));
+    });
+    productCache.then(setV).catch(() => { productCache = null; });
+  }, []);
+  return v;
+}
