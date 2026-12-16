@@ -127,6 +127,24 @@ select pg_temp.check(pg_temp.fails($q$select public.share_to_group(pg_temp.id('p
 select pg_temp.as_user('b');
 select pg_temp.check(pg_temp.fails($q$select public.invite_to_group(pg_temp.id('g'), 'dee')$q$), 'members also invite only people they know');
 
+-- ---------------------------------------------------------------- households (several per person)
+-- Ann starts a second kitchen and Dee joins it with the code: sharing any household counts,
+-- not just the one Ann is looking at. Leaving the household ends that link.
+select pg_temp.as_user('a');
+insert into ids values ('h2', public.create_household('Ann''s weekend place')::text);
+select pg_temp.check(pg_temp.fails($q$select public.invite_to_group(pg_temp.id('g'), 'dee')$q$), 'before sharing a household, Dee is a stranger');
+insert into ids select 'h2code', invite_code from public.households where id = pg_temp.id('h2');
+select public.switch_household((select id from public.my_households() where not is_current limit 1));
+select pg_temp.as_user('d');
+select public.join_household((select v from ids where k = 'h2code'));
+select pg_temp.as_user('a');
+select pg_temp.check(public.invite_to_group(pg_temp.id('g'), 'dee') = 'invited', 'someone in any of your households can be invited, even one you are not looking at');
+select public.remove_from_group(pg_temp.id('g'), 'dee');
+select pg_temp.as_user('d');
+select public.leave_household(pg_temp.id('h2'));
+select pg_temp.as_user('a');
+select pg_temp.check(pg_temp.fails($q$select public.invite_to_group(pg_temp.id('g'), 'dee')$q$), 'after they leave the household, they are a stranger again');
+
 -- ---------------------------------------------------------------- events
 select pg_temp.as_user('a');
 insert into public.events(title, starts_at) values ('Soup night', now() + interval '3 days');

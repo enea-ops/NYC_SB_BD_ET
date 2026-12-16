@@ -6,12 +6,14 @@ import { tagify } from "../social";
 import RecipeEditor, { type RecipePayload } from "./RecipeEditor";
 import RecipePreview from "./RecipePreview";
 import ImportRecipe, { type ImportDraft } from "./ImportRecipe";
+import Who from "./Who";
 
 interface Mine {
   id: number; title: string; meal_type: Meal; skill_level: string; total_minutes: number; overnight: boolean; source: string;
   author_is_me: boolean | null; updated_at: string; submission_id: number | null; submission_status: string | null;
   review_note: string | null; submitted_at: string | null; catalog_recipe_id: number | null; edited_since_submission: boolean;
   imported: boolean; source_name: string | null; source_url: string | null; source_author: string | null;
+  added_by: string | null;
 }
 
 // Shown to the author and stored with each submission, so we know exactly what they agreed to.
@@ -73,7 +75,7 @@ export default function MyRecipes({ ctx }: { ctx: Ctx }) {
           <button type="button" className="primary" onClick={() => setEditing("new")}>Write a recipe</button>
         </div>
       </div>
-      <p className="hint">Only your household sees these. Share one with your followers, or submit it to the main catalog for everyone. Catalog submissions are checked by the Tote & Table team first.</p>
+      <p className="hint">Everyone in your household sees and can cook these{ctx.people.length > 1 ? ", and the initials show who added each one" : ""}. Nobody else does. Share one with your followers, or submit it to the main catalog for everyone. Catalog submissions are checked by the Tote & Table team first.</p>
       {rows === null && <p className="hint">Loading…</p>}
       {rows?.length === 0 && (
         <div className="empty"><p>No recipes of your own yet. Write down a family favorite, and it will show up in your recipe matches alongside the library.</p></div>
@@ -83,7 +85,7 @@ export default function MyRecipes({ ctx }: { ctx: Ctx }) {
           <li key={r.id} className="panel mine-row">
             <div className="row gap wrap">
               <div className="grow">
-                <b>{r.title}</b>
+                <b>{r.title}</b><Who people={ctx.people} id={r.added_by} verb={r.imported ? "Imported" : "Added"} />
                 <div className="small muted mono">
                   {MEAL_LABEL[r.meal_type]} · {SKILL_LABEL[r.skill_level] ?? r.skill_level} · {r.overnight ? "overnight" : fmtMinutes(r.total_minutes)}
                   {r.source === "ai" ? " · from the AI chef" : ""}
