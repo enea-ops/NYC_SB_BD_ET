@@ -271,8 +271,6 @@ button.chip.on { background: var(--color-accent-soft); color: var(--color-ink); 
 .ready-text { color: var(--color-accent-deep); font-weight: 500; }
 .bar { display: flex; height: 10px; border-radius: var(--radius-pill); overflow: hidden; background: var(--color-paper-3); }
 .bar-pantry { background: var(--color-accent); } .bar-list { background: var(--color-accent-soft); }
-.plan-form { display: flex; gap: var(--space-xs); flex-wrap: wrap; padding: var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-2); box-shadow: inset 0 0 0 1px var(--color-rule); }
-.plan-form select { text-transform: capitalize; }
 .cook-form { display: grid; gap: var(--space-xs); padding: var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-2); box-shadow: inset 0 0 0 1px var(--color-rule); }
 .cook-row { display: flex; gap: var(--space-xs); align-items: center; flex-wrap: wrap; }
 .cook-row .amount { width: 9em; }
@@ -682,3 +680,30 @@ main > section > .seg { align-self: flex-start; }
 /* Recipe import */
 .import-warnings ul { margin: var(--space-xs, 4px) 0 0; padding-left: 1.2em; }
 .import-recipe .seg { align-self: flex-start; }
+
+/* ---------- meal plan: tray and drag and drop ---------- */
+.plan-tray { display: flex; flex-direction: column; gap: var(--space-xs); margin: var(--space-sm) 0; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-card); background: var(--color-paper-2); box-shadow: inset 0 0 0 1px var(--color-rule); }
+.plan-tray-head { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; min-height: 32px; }
+.plan-tray-head h2 { font-size: var(--text-lg); margin-right: auto; }
+.plan-tray-head h2 small { font: 400 var(--text-sm) var(--font-outlier); color: var(--color-muted); }
+.plan-tray .hint { margin: 0; }
+.plan-tray-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: var(--space-xs); }
+.plan-tray-list .planned { margin-top: 0; }
+.planned[role="button"] { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.planned[role="button"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.planned-title { display: flex; align-items: flex-start; gap: var(--space-2xs); }
+.planned select.sm { min-height: 24px; padding: 0 var(--space-2xs); font-size: var(--text-xs); }
+/* six dots: the grip. Dragging from it starts right away on touch, without the hold. */
+.grip { flex: none; width: 10px; height: 16px; margin: 1px 2px 0 -2px; padding: 4px; box-sizing: content-box; margin-block: -3px; touch-action: none; cursor: grab; opacity: 0.45;
+  background: radial-gradient(circle, var(--color-ink) 1.2px, transparent 1.6px) 0 0 / 5px 5.33px; background-origin: content-box; background-clip: content-box; }
+.planned.lifted { opacity: 0.35; }
+.planned.picked { box-shadow: 0 0 0 2px var(--color-accent), 0 1px 2px color-mix(in oklab, var(--color-ink) 12%, transparent); }
+.drop-ok { outline: 1.5px dashed color-mix(in oklab, var(--color-accent) 70%, transparent); outline-offset: -2px; border-radius: 8px; transition: background var(--dur-short) var(--ease-out); }
+.slot.drop-ok { padding-inline: var(--space-2xs); }
+.drop-over { background: color-mix(in oklab, var(--color-accent) 16%, transparent); outline-style: solid; }
+.slot-put { display: block; width: 100%; min-height: 36px; margin-top: var(--space-2xs); border: 1.5px dashed var(--color-accent); background: color-mix(in oklab, var(--surface) 70%, transparent); color: var(--color-accent-deep); font-size: var(--text-xs); box-shadow: none; }
+.plan-dragging, .plan-dragging * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: var(--z-toast); pointer-events: none; margin: -22px 0 0 -24px; max-width: 220px; padding: var(--space-xs) var(--space-sm); border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1.5px var(--color-accent), var(--shadow-lift); font-size: var(--text-sm); font-weight: 500; rotate: -2deg; }
+@media (max-width: 45rem) {
+  .plan-tray-list { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(180px, 72%); overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: var(--space-2xs); }
+}
