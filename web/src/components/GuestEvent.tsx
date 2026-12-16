@@ -1,0 +1,175 @@
+import { useCallback, useEffect, useState } from "react";
+import { supabase, errMsg } from "../supabase";
+import { icsFor } from "../social";
+import { COURSES, RSVP_LABEL } from "./Events";
+
+// The page behind an emailed invite link (…/?invite=<token>). Works without an account: see the
+// event, answer, and sign up for dishes by name. Joining the app moves all of it into the account.
+interface GuestDish { id: string; label: string; course: string; recipe_title: string | null; taken: boolean; by: string | null; mine: boolean }
+interface GuestView {
+  id: string; kind: "potluck" | "party"; title: string; starts_at: string; details: string | null; neighborhood_label: string | null;
+  host: { handle: string; display_name: string | null }; is_past: boolean; going: number;
+  me: { name: string | null; suggested_name: string; rsvp: string; joined: boolean; joined_me: boolean };
+  dishes: GuestDish[];
+}
+
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+export default function GuestEvent({ token, signedIn, onJoin, onAccept }: {
+  token: string; signedIn: boolean; onJoin: (title: string) => void; onAccept: () => void;
+}) {
+  const [ev, setEv] = useState<GuestView | null | undefined>(undefined);
+  const [name, setName] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
+  const [label, setLabel] = useState("");
+  const [course, setCourse] = useState("side");
+
+  const say = (m: string) => { setToast(m); window.setTimeout(() => setToast(null), 3500); };
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc("guest_event", { p_token: token });
+    if (error) { setEv(null); return; }
+    const v = data as GuestView | null;
+    setEv(v);
+    if (v) setName((n) => n || v.me.name || "");
+  }, [token]);
+  useEffect(() => { load(); }, [load]);
+
+  if (ev === undefined) return <Shell><p className="muted">Loading your invite…</p></Shell>;
+  if (ev === null) return (
+    <Shell>
+      <div className="empty"><p>This invite link isn't valid anymore. The host may have cancelled the event or removed the invite. Ask them for a new link.</p>
+        <a className="button" href={window.location.pathname}>Go to Tote &amp; Table</a></div>
+    </Shell>
+  );
+
+  const host = ev.host.display_name || "@" + ev.host.handle;
+  const locked = ev.me.joined || ev.is_past;
+  const who = name.trim() || null;
+
+  async function act(fn: () => PromiseLike<{ error: unknown; data?: unknown }>, ok?: string) {
+    const { error } = await fn();
+    if (error) { say(errMsg(error)); return false; }
+    if (ok) say(ok);
+    await load();
+    return true;
+  }
+  const rsvp = (v: string) => {
+    if (!who) { say("Add your name first, so the host knows who's answering"); return; }
+    act(() => supabase.rpc("guest_rsvp", { p_token: token, p_rsvp: v, p_name: who }),
+      v === "going" ? `Great, ${host} knows you're coming` : v === "maybe" ? "Saved as maybe" : `${host} knows you can't make it`);
+  };
+  async function claim(d: GuestDish) {
+    if (!who) { say("Add your name first, so everyone knows who's bringing it"); return; }
+    const { data, error } = await supabase.rpc("guest_claim_dish", { p_token: token, p_dish: d.id, p_name: who });
+    if (error) return say(errMsg(error));
+    say(data ? `You're bringing: ${d.label}` : "Someone just claimed that one");
+    load();
+  }
+  async function addDish(e: React.FormEvent) {
+    e.preventDefault();
+    if (!who) return say("Add your name first, so everyone knows who's bringing it");
+    if (!label.trim()) return say("Name the dish");
+    if (await act(() => supabase.rpc("guest_add_dish", { p_token: token, p_label: label.trim(), p_course: course, p_name: who }), `You're bringing: ${label.trim()}`)) setLabel("");
+  }
+
+  const open = ev.dishes.filter((d) => !d.taken).length;
+  return (
+    <Shell>
+      <div className="col gap-lg guest-event">
+        <header className={`page-head tint-${ev.kind === "potluck" ? "wed" : "sun"} event-head`}>
+          <div className="page-head-text">
+            <p className="pill">{ev.kind === "potluck" ? "Potluck" : "Party"}</p>
+            <h1>{ev.title}</h1>
+            <p className="lead">{fmtWhen(ev.starts_at)}{ev.neighborhood_label ? ` · ${ev.neighborhood_label}` : ""}</p>
+            <p className="small">Hosted by {host} · {ev.going} going</p>
+            <div className="actions"><button type="button" className="sm" onClick={() => icsFor({ ...ev })}>Add to my calendar</button></div>
+          </div>
+        </header>
+
+        {ev.me.joined ? (
+          <div className="panel">
+            <h2>{ev.me.joined_me ? "You're on the guest list in the app" : "This invite is linked to an account"}</h2>
+            <p className="muted small">{ev.me.joined_me ? "Your answer and dishes moved to your account." : "Sign in with that account to see the event, the guest list and the chat."}</p>
+            {signedIn && ev.me.joined_me ? <button type="button" className="primary" onClick={onAccept}>Open the event</button>
+              : !signedIn && <button type="button" className="primary" onClick={() => onJoin(ev.title)}>Sign in</button>}
+          </div>
+        ) : ev.is_past ? (
+          <div className="panel"><p className="muted">This event is over. Thanks for coming!</p></div>
+        ) : (
+          <div className="panel rsvp">
+            <h2>Are you coming?</h2>
+            <label className="field">Your name<input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={ev.me.suggested_name} autoComplete="name" /></label>
+            <div className="chips" role="group" aria-label="RSVP">
+              {(["going", "maybe", "declined"] as const).map((v) => <button type="button" key={v} className={ev.me.rsvp === v ? "chip on" : "chip"} aria-pressed={ev.me.rsvp === v} onClick={() => rsvp(v)}>{RSVP_LABEL[v]}</button>)}
+            </div>
+            <p className="hint">{host} and the other guests see your name and answer. Nobody sees your email address.</p>
+          </div>
+        )}
+
+        {ev.details && <div className="panel"><h2>Details</h2><p className="pre">{ev.details}</p></div>}
+
+        {(ev.kind === "potluck" || ev.dishes.length > 0) && (
+          <div className="panel dishes">
+            <div className="panel-head"><h2>{ev.kind === "potluck" ? "Who's bringing what" : "Menu"}</h2><small>{open} open · {ev.dishes.length - open} claimed</small></div>
+            {ev.dishes.length === 0 && <p className="muted small">Nothing on the sheet yet.</p>}
+            {COURSES.map(([c, title]) => {
+              const list = ev.dishes.filter((d) => d.course === c);
+              if (!list.length) return null;
+              return (
+                <div key={c} className="list-group">
+                  <h3>{title}</h3>
+                  {list.map((d) => (
+                    <div key={d.id} className={`list-row dish ${d.taken ? "taken" : ""}`}>
+                      <div className="grow">
+                        <span className="dish-name">{d.label}</span>
+                        {d.recipe_title && d.recipe_title !== d.label && <small>{d.recipe_title}</small>}
+                        <div className="small muted">{d.mine ? "You're bringing this" : d.taken ? `${d.by ?? "Someone"} is bringing this` : "Open"}</div>
+                      </div>
+                      {!locked && !d.taken && <button type="button" className="sm primary" onClick={() => claim(d)}>I'll bring it</button>}
+                      {!locked && d.mine && <button type="button" className="sm ghost" onClick={() => act(() => supabase.rpc("guest_unclaim_dish", { p_token: token, p_dish: d.id }))}>Drop</button>}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+            {!locked && ev.kind === "potluck" && (
+              <form className="col dish-form" onSubmit={addDish}>
+                <h3>Bringing something else?</h3>
+                <div className="row gap wrap">
+                  <input className="grow" aria-label="Dish" placeholder="Dish or item" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
+                  <select aria-label="Course" value={course} onChange={(e) => setCourse(e.target.value)}>{COURSES.map(([c, t]) => <option key={c} value={c}>{t}</option>)}</select>
+                  <button type="submit" className="sm">Add</button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+
+        {!ev.me.joined && (
+          <div className="panel join-card">
+            <h2>Want the chat and the guest list?</h2>
+            <p>Join Tote &amp; Table for free. This event, your answer and your dishes come with you, and you can put what you're bringing straight on a market list.</p>
+            {signedIn
+              ? <button type="button" className="primary" onClick={onAccept}>Add to my events</button>
+              : <button type="button" className="primary" onClick={() => onJoin(ev.title)}>Create an account</button>}
+            <p className="hint">No account needed to come. This link is just for you, so please don't share it.</p>
+          </div>
+        )}
+      </div>
+      {toast && <div className="toast" role="status">{toast}</div>}
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="app guest">
+      <header className="topbar">
+        <div className="topbar-inner container">
+          <div className="brand"><span className="wordmark">Tote &amp; Table</span><span className="tag">You're invited</span></div>
+        </div>
+      </header>
+      <main className="container">{children}</main>
+    </div>
+  );
+}
