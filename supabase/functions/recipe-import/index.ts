@@ -7,6 +7,11 @@
 //   { action: "url", url }                  -> reads schema.org Recipe data on the page if it has it,
 //                                              otherwise the page text, then tidies it with Claude
 //   { action: "pdf", file_name, pdf_base64 } -> Claude reads the PDF
+//   { action: "text", text, url? }          -> Claude reads recipe text the person pasted
+//
+// Many recipe sites turn away requests from cloud servers. When a site refuses us, Claude's own
+// web fetch tool (run by Anthropic) reads the page instead, and if that fails too the person is
+// asked to paste the recipe or save the page as a PDF.
 //
 // Runs on Supabase Edge Functions; calls Claude with the ANTHROPIC_API_KEY secret.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -28,6 +33,9 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 class UserError extends Error {}
+// The site answered but wouldn't give us the page (bot wall, sign-in, rate limit) or we couldn't connect.
+class BlockedError extends Error {}
+const MAX_PASTE_CHARS = 40_000;
 
 // ---------------------------------------------------------------------------------------------
 // Fetching a page safely: http(s) only, public addresses only, redirects re-checked, size capped.
@@ -72,6 +80,14 @@ export async function checkUrl(raw: string): Promise<URL> {
   return u;
 }
 
+// For a link the person typed next to pasted text: we never fetch it, so only its shape matters.
+async function checkUrlShape(raw: string): Promise<URL> {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { throw new UserError("That link doesn't look right. Paste the full link, starting with https://"); }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new UserError("The link must start with http:// or https://");
+  return u;
+}
+
 async function readCapped(res: Response, max: number): Promise<Uint8Array> {
   const len = Number(res.headers.get("content-length") ?? 0);
   if (len > max) throw new UserError("That page or file is too big to import");
@@ -101,22 +117,25 @@ async function fetchPage(raw: string) {
         redirect: "manual",
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; ToteAndTable-RecipeImport/1.0; personal recipe box)",
-          "Accept": "text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.5",
-          "Accept-Language": "en-US,en;q=0.8",
+          // A person asked for this one page, so read it the way their browser would.
+          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
+          "Upgrade-Insecure-Requests": "1",
+          "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none", "Sec-Fetch-User": "?1",
         },
       });
     } catch {
-      throw new UserError("We couldn't reach that website. Check the link, or save the page as a PDF and import that");
+      throw new BlockedError("unreachable");
     }
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       await res.body?.cancel();
       url = await checkUrl(new URL(res.headers.get("location")!, url).toString());
       continue;
     }
-    if (res.status === 401 || res.status === 403) {
+    if ([401, 403, 406, 429, 451, 503].includes(res.status)) {
       await res.body?.cancel();
-      throw new UserError("That website didn't let us read the page (it may need a sign-in or block apps). Save the page as a PDF and import that instead");
+      throw new BlockedError(String(res.status));
     }
     if (!res.ok) { await res.body?.cancel(); throw new UserError(`That website answered with an error (${res.status}). Check the link`); }
     const type = (res.headers.get("content-type") ?? "").toLowerCase();
@@ -126,7 +145,12 @@ async function fetchPage(raw: string) {
       throw new UserError("That link isn't a web page or a PDF");
     }
     const bytes = await readCapped(res, MAX_PAGE_BYTES);
-    return { url, kind: "html" as const, html: new TextDecoder().decode(bytes) };
+    const html = new TextDecoder().decode(bytes);
+    // Bot walls often answer 200 with a challenge page instead of the recipe.
+    if (!jsonLdRecipe(html) && /cf-browser-verification|challenge-platform|captcha|access denied|are you a robot|enable javascript and cookies/i.test(html.slice(0, 20000))) {
+      throw new BlockedError("challenge");
+    }
+    return { url, kind: "html" as const, html };
   }
   throw new UserError("That link redirects too many times");
 }
@@ -277,6 +301,36 @@ async function askClaude(content: Anthropic.ContentBlockParam[], schema: object)
   return JSON.parse(text);
 }
 
+// When a site won't serve us, Claude's web fetch tool reads the page and writes the recipe out as
+// plain text, which then goes through askClaude like any page text. Returns "" if it can't.
+async function readViaWebFetch(url: string): Promise<string> {
+  const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
+  const tools = [{ type: "web_fetch_20260318", name: "web_fetch", max_uses: 2, max_content_tokens: 60000 }];
+  const messages: any[] = [{
+    role: "user",
+    content: `Open ${url} with the web_fetch tool. Then write out the recipe on that page as plain text for the person who asked to save it: the title, the author and site if shown, servings, prep and cook times, every ingredient line as written, and every step in order. Leave out ads, comments and stories. If the page can't be opened or has no recipe, reply with exactly NO_RECIPE.`,
+  }];
+  let container: string | undefined;
+  for (let turn = 0; turn < 4; turn++) {
+    const res: any = await client.beta.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low" },
+      tools,
+      messages,
+      ...(container ? { container } : {}),
+    } as any);
+    if (res.container?.id) container = res.container.id;
+    if (res.stop_reason === "pause_turn") { messages.push({ role: "assistant", content: res.content }); continue; }
+    if (res.stop_reason === "refusal") return "";
+    const text = res.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("").trim();
+    return !text || /NO_RECIPE/.test(text) ? "" : text.slice(0, MAX_PASTE_CHARS);
+  }
+  return "";
+}
+
 // ---------------------------------------------------------------------------------------------
 // Without the AI: a plain mapping of schema.org Recipe data, so a well-marked page still imports.
 // ---------------------------------------------------------------------------------------------
@@ -373,7 +427,7 @@ Deno.serve(async (req) => {
     const warnings: string[] = [];
     let draft: any;
     let source = { url: null as string | null, name: null as string | null, author: null as string | null };
-    let method: "recipe-data" | "page-text" | "pdf";
+    let method: "recipe-data" | "page-text" | "pdf" = "page-text";
 
     const readPdf = async (bytes: Uint8Array, label: string) => {
       if (!isPdf(bytes)) throw new UserError("That file isn't a PDF");
@@ -385,12 +439,32 @@ Deno.serve(async (req) => {
     };
 
     if (body.action === "url") {
-      const page = await fetchPage(String(body.url ?? ""));
-      source.url = page.url.toString();
-      if (page.kind === "pdf") {
+      let page: Awaited<ReturnType<typeof fetchPage>> | null = null;
+      try {
+        page = await fetchPage(String(body.url ?? ""));
+      } catch (e) {
+        if (!(e instanceof BlockedError)) throw e;
+        console.log("site refused the direct read", e.message);
+      }
+      if (!page) {
+        // The site turned us away: try Claude's web fetch, which the link already passed checkUrl for.
+        const url = (await checkUrl(String(body.url ?? ""))).toString();
+        source.url = url;
+        source.name = new URL(url).hostname.replace(/^www\./, "");
+        const text = hasAI ? await readViaWebFetch(url).catch((e) => { console.error("web fetch failed", e); return ""; }) : "";
+        if (!text) {
+          throw new UserError("That website doesn't let apps read its pages. Copy the recipe from the page and use \"Paste the recipe\", or save the page as a PDF and import that");
+        }
+        method = "page-text";
+        draft = await askClaude([{ type: "text", text: `Recipe from ${url}, as read from the page:\n\n${text}` }], schema);
+        if (draft.source_name) source.name = draft.source_name;
+        warnings.push("This site blocks apps, so the recipe was read another way. Check it against the original.");
+      } else if (page.kind === "pdf") {
+        source.url = page.url.toString();
         method = "pdf";
         draft = await readPdf(page.bytes, page.url.pathname.split("/").pop() || "linked file");
       } else {
+        source.url = page.url.toString();
         const site = meta(page.html, "og:site_name") || page.url.hostname.replace(/^www\./, "");
         source.name = site;
         const ld = jsonLdRecipe(page.html);
@@ -416,6 +490,15 @@ Deno.serve(async (req) => {
         // The site name from the page beats the model's guess.
         if (draft.source_name && !meta(page.html, "og:site_name")) source.name = draft.source_name;
       }
+    } else if (body.action === "text") {
+      const text = String(body.text ?? "").trim();
+      if (text.length < 40) throw new UserError("Paste the whole recipe: the ingredients and the steps");
+      if (text.length > MAX_PASTE_CHARS) throw new UserError("That's too much text. Paste just the recipe");
+      if (!hasAI) throw new UserError("Reading pasted text needs the AI, which isn't set up yet");
+      if (body.url) source.url = (await checkUrlShape(String(body.url))).toString();
+      method = "page-text";
+      draft = await askClaude([{ type: "text", text: `Recipe text the person pasted${source.url ? ` (copied from ${source.url})` : ""}:\n\n${text}` }], schema);
+      source.name = draft.source_name || (source.url ? new URL(source.url).hostname.replace(/^www\./, "") : null);
     } else if (body.action === "pdf") {
       const b64 = String(body.pdf_base64 ?? "");
       if (!b64) throw new UserError("Pick a PDF to import");
@@ -433,7 +516,7 @@ Deno.serve(async (req) => {
     if (!draft?.found || !(draft.ingredients?.length) || !(draft.steps?.length)) {
       throw new UserError(method === "pdf"
         ? "We couldn't find a recipe in that PDF. If it's a scan or photo, the text may be too hard to read"
-        : "We couldn't find a recipe on that page. If the recipe is there, save the page as a PDF and import that");
+        : "We couldn't find a recipe on that page. If the recipe is there, copy it and use \"Paste the recipe\", or save the page as a PDF");
     }
     source.author = draft.author ? String(draft.author).slice(0, 120) : null;
     source.name = source.name ? String(source.name).slice(0, 120) : null;
