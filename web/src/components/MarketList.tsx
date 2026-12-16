@@ -162,6 +162,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
 
       {mode === "list" && (
         <div className="col gap no-print">
+          <AddItem ctx={ctx} placeholder="Type anything to add, e.g. spinach" onAdd={add} />
           <div className="people">
             <span>Shopping for</span>
             <Stepper value={people} min={1} max={24} onChange={setPeople} label="people" />
@@ -175,8 +176,13 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
           </div>
           {panel === "quick" && <QuickStart ctx={ctx} people={people} kids={Math.min(kids, people)} onList={new Set(items.map((i) => i.ingredients.name))} onDone={() => setPanel(null)} />}
           {panel === "chef" && <div className="panel"><ChefPanel ctx={ctx} focus="list" people={people} /></div>}
-          <AddItem ctx={ctx} placeholder="Add anything, e.g. spinach" onAdd={add} />
           <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry. Tap Fridge, Freezer or Counter under an item for tips on keeping it fresh.</p>
+        </div>
+      )}
+
+      {mode !== "list" && (
+        <div className="no-print trip-add">
+          <AddItem ctx={ctx} compact placeholder={mode === "store" ? "Forgot something? Type it to add" : "Type anything to add, e.g. spinach"} onAdd={add} />
         </div>
       )}
 
