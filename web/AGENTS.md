@@ -18,7 +18,7 @@ Project-specific guidance for AI coding agents.
   back to browser defaults so the theme's prose type doesn't restyle old
   screens. Wiring the theme changed no pixels on any existing screen.
 - Screens moved to Astryx so far: the Pantry item list (rows in a Card/List,
-  Used/Tossed buttons, Edit in a MoreMenu). Everything else is still Dose CSS.
+  Edit/Used/Tossed as ghost buttons). Everything else is still Dose CSS.
 - Do not rewrite other screens to follow the Astryx rules below (no div, no
   className, no CSS files) unless the person asks for that screen. New Astryx
   code should follow them and use theme tokens, never raw hex/px.

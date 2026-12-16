@@ -4,7 +4,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Heading";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
@@ -212,7 +211,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
 }
 
 // One pantry item as a row: name, then amount and aisle in the Dose label mono,
-// then where it keeps and the two everyday actions. Edit lives in the row menu.
+// then where it keeps, with Edit, Used and Tossed at the end of the row.
 function PantryRow({ ctx, item: i, staple, onUse, onSave }: {
   ctx: Ctx; item: PantryItem; staple: boolean;
   onUse: (i: PantryItem, left: string | null, how: "used" | "tossed") => Promise<void>;
@@ -253,9 +252,7 @@ function PantryRow({ ctx, item: i, staple, onUse, onSave }: {
         <HStack gap={1} vAlign="center">
           <Button label={`Used ${name}`} variant="ghost" size="sm" onClick={used}>Used</Button>
           <Button label={`Tossed ${name}`} variant="ghost" size="sm" onClick={() => onUse(i, null, "tossed")}>Tossed</Button>
-          <MoreMenu label={`More for ${name}`} size="sm" alignment="end" items={[
-            { label: mode === "edit" ? "Close edit" : "Edit name, amount or staple", onClick: () => setMode(mode === "edit" ? null : "edit") },
-          ]} />
+          <Button label={`Edit ${name}`} variant="ghost" size="sm" onClick={() => setMode(mode === "edit" ? null : "edit")}>Edit</Button>
         </HStack>
       }
     />
