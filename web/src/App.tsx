@@ -16,6 +16,8 @@ import type { OutDraft } from "./eatingOut";
 import Notifications from "./components/Notifications";
 import Onboarding from "./components/Onboarding";
 import Tour from "./components/Tour";
+import ProfileMenu, { type AccountSection, type Me } from "./components/ProfileMenu";
+import Account from "./components/Account";
 import { useCookingProfile, DEFAULT_PROFILE, type CookingProfile } from "./profile";
 
 const TABS = [
@@ -29,7 +31,8 @@ const TABS = [
   { id: "events", label: "Events" },
   { id: "home", label: "Household" },
 ] as const;
-type Tab = (typeof TABS)[number]["id"];
+// "account" is the profile page behind the avatar next to the bell; it has no tab of its own.
+type Tab = (typeof TABS)[number]["id"] | "account";
 
 export interface Ctx {
   householdId: string;
@@ -74,6 +77,9 @@ export default function App() {
   const [cookFor, setCookFor] = useState<CookFor | null>(null);
   const [outDraft, setOutDraft] = useState<OutDraft | null>(null);
   const clearOutDraft = useCallback(() => setOutDraft(null), []);
+  const [accountSection, setAccountSection] = useState<AccountSection>("profile");
+  const [me, setMe] = useState<Me>({ email: null, handle: null, name: null });
+  const [meTick, setMeTick] = useState(0);
   const [recovering, setRecovering] = useState(() => /type=recovery/.test(window.location.hash));
 
   useEffect(() => {
@@ -124,6 +130,13 @@ export default function App() {
     return () => { supabase.removeChannel(ch); };
   }, [householdId]);
 
+  // Who is signed in, for the avatar next to the bell.
+  useEffect(() => {
+    if (!session) return;
+    supabase.from("profiles").select("handle,display_name").eq("user_id", session.user.id).maybeSingle()
+      .then(({ data }) => setMe({ email: session.user.email ?? null, handle: data?.handle ?? null, name: data?.display_name ?? null }));
+  }, [session, meTick]);
+
   const toast = useCallback((m: string) => {
     setToastMsg(m);
     window.clearTimeout((toast as unknown as { t?: number }).t);
@@ -141,7 +154,7 @@ export default function App() {
   if (!householdId) return <div className="splash">Setting up your kitchen…</div>;
 
   const cooking = profile ?? DEFAULT_PROFILE;
-  // Anyone can reopen setup from Household.
+  // Anyone can reopen setup from their profile page.
   const showSetup = setupOpen;
   const hasNeeds = cooking.avoid_allergens.length + cooking.diets.length > 0;
   const ctx: Ctx = {
@@ -164,6 +177,7 @@ export default function App() {
               else if (t.event) { setOpenEvent(t.event); setTab("events"); }
               else { setOpenHandle(t.handle ?? null); setTab("social"); }
             }} />
+            <ProfileMenu me={me} onOpen={(s) => { setAccountSection(s); goTab("account"); }} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
           </div>
         </div>
         <nav className="tabs container" aria-label="Sections">
@@ -183,7 +197,11 @@ export default function App() {
         {tab === "chef" && <AIChef ctx={ctx} />}
         {tab === "social" && <Community ctx={ctx} openHandle={openHandle} />}
         {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
-        {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} onSetup={() => setSetupOpen(true)} />}
+        {tab === "home" && <Household ctx={ctx} onJoined={loadHousehold} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
+        {tab === "account" && (
+          <Account ctx={ctx} section={accountSection} setSection={setAccountSection} onSaved={() => setMeTick((n) => n + 1)}
+            onSetup={() => setSetupOpen(true)} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
+        )}
       </main>
       {showSetup && profile !== undefined && (
         <Onboarding ctx={ctx} profile={cooking} save={saveCooking} onDone={(tour) => {

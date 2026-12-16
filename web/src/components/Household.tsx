@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import type { Ctx } from "../App";
 import { supabase, errMsg } from "../supabase";
 import { PageHead } from "./Figure";
-import CookingSettings from "./CookingSettings";
+import { Diners } from "./CookingSettings";
 
-export default function Household({ ctx, onJoined, onSetup }: { ctx: Ctx; onJoined: () => void; onSetup: () => void }) {
+export default function Household({ ctx, onJoined, onAccount }: { ctx: Ctx; onJoined: () => void; onAccount: () => void }) {
   const [house, setHouse] = useState<{ name: string; invite_code: string } | null>(null);
   const [members, setMembers] = useState<{ display_name: string | null; user_id: string }[]>([]);
   const [code, setCode] = useState("");
@@ -56,11 +56,15 @@ export default function Household({ ctx, onJoined, onSetup }: { ctx: Ctx; onJoin
         </form>
         <hr />
         {me && <p className="muted small">Signed in as {me}</p>}
-        <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        <p className="muted small">Your own cooking level, allergies, public profile, email and password are on your profile, the round button next to the bell.</p>
+        <div className="row gap wrap">
+          <button type="button" className="sm" onClick={onAccount}>Edit your profile</button>
+          <button type="button" className="sm ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        </div>
       </div>
       </div>
       <div className="two-col">
-        <CookingSettings ctx={ctx} onSetup={onSetup} />
+        <Diners ctx={ctx} />
       </div>
     </section>
   );

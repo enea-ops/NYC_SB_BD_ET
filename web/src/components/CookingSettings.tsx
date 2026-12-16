@@ -8,7 +8,7 @@ import { SkillPicker, Stepper, StaplesPicker } from "./Onboarding";
 
 interface Diner { id: string; name: string; avoid_allergens: string[]; diets: string[] }
 
-/** Household tab: your cooking level, table size and needs, plus people without an account. */
+/** Your cooking level, table size and needs. Lives on the profile page (the avatar next to the bell). */
 export default function CookingSettings({ ctx, onSetup }: { ctx: Ctx; onSetup: () => void }) {
   const c = ctx.cooking;
   const tax = useTaxonomy();
@@ -42,12 +42,12 @@ export default function CookingSettings({ ctx, onSetup }: { ctx: Ctx; onSetup: (
         </div>
         {staples && <div className="inset"><StaplesPicker ctx={ctx} onDone={() => setStaples(false)} /></div>}
       </div>
-      <Diners ctx={ctx} />
     </>
   );
 }
 
-function Diners({ ctx }: { ctx: Ctx }) {
+/** Household tab: people at your table who have no account. */
+export function Diners({ ctx }: { ctx: Ctx }) {
   const tax = useTaxonomy();
   const [list, setList] = useState<Diner[]>([]);
   const [editing, setEditing] = useState<Diner | null>(null);

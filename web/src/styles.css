@@ -628,3 +628,10 @@ main > section > .seg { align-self: flex-start; }
 .pack-meals { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-md); font-size: var(--text-sm); }
 .pack-meals h4 { font-size: var(--text-sm); margin-bottom: var(--space-2xs); }
 .pack-meals ul { margin: 0; padding-left: 1.1em; }
+
+/* Avatar next to the bell: your profile, cooking needs and account */
+.me-btn { min-height: 40px; width: 40px; padding: 0; display: grid; place-items: center; border-radius: var(--radius-pill); }
+.me-btn .avatar { width: 30px; height: 30px; }
+.me-head { display: flex; gap: var(--space-sm); align-items: center; padding-bottom: var(--space-sm); }
+.me-panel { width: min(92vw, 320px); }
+.account-form button { align-self: flex-start; }
