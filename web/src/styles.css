@@ -271,6 +271,12 @@ button.chip.on { background: var(--color-accent-soft); color: var(--color-ink); 
 .bar-pantry { background: var(--color-accent); } .bar-list { background: var(--color-accent-soft); }
 .plan-form { display: flex; gap: var(--space-xs); flex-wrap: wrap; padding: var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-2); box-shadow: inset 0 0 0 1px var(--color-rule); }
 .plan-form select { text-transform: capitalize; }
+.cook-form { display: grid; gap: var(--space-xs); padding: var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-2); box-shadow: inset 0 0 0 1px var(--color-rule); }
+.cook-row { display: flex; gap: var(--space-xs); align-items: center; flex-wrap: wrap; }
+.cook-row .amount { width: 9em; }
+.hidden-recipes { margin-top: var(--space-md); }
+.hidden-list { list-style: none; padding: 0; margin: var(--space-sm) 0 0; display: grid; gap: var(--space-xs); }
+.hidden-list li { align-items: center; }
 .detail { padding: var(--space-xs) var(--space-md); border-radius: var(--radius-input); background: var(--color-paper-2); font-size: var(--text-sm); }
 .detail ul { padding-left: var(--space-md); text-transform: capitalize; }
 .detail ol { padding-left: var(--space-md); }
