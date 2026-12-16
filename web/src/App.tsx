@@ -19,6 +19,8 @@ import Onboarding from "./components/Onboarding";
 import Tour from "./components/Tour";
 import ProfileMenu, { type AccountSection, type Me } from "./components/ProfileMenu";
 import Account from "./components/Account";
+import GuestEvent from "./components/GuestEvent";
+import { PENDING_INVITE_KEY } from "./social";
 import HouseSwitch from "./components/HouseSwitch";
 import type { HouseholdSummary, Person } from "./household";
 import { useCookingProfile, DEFAULT_PROFILE, type CookingProfile } from "./profile";
@@ -93,6 +95,10 @@ export default function App() {
   const [me, setMe] = useState<Me>({ email: null, handle: null, name: null });
   const [meTick, setMeTick] = useState(0);
   const [recovering, setRecovering] = useState(() => /type=recovery/.test(window.location.hash));
+  // An emailed event invite (?invite=<token>): a guest page that works without an account.
+  const [inviteToken, setInviteToken] = useState(() => new URLSearchParams(window.location.search).get("invite"));
+  const [joining, setJoining] = useState<string | null>(null);   // event title while signing up from an invite
+  const [pendingInvite, setPendingInvite] = useState(() => localStorage.getItem(PENDING_INVITE_KEY));
 
   useEffect(() => {
     // Guest (anonymous) access was removed: sign out any guest session left in the browser.
@@ -173,13 +179,39 @@ export default function App() {
     (toast as unknown as { t?: number }).t = window.setTimeout(() => setToastMsg(null), /error|not |could|declined|please|failed/i.test(m) ? 8000 : 3200);
   }, []);
 
+  const clearInvite = useCallback(() => {
+    localStorage.removeItem(PENDING_INVITE_KEY); setPendingInvite(null); setInviteToken(null); setJoining(null);
+    const u = new URL(window.location.href); u.searchParams.delete("invite"); history.replaceState(null, "", u.pathname + u.search + u.hash);
+  }, []);
+  // Signed in with an invite: join the event as a normal guest (answer and dishes carry over).
+  const acceptInvite = useCallback(async (token: string, quiet = false) => {
+    const { data, error } = await supabase.rpc("accept_event_invite", { p_token: token });
+    if (error) {
+      const m = errMsg(error);
+      if (/profile/i.test(m)) {
+        localStorage.setItem(PENDING_INVITE_KEY, token); setPendingInvite(token); setInviteToken(null);
+        if (!quiet) { toast("Pick a handle in Community, then the event is added to your Events"); setTab("social"); }
+      } else { if (!quiet) toast(m); clearInvite(); }
+      return;
+    }
+    clearInvite(); setOpenEvent(data as string); setTab("events");
+  }, [clearInvite, toast]);
+  useEffect(() => {
+    if (session && householdId && pendingInvite) acceptInvite(pendingInvite, true);
+  }, [session, householdId, pendingInvite, tab, meTick, acceptInvite]);
+
   // First visit (no cooking profile yet): open setup. It stays open while the answers are saved.
   useEffect(() => { if (profile === null) setSetupOpen(true); }, [profile]);
 
   const goTab = useCallback((t: string) => { setTab(t as Tab); setOpenHandle(null); setOpenEvent(null); setRecipeView(null); }, []);
 
   if (!ready) return <div className="splash"><Illustration name="market" className="splash-ill" />Tote &amp; Table</div>;
-  if (!session) return <Auth />;
+  if (inviteToken && !(joining && !session) && !(session && pendingInvite === inviteToken)) return (
+    <GuestEvent token={inviteToken} signedIn={!!session}
+      onJoin={(title) => { localStorage.setItem(PENDING_INVITE_KEY, inviteToken); setPendingInvite(inviteToken); setJoining(title); }}
+      onAccept={() => acceptInvite(inviteToken)} />
+  );
+  if (!session) return <Auth invite={joining} onBack={joining ? () => { setJoining(null); localStorage.removeItem(PENDING_INVITE_KEY); setPendingInvite(null); } : undefined} />;
   if (recovering) return <SetPassword onDone={() => { setRecovering(false); history.replaceState(null, "", window.location.pathname); }} />;
   if (!householdId) return <div className="splash">Setting up your kitchen…</div>;
 

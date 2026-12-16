@@ -163,11 +163,11 @@ $$;
 drop function if exists public.my_notifications(int);
 create function public.my_notifications(p_limit int default 40)
 returns table (id bigint, type text, created_at timestamptz, read boolean, actor_handle text, actor_name text,
-               post_id uuid, post_title text, event_id uuid, event_title text, detail text, group_id uuid)
+               post_id uuid, post_title text, event_id uuid, event_title text, detail text, guest_name text, group_id uuid)
 language sql stable security definer set search_path = ''
 as $$
   select n.id, n.type, n.created_at, n.read_at is not null, a.handle, a.display_name,
-         n.post_id, p.title, n.event_id, e.title, n.detail, n.group_id
+         n.post_id, p.title, n.event_id, e.title, n.detail, n.guest_name, n.group_id
   from public.notifications n
   left join public.profiles a on a.user_id = n.actor_id
   left join public.posts p on p.id = n.post_id

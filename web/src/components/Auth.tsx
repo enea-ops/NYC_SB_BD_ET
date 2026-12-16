@@ -2,7 +2,7 @@ import { useState } from "react";
 import { supabase, errMsg } from "../supabase";
 import Illustration from "./Illustrations";
 
-export default function Auth() {
+export default function Auth({ invite, onBack }: { invite?: string | null; onBack?: () => void } = {}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"in" | "up" | "forgot">("up");
@@ -53,6 +53,7 @@ export default function Auth() {
         <p>Build your market list, track what’s in your pantry, and see which recipes you can cook as you shop. Learn how to keep food fresh and plan meals for the whole family, from adults to infants.</p>
       </div>
       <form className="auth-card" onSubmit={submit}>
+        {invite && <p className="note invite-note">Join to add <b>{invite}</b> to your events. Your answer and dishes come with you. {onBack && <button type="button" className="link" onClick={onBack}>Back to the invite</button>}</p>}
         <h2>{mode === "up" ? "Create your kitchen" : mode === "in" ? "Welcome back" : "Reset your password"}</h2>
         {mode === "forgot" && <p className="hint">Enter the email you signed up with and we’ll send you a link to choose a new password.</p>}
         <label>Email<input type="email" name="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>

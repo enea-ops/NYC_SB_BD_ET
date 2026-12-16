@@ -714,6 +714,17 @@ div.people { display: flex; align-items: center; gap: var(--space-sm); flex-wrap
   .plan-tray-list { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(180px, 72%); overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: var(--space-2xs); }
 }
 
+/* Event invites by email */
+.block { display: block; }
+ul.people li.email-guest > span:first-child { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+ul.people li.email-guest > .pill { margin-left: auto; }
+ul.people li.email-guest > .actions { flex-basis: 100%; margin-left: 0; display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.email-invite { margin-top: var(--space-md); }
+.email-invite textarea { width: 100%; }
+.join-card { box-shadow: inset 3px 0 0 var(--color-accent, var(--color-ink)); }
+.join-card p { margin: 0 0 var(--space-sm); }
+.invite-note { margin: 0 0 var(--space-sm); }
+.app.guest .topbar .brand .tag { display: inline; }
 /* ---------- households: who added what, switcher, members ---------- */
 .who { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; margin-left: var(--space-2xs); border-radius: var(--radius-pill);
   font: 500 10px / 1 var(--font-body); letter-spacing: 0; vertical-align: 2px; color: var(--who-ink); background: var(--who-bg); box-shadow: 0 0 0 1px var(--color-paper); }
