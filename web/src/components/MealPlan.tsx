@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Ctx } from "../App";
 import Figure, { PageHead } from "./Figure";
+import Who from "./Who";
 import { supabase, errMsg, isoDate, MEALS, MEAL_LABEL, AUDIENCE_LABEL, type Audience, type Meal } from "../supabase";
 import { PLAN_OUT_LABEL, PLAN_TO_OUT, useSpots, type PlanOutKind } from "../eatingOut";
 import { planDraft } from "./EatingOut";
@@ -11,8 +12,9 @@ interface Entry {
   id: string; day: string | null; meal_type: Meal | null; audience: Audience; recipe_id: number | null;
   out_kind: PlanOutKind | null; spot_id: string | null; note: string | null;
   recipes: { title: string; emoji: string; audiences: Audience[] } | null;
+  added_by: string | null;
 }
-const COLS = "id, day, meal_type, audience, recipe_id, out_kind, spot_id, note, recipes(title, emoji, audiences)";
+const COLS = "id, day, meal_type, audience, recipe_id, out_kind, spot_id, note, added_by, recipes(title, emoji, audiences)";
 
 // Where a meal can land: the tray, or a day and meal ("2026-12-16|dinner").
 type Target = "tray" | `${string}|${Meal}`;
@@ -242,6 +244,7 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
                             {auds.map((a) => <option key={a} value={a}>{AUDIENCE_LABEL[a]}</option>)}
                           </select>
                         : <small>{AUDIENCE_LABEL[e.audience]}</small>}
+                      <Who people={ctx.people} id={e.added_by} verb="Planned" />
                       <button type="button" className="ghost sm" onClick={() => remove(e.id)} aria-label={`Remove ${e.recipes?.title ?? "meal"}`}>Remove</button>
                     </div>
                   </li>
@@ -275,6 +278,7 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
                             ? <small>Logged</small>
                             : <button type="button" className="sm" onClick={() => ctx.logMealOut(planDraft({ ...e, day: key, meal_type: m, out_kind: e.out_kind! }, spots))}>Log it</button>)}
                           <span className="grow" />
+                          <Who people={ctx.people} id={e.added_by} verb="Planned" />
                           <button type="button" className="ghost sm" onClick={() => remove(e.id)} aria-label={`Remove ${PLAN_OUT_LABEL[e.out_kind]}`}>Remove</button>
                         </div>
                       </div>
@@ -283,6 +287,7 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
                         <span className="planned-title">{grip}{e.recipes?.title}</span>
                         <div className="planned-foot">
                           <small>{AUDIENCE_LABEL[e.audience]}</small>
+                          <Who people={ctx.people} id={e.added_by} verb="Planned" />
                           <button type="button" className="ghost sm" onClick={() => remove(e.id)} aria-label={`Remove ${e.recipes?.title ?? "meal"}`}>Remove</button>
                         </div>
                       </div>

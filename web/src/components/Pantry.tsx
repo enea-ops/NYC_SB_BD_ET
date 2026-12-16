@@ -3,6 +3,7 @@ import type { Ctx } from "../App";
 
 import Figure, { PageHead } from "./Figure";
 import AddItem, { QtyPick, findItem, splitQty } from "./AddItem";
+import Who from "./Who";
 import ItemSearch from "./ItemSearch";
 import { StaplesPicker } from "./Onboarding";
 import { ChefPanel } from "./AIChef";
@@ -32,7 +33,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    supabase.from("pantry_items").select(`id, quantity, expires_on, created_at, ingredients(${ING_COLS})`)
+    supabase.from("pantry_items").select(`id, quantity, expires_on, created_at, added_by, ingredients(${ING_COLS})`)
       .eq("household_id", ctx.householdId).order("created_at", { ascending: false })
       .then(({ data }) => setItems((data ?? []) as unknown as PantryItem[]));
     supabase.from("household_staples").select("ingredient_id").eq("household_id", ctx.householdId)
@@ -220,7 +221,7 @@ function PantryLabel({ ctx, item: i, staple, onUse, onSave }: {
     <div className="label">
       <div className="label-main">
         <div className="grow">
-          <div className="name">{i.ingredients.name}<small>{shown ? `${shown}, ` : ""}{i.ingredients.category}{staple ? ", staple" : ""}</small></div>
+          <div className="name">{i.ingredients.name}<Who people={ctx.people} id={i.added_by} /><small>{shown ? `${shown}, ` : ""}{i.ingredients.category}{staple ? ", staple" : ""}</small></div>
         </div>
       </div>
       <StorageNote ing={i.ingredients} guides={ctx.guides} />
