@@ -72,7 +72,7 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
         {step === 1 && (
           <div className="col gap">
             <h1 id="onboard-title">How do you cook?</h1>
-            <p className="muted">Recipes are labeled with the same four levels. You can change this any time in Household.</p>
+            <p className="muted">Recipes are labeled with the same four levels. You can change this any time under Cooking and diet, in the round button next to the bell.</p>
             <SkillPicker value={skill} onChange={setSkill} />
             <label className="check-row plain"><input type="checkbox" checked={tips} onChange={(e) => setTips(e.target.checked)} /> Show tips from the next levels up while I cook</label>
             <StepNav back={() => setStep(0)} next={next} />
@@ -90,7 +90,7 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
             <h2>Your allergies and diet</h2>
             <NeedsPicker allergens={allergens} diets={diets} onChange={(a, d) => { setAllergens(a); setDiets(d); }} />
             <label className="check-row plain"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /> Let my household and events I join plan around my needs</label>
-            <p className="muted small">They see one combined list for the whole table, never which need is yours. In a very small group, people may be able to guess. Household members without an account, like kids, can be added in Household.</p>
+            <p className="muted small">They see one combined list for the whole table, never which need is yours. In a very small group, people may be able to guess. Household members without an account, like kids, can be added under Household in the round button next to the bell.</p>
             <StepNav back={() => setStep(1)} next={next} />
           </div>
         )}
