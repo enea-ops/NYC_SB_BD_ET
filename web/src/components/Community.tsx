@@ -13,8 +13,12 @@ import { GOOD_FOR_LABEL, SPOT_KIND_LABEL, mapsLink, priceLabel, type GoodFor, ty
 
 type View = { name: "feed" } | { name: "groups"; open?: string | null } | { name: "people" } | { name: "me" } | { name: "person"; handle: string };
 
-export default function Community({ ctx, openHandle, openShare, openGroup }: {
+export type CommunityView = "feed" | "groups" | "people" | "me" | "person";
+
+// The section bar above (Feed, Events, Groups, People, My profile) picks the view; this reports it back so the bar can show where you are.
+export default function Community({ ctx, openHandle, openShare, openGroup, pick, onView }: {
   ctx: Ctx; openHandle: string | null; openShare?: { kind: ShareKind; at: number } | null; openGroup?: { id: string; at: number } | null;
+  pick?: { name: Exclude<CommunityView, "person">; at: number } | null; onView?: (v: CommunityView) => void;
 }) {
   const [me, setMe] = useState<Profile | null | undefined>(undefined);
   const [view, setView] = useState<View>({ name: "feed" });
@@ -31,13 +35,16 @@ export default function Community({ ctx, openHandle, openShare, openGroup }: {
     if (openHandle) setView(me && openHandle === me.handle ? { name: "me" } : { name: "person", handle: openHandle });
   }, [openHandle, me?.handle]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => { if (pick) setView({ name: pick.name } as View); }, [pick]);
+  useEffect(() => { onView?.(view.name); }, [view.name, onView]);
+
   const openPerson = (handle: string) => setView(me && handle === me.handle ? { name: "me" } : { name: "person", handle });
 
   if (me === undefined) return <section><p className="muted">Loading…</p></section>;
 
   return (
     <section>
-      <PageHead title="Community" lede="See what people near you are cooking and buying. Your profile stays private until you say otherwise" figure="table" tint="fri" />
+      <PageHead full={!me} title="Community" lede="See what people near you are cooking and buying. Your profile stays private until you say otherwise" figure="table" tint="fri" />
       {!me ? (
         <div className="panel">
           <h2>Set up your profile</h2>
@@ -46,11 +53,6 @@ export default function Community({ ctx, openHandle, openShare, openGroup }: {
         </div>
       ) : (
         <>
-          <div className="seg" role="tablist" aria-label="Community">
-            {([["feed", "Feed"], ["groups", "Groups"], ["people", "People"], ["me", "My profile"]] as const).map(([id, label]) => (
-              <button type="button" key={id} role="tab" aria-selected={view.name === id} className={view.name === id ? "on" : ""} onClick={() => setView({ name: id } as View)}>{label}</button>
-            ))}
-          </div>
           {view.name === "feed" && <Feed ctx={ctx} me={me} openPerson={openPerson} openShare={openShare ?? null} />}
           {view.name === "groups" && <Groups key={view.open ?? "list"} ctx={ctx} me={me} openPerson={openPerson} initial={view.open ?? null} />}
           {view.name === "people" && <People ctx={ctx} openPerson={openPerson} />}

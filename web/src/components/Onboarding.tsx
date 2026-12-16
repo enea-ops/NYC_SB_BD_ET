@@ -90,7 +90,7 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
             <h2>Your allergies and diet</h2>
             <NeedsPicker allergens={allergens} diets={diets} onChange={(a, d) => { setAllergens(a); setDiets(d); }} />
             <label className="check-row plain"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /> Let my household and events I join plan around my needs</label>
-            <p className="muted small">They see one combined list for the whole table, never which need is yours. In a very small group, people may be able to guess. Household members without an account, like kids, can be added in Household.</p>
+            <p className="muted small">They see one combined list for the whole table, never which need is yours. In a very small group, people may be able to guess. Household members without an account, like kids, can be added under Household in the round button next to the bell.</p>
             <StepNav back={() => setStep(1)} next={next} />
           </div>
         )}

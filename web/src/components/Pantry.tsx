@@ -26,6 +26,7 @@ type Panel = null | "build" | "chef" | "longer";
 
 export default function Pantry({ ctx }: { ctx: Ctx }) {
   const [items, setItems] = useState<PantryItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [staples, setStaples] = useState<Set<number>>(new Set());
   const [scanning, setScanning] = useState(false);
   const [scanned, setScanned] = useState<Scanned[] | null>(null);
@@ -35,7 +36,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     supabase.from("pantry_items").select(`id, quantity, expires_on, created_at, added_by, ingredients(${ING_COLS})`)
       .eq("household_id", ctx.householdId).order("created_at", { ascending: false })
-      .then(({ data }) => setItems((data ?? []) as unknown as PantryItem[]));
+      .then(({ data }) => { setItems((data ?? []) as unknown as PantryItem[]); setLoaded(true); });
     supabase.from("household_staples").select("ingredient_id").eq("household_id", ctx.householdId)
       .then(({ data }) => setStaples(new Set((data ?? []).map((r) => r.ingredient_id as number))));
   }, [ctx.householdId, ctx.version]);
@@ -121,12 +122,12 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
 
   return (
     <section>
-      <PageHead title="Your pantry" lede="What’s in your kitchen, and how to keep each thing fresh" figure="pantry" tint="thu">
+      <PageHead full={loaded && items.length === 0} title="Your pantry" lede="What’s in your kitchen, and how to keep each thing fresh" figure="pantry" tint="thu">
         <div className="summary">
           <div className="figure"><b>{items.length}</b><span>items in pantry</span></div>
           <div className="figure signal"><b>{cold}</b><span>in the fridge or freezer</span></div>
           <button type="button" onClick={() => ctx.go("recipes")}>What can I cook?</button>
-          <button type="button" className="ghost" onClick={() => ctx.share("haul")}>Share what I bought</button>
+          <button type="button" onClick={() => ctx.share("haul")}>Share what I bought</button>
         </div>
       </PageHead>
 

@@ -6,6 +6,7 @@ import type { ShareKind } from "./components/ShareComposer";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
 import RecipeHub, { type RecipeView } from "./components/RecipeHub";
+import type { CommunityView } from "./components/Community";
 import MealPlan from "./components/MealPlan";
 import AIChef from "./components/AIChef";
 import Household from "./components/Household";
@@ -25,20 +26,31 @@ import HouseSwitch from "./components/HouseSwitch";
 import type { HouseholdSummary, Person } from "./household";
 import { useCookingProfile, DEFAULT_PROFILE, type CookingProfile } from "./profile";
 
-const TABS = [
-  { id: "pantry", label: "Pantry" },
-  { id: "list", label: "Market list" },
-  { id: "recipes", label: "Recipes" },
-  { id: "plan", label: "Meal plan" },
-  { id: "out", label: "Eating out" },
-  { id: "chef", label: "AI chef" },
-  { id: "social", label: "Community" },
-  { id: "events", label: "Events" },
-  { id: "home", label: "Household" },
+// Five sections, the same on phone (a bar at the bottom) and desktop (tabs under the header).
+// Pages that used to be sections of their own now live inside one: AI chef in Recipes,
+// Eating out in Meal plan, Events in Community. Household and your profile are in the avatar menu.
+const SECTIONS = [
+  { id: "pantry", label: "Pantry", short: "Pantry" },
+  { id: "list", label: "Market list", short: "List" },
+  { id: "recipes", label: "Recipes", short: "Recipes" },
+  { id: "plan", label: "Meal plan", short: "Plan" },
+  { id: "social", label: "Community", short: "Community" },
 ] as const;
-// "account" is the profile page behind the avatar next to the bell; it has no tab of its own.
-type Tab = (typeof TABS)[number]["id"] | "account";
-const TAB_IDS = new Set<string>([...TABS.map((t) => t.id), "account"]);
+type Section = (typeof SECTIONS)[number]["id"];
+// Every page has its own address (#/chef, #/events...), so old links and bookmarks keep working.
+const PAGES = ["pantry", "list", "recipes", "chef", "plan", "out", "social", "events", "home", "account"] as const;
+type Tab = (typeof PAGES)[number];
+const TAB_IDS = new Set<string>(PAGES);
+const SECTION_OF: Partial<Record<Tab, Section>> = { chef: "recipes", out: "plan", events: "social" };
+const sectionOf = (t: Tab): Section | null => (SECTIONS.some((x) => x.id === t) ? (t as Section) : SECTION_OF[t] ?? null);
+
+const ICON: Record<Section, string> = {
+  pantry: "M5 3.5h14v17H5z M5 10h14 M9 6.75h2 M9 13.25h2",
+  list: "M3.5 6h2.5l2 10.5h9.5l2-7.5H7 M10 20h.01 M16.5 20h.01",
+  recipes: "M6 3h9.5L18 5.5V21H6z M9 8h6 M9 12h6 M9 16h4",
+  plan: "M4 5.5h16V20H4z M4 10h16 M8 3v4.5 M16 3v4.5",
+  social: "M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M2.5 20c0-3.5 2.7-6 6-6s6 2.5 6 6 M16 11a2.5 2.5 0 1 0 0-5 M17 14c2.6.4 4.5 2.6 4.5 6",
+};
 // Each section has its own address (#/list, #/plan...) so the back button, refresh and
 // a saved home screen bookmark keep your place instead of dropping you on the Pantry.
 const tabFromHash = (): Tab | null => {
@@ -90,7 +102,10 @@ export default function App() {
   const [openEvent, setOpenEvent] = useState<string | null>(null);
   const [openGroup, setOpenGroup] = useState<{ id: string; at: number } | null>(null);
   const [openShare, setOpenShare] = useState<{ kind: ShareKind; at: number } | null>(null);
-  const [recipeView, setRecipeView] = useState<RecipeView | null>(null);
+  const [recipeView, setRecipeView] = useState<RecipeView>("library");
+  const [admin, setAdmin] = useState(false);
+  const [communityView, setCommunityView] = useState<CommunityView>("feed");
+  const [communityPick, setCommunityPick] = useState<{ name: Exclude<CommunityView, "person">; at: number } | null>(null);
   // True after someone opens a password reset link: they choose a new password before anything else.
   const { profile, save: saveCooking } = useCookingProfile(session?.user.id);
   const [tourStep, setTourStep] = useState<number | null>(null);
@@ -173,6 +188,12 @@ export default function App() {
     return () => { supabase.removeChannel(ch); };
   }, [householdId]);
 
+  // App admins also get the recipe review queue.
+  useEffect(() => {
+    if (!session) { setAdmin(false); return; }
+    supabase.rpc("am_i_admin").then(({ data }) => setAdmin(data === true));
+  }, [session]);
+
   // Who is signed in, for the avatar next to the bell.
   useEffect(() => {
     if (!session) return;
@@ -225,7 +246,7 @@ export default function App() {
       const t = tabFromHash();
       if (!t) return;
       fromHistory.current = true;
-      setTab(t); setOpenHandle(null); setOpenEvent(null); setRecipeView(null);
+      setTab(t); setOpenHandle(null); setOpenEvent(null);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -238,7 +259,7 @@ export default function App() {
   // First visit (no cooking profile yet): open setup. It stays open while the answers are saved.
   useEffect(() => { if (profile === null) setSetupOpen(true); }, [profile]);
 
-  const goTab = useCallback((t: string) => { setTab(t as Tab); setOpenHandle(null); setOpenEvent(null); setRecipeView(null); }, []);
+  const goTab = useCallback((t: string) => { setTab(t as Tab); setOpenHandle(null); setOpenEvent(null); }, []);
 
   if (!ready) return <div className="splash"><Illustration name="market" className="splash-ill" />Tote &amp; Table</div>;
   if (inviteToken && !(joining && !session) && !(session && pendingInvite === inviteToken)) return (
@@ -269,6 +290,26 @@ export default function App() {
     },
     share: (k) => { setOpenHandle(null); setOpenShare({ kind: k, at: Date.now() }); setTab("social"); },
   };
+  const section = sectionOf(tab);
+  const toCommunity = (name: Exclude<CommunityView, "person">) => () => { goTab("social"); setCommunityPick({ name, at: Date.now() }); };
+  const toRecipes = (v: RecipeView) => () => { setRecipeView(v); goTab("recipes"); };
+  const subNav: { label: string; on: boolean; go: () => void }[] =
+    section === "recipes" ? [
+      { label: "Library", on: tab === "recipes" && recipeView === "library", go: toRecipes("library") },
+      { label: "Quick meals", on: tab === "recipes" && recipeView === "quick", go: toRecipes("quick") },
+      { label: "My recipes", on: tab === "recipes" && recipeView === "mine", go: toRecipes("mine") },
+      ...(admin ? [{ label: "Review queue", on: tab === "recipes" && recipeView === "review", go: toRecipes("review") }] : []),
+      { label: "AI chef", on: tab === "chef", go: () => goTab("chef") },
+    ] : section === "plan" ? [
+      { label: "This week", on: tab === "plan", go: () => goTab("plan") },
+      { label: "Eating out", on: tab === "out", go: () => goTab("out") },
+    ] : section === "social" ? [
+      { label: "Feed", on: tab === "social" && communityView === "feed", go: toCommunity("feed") },
+      { label: "Events", on: tab === "events", go: () => goTab("events") },
+      { label: "Groups", on: tab === "social" && communityView === "groups", go: toCommunity("groups") },
+      { label: "People", on: tab === "social" && (communityView === "people" || communityView === "person"), go: toCommunity("people") },
+      { label: "Profile", on: tab === "social" && communityView === "me", go: toCommunity("me") },
+    ] : [];
   const endTour = () => { setTourStep(null); if (!cooking.tour_done_at) saveCooking({ tour_done_at: new Date().toISOString() }); };
 
   return (
@@ -284,25 +325,46 @@ export default function App() {
               else if (t.group) { setOpenHandle(null); setOpenGroup({ id: t.group, at: Date.now() }); setTab("social"); }
               else { setOpenHandle(t.handle ?? null); setTab("social"); }
             }} />
-            <ProfileMenu me={me} onOpen={(s) => { setAccountSection(s); goTab("account"); }} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
+            <ProfileMenu me={me} household={households.find((h) => h.is_current) ?? null} onHousehold={() => goTab("home")} onOpen={(s) => { setAccountSection(s); goTab("account"); }} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
           </div>
         </div>
         <nav className="tabs container" aria-label="Sections">
-          {TABS.map((t) => (
-            <button type="button" key={t.id} className={`${tab === t.id ? "active" : ""}${tourStep !== null && tab === t.id ? " tour-on" : ""}`} aria-current={tab === t.id ? "page" : undefined} onClick={() => { setTab(t.id); setOpenHandle(null); setOpenEvent(null); setRecipeView(null); }}>
-              {t.label}
-            </button>
-          ))}
+          {SECTIONS.map((t) => {
+            const on = section === t.id;
+            return (
+              <button type="button" key={t.id} className={`${on ? "active" : ""}${tourStep !== null && on ? " tour-on" : ""}`} aria-current={on ? "page" : undefined} onClick={() => goTab(t.id)}>
+                {t.label}
+              </button>
+            );
+          })}
         </nav>
       </header>
+      <nav className="bottom-nav" aria-label="Sections">
+        {SECTIONS.map((t) => {
+          const on = section === t.id;
+          return (
+            <button type="button" key={t.id} className={on ? "active" : ""} aria-current={on ? "page" : undefined} aria-label={t.label} onClick={() => goTab(t.id)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICON[t.id]} /></svg>
+              <span>{t.short}</span>
+            </button>
+          );
+        })}
+      </nav>
       <main className="container">
+        {subNav.length > 0 && (
+          <div className="seg section-nav" role="tablist" aria-label={SECTIONS.find((x) => x.id === section)?.label}>
+            {subNav.map((x) => (
+              <button type="button" key={x.label} role="tab" aria-selected={x.on} className={x.on ? "on" : ""} onClick={x.go}>{x.label}</button>
+            ))}
+          </div>
+        )}
         {tab === "pantry" && <Pantry ctx={ctx} />}
         {tab === "list" && <MarketList ctx={ctx} />}
-        {tab === "recipes" && <RecipeHub ctx={ctx} initial={recipeView} />}
+        {tab === "recipes" && <RecipeHub ctx={ctx} view={recipeView} admin={admin} />}
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "out" && <EatingOut ctx={ctx} draft={outDraft} onDraftUsed={clearOutDraft} />}
         {tab === "chef" && <AIChef ctx={ctx} />}
-        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} openShare={openShare} openGroup={openGroup} />}
+        {tab === "social" && <Community ctx={ctx} openHandle={openHandle} openShare={openShare} openGroup={openGroup} pick={communityPick} onView={setCommunityView} />}
         {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
         {tab === "home" && <Household ctx={ctx} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
         {tab === "account" && (

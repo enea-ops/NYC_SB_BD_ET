@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
+import type { HouseholdSummary } from "../household";
 
 export type AccountSection = "profile" | "cooking" | "account";
 
 export interface Me { email: string | null; handle: string | null; name: string | null }
 
-/** The avatar next to the bell: one place to reach your profile, cooking needs and account. */
-export default function ProfileMenu({ me, onOpen, onPublic }: {
-  me: Me; onOpen: (s: AccountSection) => void; onPublic: (handle: string) => void;
+/** The avatar next to the bell: one place to reach your household, profile, cooking needs and account. */
+export default function ProfileMenu({ me, household, onHousehold, onOpen, onPublic }: {
+  me: Me; household: HouseholdSummary | null; onHousehold: () => void; onOpen: (s: AccountSection) => void; onPublic: (handle: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -39,6 +40,7 @@ export default function ProfileMenu({ me, onOpen, onPublic }: {
             </div>
           </div>
           <ul>
+            <li><button type="button" role="menuitem" className="note-row" onClick={pick(onHousehold)}><span className="grow">Household</span><span className="small muted">{household ? `${household.name}, ${household.members === 1 ? "just you" : `${household.members} people`}` : "Members, invite code"}</span></button></li>
             <li><button type="button" role="menuitem" className="note-row" onClick={pick(() => onOpen("profile"))}><span className="grow">Edit profile</span><span className="small muted">Name, bio, privacy</span></button></li>
             <li><button type="button" role="menuitem" className="note-row" onClick={pick(() => onOpen("cooking"))}><span className="grow">Cooking and diet</span><span className="small muted">Level, allergies</span></button></li>
             <li><button type="button" role="menuitem" className="note-row" onClick={pick(() => onOpen("account"))}><span className="grow">Account</span><span className="small muted">Email, password</span></button></li>

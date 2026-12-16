@@ -4,13 +4,10 @@ import { useEffect } from "react";
 export const TOUR: { tab: string; title: string; body: string }[] = [
   { tab: "pantry", title: "Pantry", body: "What you have at home. Add things as you buy them and remove them as you use them up. Every recipe is ranked by what's here." },
   { tab: "list", title: "Market list", body: "Your shopping list, shared live with your household. Check things off as you shop and they move into the pantry. In the store, it sorts by aisle." },
-  { tab: "recipes", title: "Recipes", body: "Over 300 recipes, ready-to-cook first. Choose who you're cooking for and only dishes that fit everyone's allergies and diets show. Open one for prep and cook time, nutrition, tips for your level, and amounts scaled to your table." },
-  { tab: "plan", title: "Meal plan", body: "Plan the week by day and meal, then shop for the whole week in one tap. Not cooking tonight? Mark a slot as eating out, takeout or leftovers." },
-  { tab: "out", title: "Eating out", body: "Your own guide to good local places and the dishes worth ordering, plus a log of meals out. Scan a receipt to log one, and switch on spending tracking if you want totals." },
-  { tab: "chef", title: "AI chef", body: "Stuck? Ask for a new idea built from what's in your pantry and on your list." },
-  { tab: "social", title: "Community", body: "Share recipes and market lists and follow other cooks. Your profile stays private until you choose otherwise." },
-  { tab: "events", title: "Events", body: "Host a potluck or dinner, invite friends, and let guests claim dishes. Menus can respect everyone's needs without showing whose they are." },
-  { tab: "home", title: "Household", body: "Invite the people you live with and add family members without an account. Your own cooking level, allergies, profile and password are under the round button next to the bell, where you can also take this tour again." },
+  { tab: "recipes", title: "Recipes", body: "Hundreds of recipes, ready-to-cook first, that fit everyone's allergies and diets. Quick meals, your own recipes and the AI chef are in the row at the top." },
+  { tab: "plan", title: "Meal plan", body: "Plan the week by day and meal, then shop for the whole week in one tap. Eating out, next to This week, keeps your favorite spots and a log of meals out." },
+  { tab: "social", title: "Community", body: "Share recipes and follow other cooks, join groups, and host potlucks under Events where guests claim dishes. Your profile stays private until you choose otherwise." },
+  { tab: "home", title: "Household and you", body: "Invite the people you live with and add family members without an account. Household, your cooking level, allergies and password are all under the round button next to the bell, where you can also take this tour again." },
 ];
 
 export default function Tour({ step, setStep, go, done }: {
