@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { supabase, ING_COLS, type Ingredient, type StorageGuide } from "./supabase";
+import { supabase, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
 import Auth, { SetPassword } from "./components/Auth";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
@@ -105,7 +105,7 @@ export default function App() {
 
   useEffect(() => {
     if (!session) return;
-    supabase.from("storage_guides").select("slug,label,store_in,keeps,tip")
+    supabase.from("storage_guides").select(GUIDE_COLS)
       .then(({ data }) => setGuides(Object.fromEntries(((data ?? []) as StorageGuide[]).map((g) => [g.slug, g]))));
     supabase.from("ingredient_aliases").select("alias,ingredient_id").range(0, 4999)
       .then(({ data }) => setAliases(Object.fromEntries(((data ?? []) as { alias: string; ingredient_id: number }[]).map((a) => [a.alias, a.ingredient_id]))));
@@ -193,10 +193,6 @@ export default function App() {
       )}
       {tourStep !== null && !showSetup && <Tour step={tourStep} setStep={setTourStep} go={goTab} done={endTour} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
-      <datalist id="ingredient-names">
-        {catalog.map((i) => <option key={i.id} value={i.name} />)}
-        {Object.keys(aliases).map((a) => <option key={`a-${a}`} value={a} />)}
-      </datalist>
     </div>
   );
 }

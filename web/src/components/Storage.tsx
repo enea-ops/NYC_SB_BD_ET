@@ -17,6 +17,10 @@ export function StorageNote({ ing, guides, compact = false }: { ing: Ingredient;
         <span className="keep-more" aria-hidden="true">Tips</span>
       </summary>
       <p>{tip}</p>
+      {g.freezer_keeps && g.store_in !== "freezer" && !/^not needed/i.test(g.freezer_keeps) && (
+        <p className="keep-freeze"><b>{/^don.t/i.test(g.freezer_keeps) ? g.freezer_keeps : `Freezer: ${g.freezer_keeps}.`}</b> {g.freezer_tip}</p>
+      )}
+      {g.store_in === "freezer" && g.freezer_tip && <p className="keep-freeze">{g.freezer_tip}</p>}
     </details>
   );
 }

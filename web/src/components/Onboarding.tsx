@@ -5,18 +5,20 @@ import { SKILL_TIERS, TIER_INFO, type Skill } from "../cooking";
 import type { CookingProfile } from "../profile";
 import { NeedsPicker } from "./Needs";
 import Illustration from "./Illustrations";
+import ItemSearch from "./ItemSearch";
 
 // Common staples most US kitchens keep, grouped the way people think about a cupboard.
 // Only names that exist in the ingredient catalog are shown.
 export const STAPLES: [string, string[]][] = [
-  ["Oils, vinegar and sauces", ["olive oil", "neutral oil", "vinegar", "soy sauce", "dijon mustard", "mayonnaise", "ketchup", "hot sauce", "honey", "maple syrup"]],
-  ["Spices and seasonings", ["salt", "black pepper", "garlic powder", "onion powder", "chili flakes", "cumin", "paprika", "dried oregano", "italian seasoning", "cinnamon", "chili powder", "curry powder"]],
-  ["Baking", ["flour", "sugar", "brown sugar", "baking powder", "baking soda", "vanilla extract", "cornstarch"]],
-  ["Grains and pasta", ["rice", "pasta", "rolled oats", "quinoa", "bread", "tortillas"]],
-  ["Cans and jars", ["canned tomatoes", "tomato paste", "chicken stock", "vegetable stock", "black beans", "canned chickpeas", "canned tuna", "peanut butter", "coconut milk"]],
-  ["Fridge", ["eggs", "butter", "milk", "cheddar cheese", "parmesan", "plain yogurt"]],
-  ["Produce that keeps", ["onion", "garlic", "potatoes", "carrots", "lemon"]],
-  ["Freezer", ["peas", "corn", "frozen mixed vegetables", "frozen mixed berries"]],
+  ["Oils, vinegar and sauces", ["olive oil", "neutral oil", "vinegar", "soy sauce", "dijon mustard", "mayonnaise", "ketchup", "hot sauce", "honey", "maple syrup", "bbq sauce", "salsa"]],
+  ["Spices and seasonings", ["salt", "black pepper", "garlic powder", "onion powder", "chili flakes", "cumin", "paprika", "dried oregano", "italian seasoning", "cinnamon", "chili powder", "curry powder", "bay leaves", "seasoned salt", "taco seasoning"]],
+  ["Baking", ["flour", "sugar", "brown sugar", "powdered sugar", "baking powder", "baking soda", "vanilla extract", "cornstarch", "yeast", "cocoa powder", "chocolate chips"]],
+  ["Grains and pasta", ["rice", "pasta", "rolled oats", "quinoa", "bread", "tortillas", "breadcrumbs", "crackers"]],
+  ["Cans and jars", ["canned tomatoes", "tomato paste", "tomato sauce", "marinara sauce", "chicken stock", "vegetable stock", "black beans", "canned chickpeas", "canned kidney beans", "refried beans", "canned tuna", "peanut butter", "coconut milk", "jam"]],
+  ["Cans for busy nights", ["chili, canned", "nacho cheese sauce", "tortilla chips", "canned soup", "chicken noodle soup", "cream of mushroom soup", "canned corn", "canned green beans", "canned peaches", "fruit cocktail", "applesauce"]],
+  ["Fridge", ["eggs", "butter", "milk", "cheddar cheese", "parmesan", "plain yogurt", "sour cream", "tortillas"]],
+  ["Produce that keeps", ["onion", "garlic", "potatoes", "sweet potato", "carrots", "lemon", "apples", "oranges", "bananas"]],
+  ["Freezer", ["peas", "corn", "frozen mixed vegetables", "frozen broccoli", "frozen spinach", "frozen mixed berries", "frozen shrimp", "frozen chicken breasts", "frozen waffles"]],
 ];
 
 const STEPS = ["Welcome", "Your cooking", "Your table", "Your pantry"] as const;
@@ -141,10 +143,13 @@ export function SkillPicker({ value, onChange }: { value: Skill; onChange: (s: S
 }
 
 /** Tick the staples you already have and add them to the pantry in one go. */
-export function StaplesPicker({ ctx, onDone, back }: { ctx: Ctx; onDone: () => void; back?: () => void }) {
+export function StaplesPicker({ ctx, onDone, back, embedded = false }: { ctx: Ctx; onDone: () => void; back?: () => void; embedded?: boolean }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [have, setHave] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  // Staples go back on the market list when the last one is used up.
+  const [asStaples, setAsStaples] = useState(true);
+  const [extra, setExtra] = useState("");
   const known = useMemo(() => new Set(ctx.catalog.map((i) => i.name.toLowerCase())), [ctx.catalog]);
   const groups = STAPLES.map(([g, items]) => [g, items.filter((n) => known.has(n))] as const).filter(([, items]) => items.length);
 
@@ -169,14 +174,23 @@ export function StaplesPicker({ ctx, onDone, back }: { ctx: Ctx; onDone: () => v
       if (error) { ctx.toast(errMsg(error)); break; }
       n++;
     }
+    if (n && asStaples) await supabase.rpc("set_staples", { p_household: ctx.householdId, p_names: [...picked] });
     setBusy(false);
-    if (n) { ctx.toast(`Added ${n} staple${n === 1 ? "" : "s"} to your pantry`); ctx.refresh(); }
+    if (n) { ctx.toast(`Added ${n} item${n === 1 ? "" : "s"} to your pantry${asStaples ? " and your staples" : ""}`); ctx.refresh(); }
     onDone();
   }
 
+  function addExtra() {
+    const n = extra.trim().toLowerCase();
+    if (!n) return;
+    setPicked((p) => new Set(p).add(n));
+    setExtra("");
+  }
+  const extras = [...picked].filter((n) => !groups.some(([, items]) => items.includes(n)));
+
   return (
     <div className="col gap">
-      <h1 id="onboard-title">What's already in your kitchen?</h1>
+      {embedded ? <h2>Build your pantry</h2> : <h1 id="onboard-title">What's already in your kitchen?</h1>}
       <p className="muted">Tap what you have. Recipes that use them move up, and they stay off your market list.</p>
       {groups.length === 0 && <p className="muted">Loading the ingredient list…</p>}
       <div className="staples">
@@ -196,9 +210,18 @@ export function StaplesPicker({ ctx, onDone, back }: { ctx: Ctx; onDone: () => v
           </div>
         ))}
       </div>
+      <div className="staple-group">
+        <h3>Anything else you always keep?</h3>
+        <form className="addrow" onSubmit={(e) => { e.preventDefault(); addExtra(); }}>
+          <ItemSearch items={ctx} label="Another staple" placeholder="e.g. nacho cheese sauce" value={extra} onChange={setExtra} onPick={(v) => { setPicked((p) => new Set(p).add(v.toLowerCase())); setExtra(""); }} />
+          <button type="submit" disabled={!extra.trim()}>Add</button>
+        </form>
+        {extras.length > 0 && <div className="chips">{extras.map((n) => <button type="button" key={n} className="chip on" aria-pressed onClick={() => flip(n)}>{n}</button>)}</div>}
+      </div>
+      <label className="check-row plain"><input type="checkbox" checked={asStaples} onChange={(e) => setAsStaples(e.target.checked)} /> Save these as my staples: when one runs out, put it back on the market list</label>
       <div className="row gap onboard-nav">
         {back && <button type="button" className="ghost" onClick={back}>Back</button>}
-        <button type="button" className="ghost" onClick={onDone}>Skip</button>
+        <button type="button" className="ghost" onClick={onDone}>{embedded ? "Close" : "Skip"}</button>
         <button type="button" className="primary" disabled={busy || picked.size === 0} onClick={add}>
           {busy ? "Adding…" : `Add ${picked.size || ""} to pantry`}
         </button>
