@@ -6,7 +6,8 @@
 // Batch 1 (migrations 20261215000007-10, already applied): ingredients.mjs + recipes.mjs.
 // Batch 2 (migrations 20261216000011-15): ingredients2.mjs + recipes_usda.mjs + recipes_more*.mjs.
 // Batch 3 (migration 20261216000020): ingredients3.mjs (bigger everyday catalog, aisles, aliases) and storage.mjs (storage tips).
-// Batch 5 (migrations 20261219000001-6): recipes_nhlbi.mjs (NHLBI Keep the Beat, public domain) + recipes_more4-6.mjs.
+// Batch 4 (migration 20261218000041): storehacks.mjs (Prepped & quick meals: store-bought shortcut recipes).
+// Batch 6 (migrations 20261219000001-6): recipes_nhlbi.mjs (NHLBI Keep the Beat, public domain) + recipes_more4-6.mjs.
 // Batch 1 and 2 output must stay byte-for-byte identical (already applied), so add new data to batch 3 files.
 import { writeFileSync } from "node:fs";
 import { ingredients as ingredients1 } from "./ingredients.mjs";
@@ -20,6 +21,7 @@ import { ingredients as ingredients3, aliases } from "./ingredients3.mjs";
 import { guides, existingGuides, SOURCE as STORAGE_SOURCE } from "./storage.mjs";
 import { ingredients as ingredients4, aliases as aliases4 } from "./ingredients4.mjs";
 import { freezer, keepLonger, SOURCE as FREEZER_SOURCE } from "./freezer.mjs";
+import { ingredients as ingredients5, recipes as hackRecipes, preparedExisting, PREPARED_GUIDE } from "./storehacks.mjs";
 import { recipes as nhlbiRecipes } from "./recipes_nhlbi.mjs";
 import { recipes as more4 } from "./recipes_more4.mjs";
 import { recipes as more5 } from "./recipes_more5.mjs";
@@ -52,7 +54,7 @@ for (const [name] of allIngredients) {
 }
 const titles = new Set();
 const SLUGS = {
-  cat: "breakfast lunch dinner snack drink dessert appetizer side soup_stew salad meal_prep batch_freezer sauce_condiment baking_bread holiday_seasonal special_occasion",
+  cat: "breakfast lunch dinner snack drink dessert appetizer side soup_stew salad meal_prep batch_freezer sauce_condiment baking_bread holiday_seasonal special_occasion store_shortcut",
   aud: "infant_6_8 infant_9_11 toddler_12_24 preschool_2_5 child_6_12 teen_13_17 adult_18_64 older_65 family_friendly picky_eaters pregnant breastfeeding athletes busy_professionals students seniors cooking_for_one large_families",
   m: "air_fryer slow_cooker pressure_cooker oven_baked stovetop grilled roasted steamed boiled no_cook microwave one_pot sheet_pan",
   eq: "knife_board saucepan skillet stockpot sheet_pan baking_dish mixing_bowl whisk grater jar microwave blender food_processor steamer_basket dutch_oven loaf_pan cake_pan muffin_tin hand_mixer rolling_pin grill_pan air_fryer slow_cooker pressure_cooker wok",
@@ -116,7 +118,44 @@ for (const [alias, target] of Object.entries(aliases4)) {
   if (alias in aliases && aliases[alias] !== target) errors.push(`alias ${alias} already points to ${aliases[alias]}`);
 }
 for (const slug of guideSlugs) if (!freezer[slug]) errors.push(`no freezer guidance for ${slug}`);
-// batch 5: more recipes (catalog names from every batch are allowed)
+for (const slug of Object.keys(freezer)) if (!guideSlugs.has(slug)) errors.push(`freezer guidance for unknown guide ${slug}`);
+// batch 5: store hacks (the prepared-foods guide carries its own freezer guidance)
+const MARKETS = "any_supermarket costco trader_joes wegmans whole_foods aldi".split(" ");
+const BASES = "rotisserie_chicken frozen_aisle ready_to_cook deli_prepared fresh_shortcuts jars_pouches".split(" ");
+guideSlugs.add(PREPARED_GUIDE[0]);
+if (!PREPARED_GUIDE[6] || !PREPARED_GUIDE[7]) errors.push("prepared guide needs freezer guidance");
+for (const i of ingredients5) {
+  if (i.name !== i.name.toLowerCase().trim()) errors.push(`ingredient name not lowercase: ${i.name}`);
+  if (names.has(i.name)) errors.push(`duplicate ingredient: ${i.name}`);
+  names.add(i.name);
+  if (!guideSlugs.has(i.guide)) errors.push(`${i.name}: unknown storage guide ${i.guide}`);
+  if (!AISLES.includes(i.aisle)) errors.push(`${i.name}: unknown aisle ${i.aisle}`);
+  for (const a of [...(i.attrs.c ?? []), ...(i.attrs.m ?? [])]) if (!ALLERGENS.includes(a)) errors.push(`${i.name}: unknown allergen ${a}`);
+  if (i.attrs.a && !ANIMAL.includes(i.attrs.a)) errors.push(`${i.name}: unknown animal product ${i.attrs.a}`);
+}
+for (const n of preparedExisting) if (!names.has(n)) errors.push(`prepared guide: unknown ingredient ${n}`);
+for (const r of hackRecipes) {
+  for (const [k, list] of Object.entries(SLUGS))
+    for (const v of r[k] ?? []) if (!list.split(" ").includes(v)) errors.push(`${r.t}: unknown ${k} "${v}"`);
+  if (!CUISINES.includes(r.cu)) errors.push(`${r.t}: unknown cuisine "${r.cu}"`);
+  if (!["beginner", "easy", "intermediate", "advanced"].includes(r.sk)) errors.push(`${r.t}: unknown skill "${r.sk}"`);
+  if (!r.aud.some((a) => !SLUGS.aud.split(" ").slice(8).includes(a))) errors.push(`${r.t}: needs a life-stage audience`);
+  if (titles.has(r.t.toLowerCase())) errors.push(`duplicate recipe: ${r.t}`);
+  titles.add(r.t.toLowerCase());
+  for (const [n] of r.ing) if (!names.has(n)) errors.push(`${r.t}: unknown ingredient "${n}"`);
+  for (const k of ["cat", "aud", "cu", "sk", "prep", "cook", "sv", "cost", "m", "steps", "n", "hack"])
+    if (r[k] === undefined) errors.push(`${r.t}: missing ${k}`);
+  if (r.n && r.n.length !== 7) errors.push(`${r.t}: nutrition needs 7 values`);
+  if (r.inf || r.aud.some((a) => a.startsWith("infant_"))) errors.push(`${r.t}: store hacks are not infant recipes`);
+  if (!r.cat.includes("store_shortcut")) errors.push(`${r.t}: store hacks need the store_shortcut category`);
+  const h = r.hack ?? {};
+  if (!BASES.includes(h.base)) errors.push(`${r.t}: unknown hack base ${h.base}`);
+  for (const m of h.mk ?? []) if (!MARKETS.includes(m)) errors.push(`${r.t}: unknown market ${m}`);
+  for (const m of Object.keys(h.tips ?? {})) if (!(h.mk ?? []).includes(m)) errors.push(`${r.t}: tip for a market not listed: ${m}`);
+  for (const it of h.items ?? []) if (!r.ing.some(([n]) => n === it)) errors.push(`${r.t}: store item is not an ingredient: ${it}`);
+  if (!(h.items ?? []).length) errors.push(`${r.t}: no store items`);
+}
+// batch 6: more recipes (catalog names from every batch are allowed)
 const recipes5 = [...nhlbiRecipes, ...more4, ...more5, ...more6];
 const INF_TEX = ["puree", "mashed", "lumpy", "finger_food"];
 for (const r of recipes5) {
@@ -140,7 +179,6 @@ for (const r of recipes5) {
   }
   if (r.source_id && !r.attribution) errors.push(`${r.t}: sourced recipe needs attribution`);
 }
-for (const slug of Object.keys(freezer)) if (!guideSlugs.has(slug)) errors.push(`freezer guidance for unknown guide ${slug}`);
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);
@@ -354,7 +392,7 @@ const b4 = [
 writeFileSync(`${outDir}${PART4}.sql`, b4.join("\n"));
 console.log(`Batch 4: ${ingredients4.length} ingredients, ${Object.keys(aliases4).length} aliases, freezer guidance for ${Object.keys(freezer).length} guides.`);
 
-// ---- batch 5 ----
+// ---- batch 6 ----
 const NHLBI_SOURCE = [
   "-- Source for recipes adapted from NHLBI Keep the Beat",
   "insert into public.recipe_sources(id, name, publisher, homepage_url, license, license_url, can_republish, attribution_required, share_alike, notes) values",
@@ -365,11 +403,11 @@ const NHLBI_SOURCE = [
   "on conflict (id) do nothing;",
   "",
 ];
-const PARTS5 = ["20261219000001_recipe_library_batch5_1", "20261219000002_recipe_library_batch5_2",
-  "20261219000003_recipe_library_batch5_3", "20261219000004_recipe_library_batch5_4",
-  "20261219000005_recipe_library_batch5_5", "20261219000006_recipe_library_batch5_6"];
+const PARTS5 = ["20261219000001_recipe_library_batch6_1", "20261219000002_recipe_library_batch6_2",
+  "20261219000003_recipe_library_batch6_3", "20261219000004_recipe_library_batch6_4",
+  "20261219000005_recipe_library_batch6_5", "20261219000006_recipe_library_batch6_6"];
 const header5 = (i, n) => [
-  `-- Recipe library seed, batch 5 (recipes, part ${i} of ${n}). GENERATED by supabase/library/build.mjs from recipes_nhlbi.mjs and recipes_more4-6.mjs.`,
+  `-- Recipe library seed, batch 6 (recipes, part ${i} of ${n}). GENERATED by supabase/library/build.mjs from recipes_nhlbi.mjs and recipes_more4-6.mjs.`,
   "-- Do not edit by hand: change the .mjs files and rebuild. Recipes are upserted by title, so re-running is safe.",
   "-- Originals written for Tote & Table, plus recipes adapted from NHLBI Keep the Beat (credited per recipe). Nutrition and cost are per-serving estimates.",
   "",
@@ -384,6 +422,56 @@ const header5 = (i, n) => [
       [...header5(i + 1, PARTS5.length), ...(i === 0 ? NHLBI_SOURCE : []), ...chunk, ...(last ? tail : [""])].join("\n"));
   });
 }
-console.log(`Batch 5: ${recipes5.length} recipes (${nhlbiRecipes.length} NHLBI).`);
+console.log(`Batch 6: ${recipes5.length} recipes (${nhlbiRecipes.length} NHLBI).`);
 
 console.log(`Batch 1: ${recipes1.length} recipes, ${ingredients1.length} ingredients. Batch 2: ${recipes2.length} recipes (${usdaRecipes.length} USDA), ${ingredients2.length} ingredients. Total ${allRecipes.length} recipes. Batch 3: ${ingredients3.length} ingredients, ${guides.length} storage guides, ${Object.keys(aliases).length} aliases.`);
+
+// ---- batch 5: store hacks ----
+const PART5 = "20261218000041_store_meal_hacks_seed";
+const [gSlug, gLabel, gWhere, gKeeps, gTip, gDefault, gFreezeKeeps, gFreezeTip] = PREPARED_GUIDE;
+const hackLine = (r) => {
+  const h = { base: r.hack.base, markets: r.hack.mk, store_items: r.hack.items, market_tips: r.hack.tips ?? {}, note: r.hack.note ?? null };
+  const body = JSON.stringify(h);
+  if (body.includes("$h$")) throw new Error(`${r.t}: contains $h$`);
+  const upsert = recipeLine(r).slice("select ".length, -1);
+  return `select private.write_hack(${upsert}, $h$${body}$h$::jsonb);`;
+};
+const b5 = [
+  "-- Prepped & quick meals (batch 5). GENERATED by supabase/library/build.mjs from storehacks.mjs.",
+  "-- Do not edit by hand: change the .mjs file and rebuild. Safe to re-run (recipes are upserted by title).",
+  "-- Original recipes written for Tote & Table around generic store-bought items. Store names appear only in",
+  "-- the market tips, to say where an item is usually sold; offerings change. Nutrition and cost are estimates.",
+  "",
+  "insert into public.storage_guides(slug, label, store_in, keeps, tip, default_for, source, freezer_keeps, freezer_tip) values",
+  `  (${[q(gSlug), q(gLabel), q(gWhere), q(gKeeps), q(gTip), `array[${gDefault.map(q).join(", ")}]::text[]`, q(STORAGE_SOURCE), q(gFreezeKeeps), q(gFreezeTip)].join(", ")})`,
+  "on conflict (slug) do update set label = excluded.label, store_in = excluded.store_in, keeps = excluded.keeps,",
+  "  tip = excluded.tip, default_for = excluded.default_for, source = excluded.source,",
+  "  freezer_keeps = excluded.freezer_keeps, freezer_tip = excluded.freezer_tip;",
+  "",
+  "-- Store-bought shortcut items",
+  "insert into public.ingredients(name, category, aisle, storage_guide, shelf_life_days, perishable, staple, emoji, animal_product, added_sugar, alcohol, infant_min_months, infant_note, reviewed) values",
+  ingredients5.map((i) => `  (${[q(i.name), q(i.category), q(i.aisle), q(i.guide), i.shelf, i.per, false, "''", q(i.attrs.a ?? null),
+    !!i.attrs.sugar, !!i.attrs.alcohol, i.attrs.inf ?? "null", q(i.attrs.note ?? null), true].join(", ")})`).join(",\n"),
+  "on conflict (name) where household_id is null do update set",
+  "  category = excluded.category, aisle = excluded.aisle, storage_guide = excluded.storage_guide,",
+  "  animal_product = excluded.animal_product, added_sugar = excluded.added_sugar, alcohol = excluded.alcohol,",
+  "  infant_min_months = excluded.infant_min_months, infant_note = excluded.infant_note, reviewed = true;",
+  "",
+  `delete from public.ingredient_allergens where ingredient_id in (select id from public.ingredients where household_id is null and name in (${ingredients5.map((i) => q(i.name)).join(", ")}));`,
+  "insert into public.ingredient_allergens(ingredient_id, allergen, level)",
+  "select i.id, v.allergen, v.level from (values",
+  ingredients5.flatMap((i) => [
+    ...(i.attrs.c ?? []).map((s) => `  (${q(i.name)}, ${q(s)}, 'contains')`),
+    ...(i.attrs.m ?? []).filter((s) => !(i.attrs.c ?? []).includes(s)).map((s) => `  (${q(i.name)}, ${q(s)}, 'may_contain')`),
+  ]).join(",\n"),
+  ") v(name, allergen, level) join public.ingredients i on i.name = v.name and i.household_id is null;",
+  "",
+  "-- Store-cooked items already in the catalog",
+  `update public.ingredients set storage_guide = ${q(gSlug)} where household_id is null and name in (${preparedExisting.map(q).join(", ")});`,
+  "",
+  "-- Recipes, each with its hack details",
+  ...hackRecipes.map(hackLine),
+  ...tail,
+];
+writeFileSync(`${outDir}${PART5}.sql`, b5.join("\n"));
+console.log(`Batch 5: ${hackRecipes.length} store hacks, ${ingredients5.length} store items.`);
