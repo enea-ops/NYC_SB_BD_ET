@@ -642,6 +642,25 @@ main > section > .seg { align-self: flex-start; }
 .pack-meals { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-md); font-size: var(--text-sm); }
 .pack-meals h4 { font-size: var(--text-sm); margin-bottom: var(--space-2xs); }
 .pack-meals ul { margin: 0; padding-left: 1.1em; }
+/* Market list: single items that finish library recipes */
+.unlock-ideas { display: flex; flex-direction: column; gap: var(--space-sm); }
+.unlock-ideas .panel-head { margin-bottom: 0; }
+.unlock-card { min-height: 0; }
+.unlock-card b { text-transform: capitalize; }
+.unlock-card > button.sm { margin-top: var(--space-2xs); }
+.unlock-recipes { margin: 0; padding-left: 1.1em; font-size: var(--text-sm); line-height: 1.4; color: var(--color-ink-2); }
+.unlock-recipes small { color: var(--color-muted); font-size: var(--text-xs); }
+.unlock-recipes p { margin: 2px 0 var(--space-2xs); font-size: var(--text-xs); color: var(--color-muted); }
+.unlock-card .pack-foot { margin-top: 0; }
+.unlock-card .pack-foot:empty { display: none; }
+.unlock-ideas .pack-grid { align-items: start; }
+.unlock-card button.link { font-size: var(--text-sm); }
+.unlock-recipes small { white-space: nowrap; }
+@media (max-width: 640px) {
+  /* A swipeable row on phones, so the list itself stays close to the top */
+  .unlock-ideas .pack-grid { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 80%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: var(--space-2xs); }
+  .unlock-card { scroll-snap-align: start; }
+}
 
 /* Store product finder in Prepped & quick meals */
 .finder { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-input); background: var(--color-paper-3); }

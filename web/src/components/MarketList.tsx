@@ -5,6 +5,7 @@ import Figure, { PageHead } from "./Figure";
 import AddItem from "./AddItem";
 import { StorageNote } from "./Storage";
 import QuickStart from "./QuickStart";
+import UnlockIdeas from "./UnlockIdeas";
 import { ChefPanel } from "./AIChef";
 import { Stepper } from "./Onboarding";
 import { shownQty } from "../storeUnits";
@@ -200,6 +201,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
           </div>
           {panel === "quick" && <QuickStart ctx={ctx} people={people} kids={Math.min(kids, people)} onList={new Set(items.map((i) => i.ingredients.name))} onDone={() => setPanel(null)} />}
           {panel === "chef" && <div className="panel"><ChefPanel ctx={ctx} focus="list" people={people} /></div>}
+          <UnlockIdeas ctx={ctx} people={people} kids={Math.min(kids, people)} />
           <p className="hint">Shared live with your household. Tick an item when it’s in your basket and it moves to the pantry. Tap Fridge, Freezer or Counter under an item for tips on keeping it fresh.</p>
         </div>
       )}
