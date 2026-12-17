@@ -11,6 +11,7 @@ update public.recipes set source_id = 'tote-and-table-original' where source_id 
 delete from public.recipe_sources where id = 'pantry-pal-original';
 
 update public.recipe_sources set name = 'Tote & Table AI chef' where id = 'ai-generated';
+update public.recipe_sources set notes = replace(notes, 'Pantry Pal', 'Tote & Table') where notes like '%Pantry Pal%';
 
 -- 2. The catalog loader defaults to the new source id (keeps the live function body, swaps only the id).
 do $$
