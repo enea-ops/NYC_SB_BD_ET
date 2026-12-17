@@ -1,5 +1,5 @@
-// Pantry Pal originals, batch 2 (part 1): breakfasts, drinks and lunches.
-// Written for Pantry Pal, not copied from any website. Nutrition and cost are per-serving estimates.
+// Tote & Table originals, batch 2 (part 1): breakfasts, drinks and lunches.
+// Written for Tote & Table, not copied from any website. Nutrition and cost are per-serving estimates.
 
 const AD = "adult_18_64", OL = "older_65", TE = "teen_13_17", CH = "child_6_12", PS = "preschool_2_5", TD = "toddler_12_24";
 const GROWN = [TE, AD, OL];
