@@ -41,7 +41,7 @@ function Qty({ i }: { i: ShoppingItem }) {
 }
 
 // Why an item is on the list: a staple, something that ran out, or a recipe.
-const forText = (f: string) => (f === "staple" ? "staple" : f === "ran out" ? "ran out" : `for ${f}`);
+const forText = (f: string) => (f === "staple" || f === "ran out" || f === "scanned" ? f : `for ${f}`);
 
 export default function MarketList({ ctx }: { ctx: Ctx }) {
   const [items, setItems] = useState<ShoppingItem[]>([]);

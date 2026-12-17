@@ -12,6 +12,7 @@ import { formatAmount, formatQty, parseAmount, profileFor, shownQty } from "../s
 import { supabase, errMsg, ING_COLS, STORE_IN_LABEL, type Ingredient, type PantryItem, type StoreIn } from "../supabase";
 import { useItemPrefs, type Prefs } from "../itemPrefs";
 import { PrefEditor, PrefLine } from "./ItemPrefs";
+import BarcodeScanner from "./BarcodeScanner";
 
 interface Scanned { name: string; amount: string; unit: string | null; shelf_life_days: number; keep: boolean }
 
@@ -24,7 +25,10 @@ const PLACE_NOTE: Record<StoreIn, string> = {
   pantry: "Cool, dry and dark",
 };
 
-type Panel = null | "build" | "chef" | "longer";
+type Panel = null | "build" | "chef" | "longer" | "barcode";
+
+// What a household saved about a scanned package (household_barcodes), shown on pantry items that were scanned in.
+interface ScannedProduct { product_name: string | null; brand: string | null; size: string | null; ingredients_text: string | null }
 
 // Something that ran out (the last of it was used up, tossed or cooked with). Kept in view until it's back.
 interface Runout { ingredient_id: number; how: "used" | "tossed"; ran_out_at: string; ingredients: Ingredient }
@@ -43,10 +47,11 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
   const [runouts, setRunouts] = useState<Runout[]>([]);
   const [onList, setOnList] = useState<Set<number>>(new Set());
   const [prefs, reloadPrefs] = useItemPrefs(ctx.householdId, ctx.version);
+  const [products, setProducts] = useState<Map<string, ScannedProduct>>(new Map());
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    supabase.from("pantry_items").select(`id, quantity, expires_on, created_at, added_by, ingredients(${ING_COLS})`)
+    supabase.from("pantry_items").select(`id, quantity, expires_on, created_at, added_by, barcode, ingredients(${ING_COLS})`)
       .eq("household_id", ctx.householdId).order("created_at", { ascending: false })
       .then(({ data }) => setItems((data ?? []) as unknown as PantryItem[]));
     supabase.from("household_staples").select("ingredient_id").eq("household_id", ctx.householdId)
@@ -56,6 +61,8 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
       .then(({ data }) => setRunouts((data ?? []) as unknown as Runout[]));
     supabase.from("shopping_items").select("ingredient_id").eq("household_id", ctx.householdId)
       .then(({ data }) => setOnList(new Set((data ?? []).map((r) => r.ingredient_id as number))));
+    supabase.from("household_barcodes").select("barcode, product_name, brand, size, ingredients_text").eq("household_id", ctx.householdId)
+      .then(({ data }) => setProducts(new Map((data ?? []).map((r) => [r.barcode as string, r as ScannedProduct]))));
   }, [ctx.householdId, ctx.version]);
 
   // Out of stock: one tap puts it (or all of them) on the market list.
@@ -179,6 +186,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
       <div className="col gap">
         <AddItem ctx={ctx} placeholder="Add anything, e.g. strawberries" kitchenUnits onAdd={add} />
         <div className="actions">
+          <button type="button" aria-expanded={panel === "barcode"} onClick={() => toggle("barcode")}>Scan barcodes</button>
           <button type="button" onClick={() => fileRef.current?.click()} disabled={scanning}>{scanning ? "Reading photo…" : "Scan receipt or fridge photo"}</button>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
           <button type="button" aria-expanded={panel === "build"} onClick={() => toggle("build")}>Build your pantry</button>
@@ -187,6 +195,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
 
+      {panel === "barcode" && <BarcodeScanner ctx={ctx} onClose={() => setPanel(null)} />}
       {panel === "build" && (
         <div className="panel">
           <StaplesPicker ctx={ctx} embedded onDone={() => setPanel(null)} />
@@ -244,7 +253,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
           </div>
           <div className="shelf">
             {places.get(p)!.map((i) => (
-              <PantryLabel key={i.id} ctx={ctx} item={i} staple={staples.has(i.ingredients.id)} prefs={prefs} onPrefs={reloadPrefs} onUse={use} onSave={save} />
+              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} onPrefs={reloadPrefs} onUse={use} onSave={save} />
             ))}
           </div>
         </div>
@@ -297,12 +306,12 @@ function RanOut({ runouts, onList, staples, prefs, onAdd, onDismiss, onGotMore, 
   );
 }
 
-function PantryLabel({ ctx, item: i, staple, prefs, onPrefs, onUse, onSave }: {
-  ctx: Ctx; item: PantryItem; staple: boolean; prefs: Prefs; onPrefs: () => void;
+function PantryLabel({ ctx, item: i, product, staple, prefs, onPrefs, onUse, onSave }: {
+  ctx: Ctx; item: PantryItem; product?: ScannedProduct; staple: boolean; prefs: Prefs; onPrefs: () => void;
   onUse: (i: PantryItem, left: string | null, how: "used" | "tossed") => Promise<void>;
   onSave: (i: PantryItem, name: string, qty: string | null, staple: boolean) => Promise<boolean>;
 }) {
-  const [mode, setMode] = useState<null | "use" | "edit" | "buy">(null);
+  const [mode, setMode] = useState<null | "use" | "edit" | "buy" | "product">(null);
   const q = splitQty(i.quantity);
   const shown = shownQty(i.ingredients, i.quantity).main;
   const unitId = q.unit ?? profileFor(i.ingredients).units[0];
@@ -319,6 +328,8 @@ function PantryLabel({ ctx, item: i, staple, prefs, onPrefs, onUse, onSave }: {
         <div className="grow">
           <div className="name">{i.ingredients.name}<Who people={ctx.people} id={i.added_by} /><small>{shown ? `${shown}, ` : ""}{i.ingredients.category}{staple ? ", staple" : ""}</small></div>
           <PrefLine pref={prefs.get(i.ingredients.id)} />
+          {i.barcode && <button type="button" className="link sm scanned-link" aria-expanded={mode === "product"} onClick={() => setMode(mode === "product" ? null : "product")}>
+            {mode === "product" ? "Hide product details" : `Scanned${product?.product_name ? `: ${product.product_name}` : ""}`}</button>}
         </div>
       </div>
       <StorageNote ing={i.ingredients} guides={ctx.guides} />
@@ -327,6 +338,14 @@ function PantryLabel({ ctx, item: i, staple, prefs, onPrefs, onUse, onSave }: {
           onDone={(left) => { setMode(null); onUse(i, left > 0 ? formatQty(left, unitId) : null, "used"); }} />
       )}
       {mode === "edit" && <EditRow ctx={ctx} item={i} staple={staple} onCancel={() => setMode(null)} onSave={async (n, qty, s) => { if (await onSave(i, n, qty, s)) setMode(null); }} />}
+      {mode === "product" && i.barcode && (
+        <div className="product-info">
+          {product?.product_name && <b>{product.product_name}</b>}
+          {(product?.brand || product?.size) && <span>{[product.brand, product.size].filter(Boolean).join(", ")}</span>}
+          <span className="sku">Barcode {i.barcode}</span>
+          {product?.ingredients_text ? <span><b>Ingredients:</b> {product.ingredients_text}</span> : <span className="muted">No ingredient list saved</span>}
+        </div>
+      )}
       {mode === "buy" && <PrefEditor ctx={ctx} ing={i.ingredients} prefs={prefs} onDone={(saved) => { setMode(null); if (saved) onPrefs(); }} />}
       <div className="label-foot">
         <button type="button" className="link sm" aria-expanded={mode === "buy"} onClick={() => setMode(mode === "buy" ? null : "buy")}>

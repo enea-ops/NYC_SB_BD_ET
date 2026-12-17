@@ -29,7 +29,7 @@ export type StoreIn = "counter" | "pantry" | "fridge" | "freezer";
 export interface StorageGuide { slug: string; label: string; store_in: StoreIn; keeps: string; tip: string; freezer_keeps: string | null; freezer_tip: string | null }
 export const STORE_IN_LABEL: Record<StoreIn, string> = { fridge: "Fridge", freezer: "Freezer", counter: "Counter", pantry: "Cupboard" };
 // expires_on is still stored (the expiry feature is paused, not removed) but the app no longer shows it.
-export interface PantryItem { id: string; quantity: string | null; expires_on: string | null; created_at: string; added_by?: string | null; ingredients: Ingredient }
+export interface PantryItem { id: string; quantity: string | null; barcode?: string | null; expires_on: string | null; created_at: string; added_by?: string | null; ingredients: Ingredient }
 export const GUIDE_COLS = "slug,label,store_in,keeps,tip,freezer_keeps,freezer_tip";
 export interface ShoppingItem { id: string; quantity: string | null; for_recipe: string | null; added_by?: string | null; ingredients: Ingredient }
 export interface InfantSafety {
