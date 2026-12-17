@@ -13,8 +13,10 @@
     "@astryxdesign/theme-neutral": "0.7.26",
     "@stylexjs/stylex": "^0.19.2",
     "@supabase/supabase-js": "^2.49.0",
+    "barcode-detector": "^3.2.6",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zxing-wasm": "^3.1.9"
   },
   "devDependencies": {
     "@astryxdesign/cli": "0.7.26",
