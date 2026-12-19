@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, errMsg, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
-import Auth, { SetPassword } from "./components/Auth";
+import Auth, { SetPassword, rememberSignIn } from "./components/Auth";
 import type { ShareKind } from "./components/ShareComposer";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
@@ -23,6 +23,7 @@ import Account from "./components/Account";
 import GuestEvent from "./components/GuestEvent";
 import { PENDING_INVITE_KEY } from "./social";
 import HouseSwitch from "./components/HouseSwitch";
+import { ScanMenu, type ScanRequest } from "./components/Scan";
 import type { HouseholdSummary, Person } from "./household";
 import { useCookingProfile, DEFAULT_PROFILE, type CookingProfile } from "./profile";
 
@@ -129,6 +130,7 @@ export default function App() {
     // Guest (anonymous) access was removed: sign out any guest session left in the browser.
     const accept = (s: Session | null) => {
       if (s?.user.is_anonymous) { supabase.auth.signOut(); return null; }
+      if (s?.user.email) rememberSignIn(s.user.email);
       return s;
     };
     supabase.auth.getSession().then(({ data }) => { setSession(accept(data.session)); setReady(true); });
@@ -262,6 +264,7 @@ export default function App() {
   // First visit (no cooking profile yet): open setup. It stays open while the answers are saved.
   useEffect(() => { if (profile === null) setSetupOpen(true); }, [profile]);
 
+  const [scanReq, setScanReq] = useState<ScanRequest | null>(null);
   const goTab = useCallback((t: string) => { setTab(t as Tab); setOpenHandle(null); setOpenEvent(null); }, []);
 
   if (!ready) return <div className="splash"><Illustration name="market" className="splash-ill" />Tote &amp; Table</div>;
@@ -323,6 +326,7 @@ export default function App() {
         <div className="topbar-inner container">
           <div className="brand"><span className="wordmark">Tote &amp; Table</span><span className="tag">Shop smarter, waste less</span></div>
           <div className="topbar-right">
+            <ScanMenu onPick={(r) => { setScanReq(r); goTab(r.kind === "list" ? "list" : "pantry"); }} />
             <HouseSwitch houses={households} live={live} onSwitch={(id) => ctx.switchHousehold(id)} onManage={() => goTab("home")} />
             <Notifications onOpen={(t) => {
               if (t.recipes) { setRecipeView(t.recipes); setTab("recipes"); }
@@ -363,8 +367,8 @@ export default function App() {
             ))}
           </div>
         )}
-        {tab === "pantry" && <Pantry ctx={ctx} />}
-        {tab === "list" && <MarketList ctx={ctx} />}
+        {tab === "pantry" && <Pantry ctx={ctx} scanReq={scanReq} />}
+        {tab === "list" && <MarketList ctx={ctx} scanReq={scanReq} />}
         {tab === "recipes" && <RecipeHub ctx={ctx} view={recipeView} admin={admin} drinkFocus={drinkFocus} />}
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "out" && <EatingOut ctx={ctx} draft={outDraft} onDraftUsed={clearOutDraft} />}

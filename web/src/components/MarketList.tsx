@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Ctx } from "../App";
 
 import Figure, { PageHead } from "./Figure";
@@ -8,6 +8,8 @@ import { StorageNote } from "./Storage";
 import QuickStart from "./QuickStart";
 import UnlockIdeas from "./UnlockIdeas";
 import { ChefPanel } from "./AIChef";
+import BarcodeScanner from "./BarcodeScanner";
+import { ListScan, ScanTiles, type ScanRequest } from "./Scan";
 import { Stepper } from "./Onboarding";
 import { shownQty } from "../storeUnits";
 import { supabase, errMsg, ING_COLS, type ShoppingItem } from "../supabase";
@@ -41,9 +43,9 @@ function Qty({ i }: { i: ShoppingItem }) {
 }
 
 // Why an item is on the list: a staple, something that ran out, or a recipe.
-const forText = (f: string) => (f === "staple" ? "staple" : f === "ran out" ? "ran out" : `for ${f}`);
+const forText = (f: string) => (f === "staple" || f === "ran out" || f === "scanned" ? f : `for ${f}`);
 
-export default function MarketList({ ctx }: { ctx: Ctx }) {
+export default function MarketList({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanRequest | null }) {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [unlock, setUnlock] = useState<{ now: number; after: number }>({ now: 0, after: 0 });
   const [mode, setMode] = useStored<Mode>("tote-list-mode", "list");
@@ -55,7 +57,7 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
   // Who this shop is for: sizes example carts and bases, and the AI chef's meal plan. Saved on this device.
   const [people, setPeople] = useStored<number>(`tote-shop-for-${ctx.householdId}`, ctx.cooking.servings || 2);
   const [kids, setKids] = useStored<number>(`tote-shop-kids-${ctx.householdId}`, 0);
-  const [panel, setPanel] = useState<null | "quick" | "chef">(null);
+  const [panel, setPanel] = useState<null | "quick" | "chef" | "scan-list" | "barcode">(null);
   const [loaded, setLoaded] = useState(false);
   // Tidying the list: pick several items to remove, or clear it (with a confirm step).
   const [selecting, setSelecting] = useState(false);
@@ -82,6 +84,16 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
       .order("ran_out_at", { ascending: false })
       .then(({ data }) => setRunouts((data ?? []) as unknown as typeof runouts));
   }, [ctx.householdId, ctx.version]);
+
+  // From the top bar's Scan button: open "Scan a shopping list" with the picture already picked.
+  const [listFile, setListFile] = useState<File | undefined>(undefined);
+  const scanRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!scanReq || scanReq.kind !== "list" || Date.now() - scanReq.at > 5000) return;
+    setMode("list"); setPanel("scan-list"); setListFile(scanReq.file);
+    // Bring the scanner itself into view (the page banner is tall on phones).
+    setTimeout(() => (scanRef.current?.querySelector(".scanner") ?? scanRef.current)?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+  }, [scanReq?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the screen on while walking the store.
   useEffect(() => {
@@ -242,8 +254,14 @@ export default function MarketList({ ctx }: { ctx: Ctx }) {
       </div>
 
       {mode === "list" && (
-        <div className="col gap no-print">
-          <AddItem ctx={ctx} placeholder="Type anything to add, e.g. spinach" onAdd={add} />
+        <div className="col gap no-print scroll-anchor" ref={scanRef}>
+          <ScanTiles tiles={[
+            { id: "list", icon: "list", label: "Scan a shopping list", sub: "A paper list, fridge note or screenshot", on: panel === "scan-list", onClick: () => { setListFile(undefined); setPanel(panel === "scan-list" ? null : "scan-list"); } },
+            { id: "barcode", icon: "barcode", label: "Scan barcodes", sub: "Add the exact product you ran out of", on: panel === "barcode", onClick: () => setPanel(panel === "barcode" ? null : "barcode") },
+          ]} />
+          {panel === "scan-list" && <ListScan ctx={ctx} file={listFile} onList={new Set(items.map((i) => i.ingredients.name))} onClose={() => { setPanel(null); setListFile(undefined); }} />}
+          {panel === "barcode" && <BarcodeScanner ctx={ctx} to="list" onClose={() => setPanel(null)} />}
+          <AddItem ctx={ctx} placeholder="Or type anything to add, e.g. spinach" onAdd={add} />
           <div className="people">
             <span>Shopping for</span>
             <Stepper value={people} min={1} max={24} onChange={setPeople} label="people" />

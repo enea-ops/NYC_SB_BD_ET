@@ -14,6 +14,8 @@
 // (weeknight chicken and ground beef dinners and meals for each season). Schema is migration 20261227000001.
 // Batch 10 (migrations 20261230000101-103): recipes_more7.mjs (spring, thinner world cuisines, pressure cooker /
 // air fryer / slow cooker, cooking for one, babies and toddlers, sauces and drinks).
+// Batch 11 (migrations 20270101000002-4): recipes_party.mjs (boards & platters, finger foods, appetizers) plus a
+// few new board items (soppressata, cornichons, fig jam...). The categories are migration 20270101000001.
 // Batch 12 (migrations 20270102000101-103 + 20270102000201): recipes_drinks.mjs (drinks with a drink kind, new bar
 // items) + pairings.mjs (wine/beer/alcohol-free styles and drink-food pairing rules). Schema is 20270102000001.
 // Batch 1 and 2 output must stay byte-for-byte identical (already applied), so add new data to batch 3 files.
@@ -40,6 +42,7 @@ import { recipes as inspired } from "./recipes_inspired.mjs";
 import { STOCKED, marketsFor } from "./markets.mjs";
 import { recipes as weeknight } from "./recipes_weeknight.mjs";
 import { recipes as more7 } from "./recipes_more7.mjs";
+import { ingredients as ingredientsParty, recipes as party } from "./recipes_party.mjs";
 import { produce as seasonalProduce, peakSeason, REGION as SEASON_REGION, SOURCE as SEASON_SOURCE } from "./seasonal.mjs";
 import { ingredients as ingredientsTJ, products as tjProducts, recipes as tjRecipes, tjTips, MARKET as TJ_MARKET } from "./storehacks_tj.mjs";
 import { ingredients as drinkItems, aliases as drinkAliases, existingKinds, recipes as drinks } from "./recipes_drinks.mjs";
@@ -72,7 +75,7 @@ for (const [name] of allIngredients) {
 }
 const titles = new Set();
 const SLUGS = {
-  cat: "breakfast lunch dinner snack drink dessert appetizer side soup_stew salad meal_prep batch_freezer sauce_condiment baking_bread holiday_seasonal special_occasion store_shortcut",
+  cat: "breakfast lunch dinner snack drink dessert appetizer board finger_food side soup_stew salad meal_prep batch_freezer sauce_condiment baking_bread holiday_seasonal special_occasion store_shortcut",
   aud: "infant_6_8 infant_9_11 toddler_12_24 preschool_2_5 child_6_12 teen_13_17 adult_18_64 older_65 family_friendly picky_eaters pregnant breastfeeding athletes busy_professionals students seniors cooking_for_one large_families",
   m: "air_fryer slow_cooker pressure_cooker oven_baked stovetop grilled roasted steamed boiled no_cook microwave one_pot sheet_pan",
   eq: "knife_board saucepan skillet stockpot sheet_pan baking_dish mixing_bowl whisk grater jar microwave blender food_processor steamer_basket dutch_oven loaf_pan cake_pan muffin_tin hand_mixer rolling_pin grill_pan air_fryer slow_cooker pressure_cooker wok",
@@ -180,7 +183,13 @@ const recipes5 = [...nhlbiRecipes, ...more4, ...more5, ...more6];
 // batch 7: two more NHLBI cookbooks + inspired-by originals (same checks)
 const recipes7 = [...nhlbiLatino, ...nhlbiHome, ...inspired];
 const INF_TEX = ["puree", "mashed", "lumpy", "finger_food"];
-for (const r of [...recipes5, ...recipes7, ...weeknight, ...more7]) {
+// batch 11: new board items, then party recipes (same checks)
+for (const i of ingredientsParty) checkItem(i);
+for (const r of party) {
+  if (!r.cat.some((c) => ["board", "finger_food", "appetizer"].includes(c))) errors.push(`${r.t}: party recipes need board, finger_food or appetizer`);
+  if (r.pair && !Array.isArray(r.pair)) errors.push(`${r.t}: pair must be a list`);
+}
+for (const r of [...recipes5, ...recipes7, ...weeknight, ...more7, ...party]) {
   for (const [k, list] of Object.entries(SLUGS))
     for (const v of r[k] ?? []) if (!list.split(" ").includes(v)) errors.push(`${r.t}: unknown ${k} "${v}"`);
   if (!CUISINES.includes(r.cu)) errors.push(`${r.t}: unknown cuisine "${r.cu}"`);
@@ -263,7 +272,7 @@ const DRINK_KINDS = { cocktail: true, wine_drink: true, beer_drink: true, mockta
 const ADULT_ONLY = ["adult_18_64", "older_65", "busy_professionals", "cooking_for_one", "large_families", "athletes"];
 const EXTRACTS = ["vanilla extract", "almond extract", "peppermint extract"];
 const alcoholItems = new Set([...allIngredients.filter(([, , , , , , a = {}]) => a.alcohol).map(([n]) => n),
-  ...[...ingredients3, ...ingredients4, ...ingredients5, ...ingredientsTJ, ...drinkItems].filter((i) => i.attrs?.alcohol).map((i) => i.name)]);
+  ...[...ingredients3, ...ingredients4, ...ingredients5, ...ingredientsTJ, ...ingredientsParty, ...drinkItems].filter((i) => i.attrs?.alcohol).map((i) => i.name)]);
 for (const i of drinkItems) checkItem(i);
 for (const [alias, target] of Object.entries(drinkAliases)) {
   if (alias !== alias.toLowerCase()) errors.push(`alias not lowercase: ${alias}`);
@@ -305,7 +314,7 @@ for (const [kind, list] of Object.entries(existingKinds)) {
     drinkTitles.add(t);
   }
 }
-for (const r of [...allRecipes, ...recipes5, ...recipes7, ...weeknight, ...more7, ...hackRecipes, ...tjRecipes])
+for (const r of [...allRecipes, ...recipes5, ...recipes7, ...weeknight, ...more7, ...hackRecipes, ...tjRecipes, ...party])
   if (r.cat.includes("drink") && !drinkTitles.has(r.t)) errors.push(`${r.t}: drink without a drink kind (add it to existingKinds)`);
 const styleSlugs = new Set();
 for (const s of drinkStyles) {
@@ -340,8 +349,8 @@ const checkFood = (where, match, value, note, weight) => {
 };
 for (const [d, match, value, note, weight] of pairingRules) { checkDrink(`pairing ${d}`, d); checkFood(`pairing ${d}`, match, value, note, weight); }
 for (const r of drinks) for (const [match, value, note, weight] of r.go ?? []) checkFood(`${r.t} goes with`, match, value, note, weight);
-// pair: hand-picked drinks on any food recipe, from any batch
-const pairedFoods = [...allRecipes, ...recipes5, ...recipes7, ...weeknight, ...more7, ...hackRecipes, ...tjRecipes, ...drinks].filter((r) => r.pair);
+// pair: hand-picked drinks on any food recipe, from any batch (batch 11 boards and appetizers use it)
+const pairedFoods = [...allRecipes, ...recipes5, ...recipes7, ...weeknight, ...more7, ...hackRecipes, ...tjRecipes, ...party, ...drinks].filter((r) => r.pair);
 for (const r of pairedFoods) {
   if (r.cat.includes("drink")) errors.push(`${r.t}: drinks don't take pair`);
   for (const p of r.pair) checkDrink(`${r.t} pair`, Array.isArray(p) ? p[0] : p);
@@ -803,10 +812,53 @@ const header10 = (i, n) => [
 }
 console.log(`Batch 10: ${more7.length} recipes (${more7.filter((r) => r.inf).length} for babies).`);
 
+// ---- batch 11: boards, finger foods and appetizers ----
+const PART11_ITEMS = "20270101000002_party_food_items";
+const PARTS11 = ["20270101000003_party_food_recipes_1", "20270101000004_party_food_recipes_2"];
+writeFileSync(`${outDir}${PART11_ITEMS}.sql`, [
+  "-- Board items (batch 11). GENERATED by supabase/library/build.mjs from recipes_party.mjs.",
+  "-- Do not edit by hand: change the .mjs file and rebuild. Safe to re-run.",
+  "",
+  "insert into public.ingredients(name, category, aisle, storage_guide, shelf_life_days, perishable, staple, emoji, animal_product, added_sugar, alcohol, infant_min_months, infant_note, reviewed) values",
+  ingredientsParty.map((i) => `  (${[q(i.name), q(i.category), q(i.aisle), q(i.guide), i.shelf, i.per, false, "''", q(i.attrs.a ?? null),
+    !!i.attrs.sugar, !!i.attrs.alcohol, i.attrs.inf ?? "null", q(i.attrs.note ?? null), true].join(", ")})`).join(",\n"),
+  "on conflict (name) where household_id is null do update set",
+  "  category = excluded.category, aisle = excluded.aisle, storage_guide = excluded.storage_guide,",
+  "  animal_product = excluded.animal_product, added_sugar = excluded.added_sugar, alcohol = excluded.alcohol,",
+  "  infant_min_months = excluded.infant_min_months, infant_note = excluded.infant_note, reviewed = true;",
+  "",
+  `delete from public.ingredient_allergens where ingredient_id in (select id from public.ingredients where household_id is null and name in (${ingredientsParty.map((i) => q(i.name)).join(", ")}));`,
+  "insert into public.ingredient_allergens(ingredient_id, allergen, level)",
+  "select i.id, v.allergen, v.level from (values",
+  ingredientsParty.flatMap((i) => [
+    ...(i.attrs.c ?? []).map((a) => `  (${q(i.name)}, ${q(a)}, 'contains')`),
+    ...(i.attrs.m ?? []).filter((a) => !(i.attrs.c ?? []).includes(a)).map((a) => `  (${q(i.name)}, ${q(a)}, 'may_contain')`),
+  ]).join(",\n"),
+  ") v(name, allergen, level) join public.ingredients i on i.name = v.name and i.household_id is null;",
+  "",
+].join("\n"));
+{
+  const header11 = (i, n) => [
+    `-- Boards, finger foods and appetizers (batch 11, part ${i} of ${n}). GENERATED by supabase/library/build.mjs from recipes_party.mjs.`,
+    "-- Do not edit by hand: change the .mjs file and rebuild. Recipes are upserted by title, so re-running is safe.",
+    "-- Originals written for Tote & Table. Nutrition and cost are per-serving estimates.",
+    "",
+  ];
+  const lines = party.map(recipeLine);
+  const per = Math.ceil(lines.length / PARTS11.length);
+  PARTS11.forEach((name, i) => {
+    const chunk = lines.slice(i * per, (i + 1) * per);
+    const last = i === PARTS11.length - 1;
+    writeFileSync(`${outDir}${name}.sql`,
+      [...header11(i + 1, PARTS11.length), ...chunk, ...(last ? tail : [""])].join("\n"));
+  });
+}
+console.log(`Batch 11: ${ingredientsParty.length} new board items, ${party.length} boards, finger foods and appetizers.`);
+
 // ---- batch 12: drinks and pairings ----
 const PARTS12 = ["20270102000101_drinks_seed_1", "20270102000102_drinks_seed_2", "20270102000103_drinks_seed_3"];
 // The pairing seed rewrites every seeded rule, so it is safe to re-run. When a later batch adds recipes with
-// `pair`, copy this file to a new migration name so the live database picks them up.
+// `pair` after this has been applied, copy this file to a new migration name so the live database picks them up.
 const PAIRINGS_FILE = "20270102000201_drink_pairings_seed";
 const ORIGINAL = "tote-and-table-original";
 const header12 = (i, n) => [

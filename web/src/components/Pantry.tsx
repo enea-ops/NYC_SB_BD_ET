@@ -12,6 +12,8 @@ import { formatAmount, formatQty, parseAmount, profileFor, shownQty } from "../s
 import { supabase, errMsg, ING_COLS, STORE_IN_LABEL, type Ingredient, type PantryItem, type StoreIn } from "../supabase";
 import { useItemPrefs, type Prefs } from "../itemPrefs";
 import { PrefEditor, PrefLine } from "./ItemPrefs";
+import BarcodeScanner from "./BarcodeScanner";
+import { ScanTiles, readPhoto, type ScanRequest } from "./Scan";
 
 interface Scanned { name: string; amount: string; unit: string | null; shelf_life_days: number; keep: boolean }
 
@@ -24,7 +26,10 @@ const PLACE_NOTE: Record<StoreIn, string> = {
   pantry: "Cool, dry and dark",
 };
 
-type Panel = null | "build" | "chef" | "longer";
+type Panel = null | "build" | "chef" | "longer" | "barcode";
+
+// What a household saved about a scanned package (household_barcodes), shown on pantry items that were scanned in.
+interface ScannedProduct { product_name: string | null; brand: string | null; size: string | null; ingredients_text: string | null }
 
 // Something that ran out (the last of it was used up, tossed or cooked with). Kept in view until it's back.
 interface Runout { ingredient_id: number; how: "used" | "tossed"; ran_out_at: string; ingredients: Ingredient }
@@ -34,7 +39,7 @@ function since(iso: string) {
   return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 14 ? `${days} days ago` : days < 60 ? `${Math.round(days / 7)} weeks ago` : "a while ago";
 }
 
-export default function Pantry({ ctx }: { ctx: Ctx }) {
+export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanRequest | null }) {
   const [items, setItems] = useState<PantryItem[]>([]);
   const [staples, setStaples] = useState<Set<number>>(new Set());
   const [scanning, setScanning] = useState(false);
@@ -43,10 +48,22 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
   const [runouts, setRunouts] = useState<Runout[]>([]);
   const [onList, setOnList] = useState<Set<number>>(new Set());
   const [prefs, reloadPrefs] = useItemPrefs(ctx.householdId, ctx.version);
+  const [products, setProducts] = useState<Map<string, ScannedProduct>>(new Map());
   const fileRef = useRef<HTMLInputElement>(null);
+  const tilesRef = useRef<HTMLDivElement>(null);
+
+  // From the top bar's Scan button: open the barcode camera, or read the photo just taken.
+  useEffect(() => {
+    if (!scanReq || Date.now() - scanReq.at > 5000) return;
+    if (scanReq.kind === "barcode") setPanel("barcode");
+    else if (scanReq.kind === "photo" && scanReq.file) scan(scanReq.file);
+    else return;
+    // Bring the scanner itself into view (the page banner is tall on phones).
+    setTimeout(() => (tilesRef.current?.querySelector(".scanner") ?? tilesRef.current)?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+  }, [scanReq?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    supabase.from("pantry_items").select(`id, quantity, expires_on, created_at, added_by, ingredients(${ING_COLS})`)
+    supabase.from("pantry_items").select(`id, quantity, expires_on, created_at, added_by, barcode, ingredients(${ING_COLS})`)
       .eq("household_id", ctx.householdId).order("created_at", { ascending: false })
       .then(({ data }) => setItems((data ?? []) as unknown as PantryItem[]));
     supabase.from("household_staples").select("ingredient_id").eq("household_id", ctx.householdId)
@@ -56,6 +73,8 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
       .then(({ data }) => setRunouts((data ?? []) as unknown as Runout[]));
     supabase.from("shopping_items").select("ingredient_id").eq("household_id", ctx.householdId)
       .then(({ data }) => setOnList(new Set((data ?? []).map((r) => r.ingredient_id as number))));
+    supabase.from("household_barcodes").select("barcode, product_name, brand, size, ingredients_text").eq("household_id", ctx.householdId)
+      .then(({ data }) => setProducts(new Map((data ?? []).map((r) => [r.barcode as string, r as ScannedProduct]))));
   }, [ctx.householdId, ctx.version]);
 
   // Out of stock: one tap puts it (or all of them) on the market list.
@@ -120,14 +139,8 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
   async function scan(file: File) {
     setScanning(true); setScanned(null);
     try {
-      const path = `${ctx.householdId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.]/g, "_")}`;
-      const up = await supabase.storage.from("receipts").upload(path, file, { contentType: file.type });
-      if (up.error) throw up.error;
-      const { data, error } = await supabase.functions.invoke("ai-chef", {
-        body: { action: "scan", household_id: ctx.householdId, path },
-      });
-      if (error) throw new Error((await error.context?.json?.())?.error ?? error.message);
-      setScanned((data.items as { name: string; quantity: string; shelf_life_days: number }[]).map((i) => {
+      const data = await readPhoto<{ items: { name: string; quantity: string; shelf_life_days: number }[] }>(ctx, file, "scan");
+      setScanned(data.items.map((i) => {
         const q = splitQty(i.quantity);
         return { name: i.name, amount: q.amount ? formatAmount(q.amount) : "", unit: q.unit, shelf_life_days: i.shelf_life_days, keep: true };
       }));
@@ -176,10 +189,14 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
         </div>
       </PageHead>
 
-      <div className="col gap">
-        <AddItem ctx={ctx} placeholder="Add anything, e.g. strawberries" kitchenUnits onAdd={add} />
+      <div className="col gap scroll-anchor" ref={tilesRef}>
+        <ScanTiles tiles={[
+          { id: "barcode", icon: "barcode", label: "Scan barcodes", sub: "Point your camera at packages as you unpack", on: panel === "barcode", onClick: () => toggle("barcode") },
+          { id: "photo", icon: "camera", label: "Snap a receipt or the fridge", sub: "One photo adds everything in it", busy: scanning ? "Reading photo…" : null, onClick: () => fileRef.current?.click() },
+        ]} />
+        {panel === "barcode" && <BarcodeScanner ctx={ctx} onClose={() => setPanel(null)} />}
+        <AddItem ctx={ctx} placeholder="Or type anything, e.g. strawberries" kitchenUnits onAdd={add} />
         <div className="actions">
-          <button type="button" onClick={() => fileRef.current?.click()} disabled={scanning}>{scanning ? "Reading photo…" : "Scan receipt or fridge photo"}</button>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
           <button type="button" aria-expanded={panel === "build"} onClick={() => toggle("build")}>Build your pantry</button>
           <button type="button" aria-expanded={panel === "chef"} onClick={() => toggle("chef")}>Ask the AI chef</button>
@@ -244,7 +261,7 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
           </div>
           <div className="shelf">
             {places.get(p)!.map((i) => (
-              <PantryLabel key={i.id} ctx={ctx} item={i} staple={staples.has(i.ingredients.id)} prefs={prefs} onPrefs={reloadPrefs} onUse={use} onSave={save} />
+              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} onPrefs={reloadPrefs} onUse={use} onSave={save} />
             ))}
           </div>
         </div>
@@ -297,12 +314,12 @@ function RanOut({ runouts, onList, staples, prefs, onAdd, onDismiss, onGotMore, 
   );
 }
 
-function PantryLabel({ ctx, item: i, staple, prefs, onPrefs, onUse, onSave }: {
-  ctx: Ctx; item: PantryItem; staple: boolean; prefs: Prefs; onPrefs: () => void;
+function PantryLabel({ ctx, item: i, product, staple, prefs, onPrefs, onUse, onSave }: {
+  ctx: Ctx; item: PantryItem; product?: ScannedProduct; staple: boolean; prefs: Prefs; onPrefs: () => void;
   onUse: (i: PantryItem, left: string | null, how: "used" | "tossed") => Promise<void>;
   onSave: (i: PantryItem, name: string, qty: string | null, staple: boolean) => Promise<boolean>;
 }) {
-  const [mode, setMode] = useState<null | "use" | "edit" | "buy">(null);
+  const [mode, setMode] = useState<null | "use" | "edit" | "buy" | "product">(null);
   const q = splitQty(i.quantity);
   const shown = shownQty(i.ingredients, i.quantity).main;
   const unitId = q.unit ?? profileFor(i.ingredients).units[0];
@@ -319,6 +336,8 @@ function PantryLabel({ ctx, item: i, staple, prefs, onPrefs, onUse, onSave }: {
         <div className="grow">
           <div className="name">{i.ingredients.name}<Who people={ctx.people} id={i.added_by} /><small>{shown ? `${shown}, ` : ""}{i.ingredients.category}{staple ? ", staple" : ""}</small></div>
           <PrefLine pref={prefs.get(i.ingredients.id)} />
+          {i.barcode && <button type="button" className="link sm scanned-link" aria-expanded={mode === "product"} onClick={() => setMode(mode === "product" ? null : "product")}>
+            {mode === "product" ? "Hide product details" : `Scanned${product?.product_name ? `: ${product.product_name}` : ""}`}</button>}
         </div>
       </div>
       <StorageNote ing={i.ingredients} guides={ctx.guides} />
@@ -327,6 +346,14 @@ function PantryLabel({ ctx, item: i, staple, prefs, onPrefs, onUse, onSave }: {
           onDone={(left) => { setMode(null); onUse(i, left > 0 ? formatQty(left, unitId) : null, "used"); }} />
       )}
       {mode === "edit" && <EditRow ctx={ctx} item={i} staple={staple} onCancel={() => setMode(null)} onSave={async (n, qty, s) => { if (await onSave(i, n, qty, s)) setMode(null); }} />}
+      {mode === "product" && i.barcode && (
+        <div className="product-info">
+          {product?.product_name && <b>{product.product_name}</b>}
+          {(product?.brand || product?.size) && <span>{[product.brand, product.size].filter(Boolean).join(", ")}</span>}
+          <span className="sku">Barcode {i.barcode}</span>
+          {product?.ingredients_text ? <span><b>Ingredients:</b> {product.ingredients_text}</span> : <span className="muted">No ingredient list saved</span>}
+        </div>
+      )}
       {mode === "buy" && <PrefEditor ctx={ctx} ing={i.ingredients} prefs={prefs} onDone={(saved) => { setMode(null); if (saved) onPrefs(); }} />}
       <div className="label-foot">
         <button type="button" className="link sm" aria-expanded={mode === "buy"} onClick={() => setMode(mode === "buy" ? null : "buy")}>

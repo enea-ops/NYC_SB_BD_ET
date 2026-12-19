@@ -7,11 +7,19 @@ import Illustration from "./Illustrations";
 // ?invite=… so someone who signs up from an event invite lands back on it, but without any #hash.
 const here = () => window.location.origin + window.location.pathname + window.location.search;
 
+// The last email that signed in on this device. If there is one, the screen opens on Sign in
+// with it filled in, rather than on Create an account.
+const LAST_EMAIL_KEY = "tote.lastEmail";
+export const rememberSignIn = (email: string) => { try { localStorage.setItem(LAST_EMAIL_KEY, email); } catch { /* private mode */ } };
+const lastEmail = () => { try { return localStorage.getItem(LAST_EMAIL_KEY) ?? ""; } catch { return ""; } };
+
 export default function Auth({ invite, onBack }: { invite?: string | null; onBack?: () => void } = {}) {
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(lastEmail);
   const [password, setPassword] = useState("");
+  // Sign in is the default. Only someone arriving from an event invite who has never signed in
+  // on this device starts on Create an account, since they're most likely new.
   // "check" = signed up (or tried to sign in) but the email isn't confirmed yet.
-  const [mode, setMode] = useState<"in" | "up" | "forgot" | "check">("up");
+  const [mode, setMode] = useState<"in" | "up" | "forgot" | "check">(() => (invite && !lastEmail() ? "up" : "in"));
   // An expired or already-used email link comes back with the reason in the URL hash.
   const [msg, setMsg] = useState<string | null>(() => {
     const h = new URLSearchParams(window.location.hash.slice(1));
@@ -55,7 +63,15 @@ export default function Auth({ invite, onBack }: { invite?: string | null; onBac
           email, password, options: { emailRedirectTo: here(), captchaToken },
         });
         if (error) throw error;
-        // With email confirmation on there is no session yet: the account works once the link is opened.
+        // With email confirmation on, Supabase doesn't say "already registered" for an email that
+        // already has a confirmed account (so strangers can't probe for accounts). It returns a
+        // stand-in user with no identities and sends no email. Treat that as "you have an account".
+        if (data.user && !data.session && data.user.identities?.length === 0) {
+          setMode("in");
+          setMsg("You already have an account with that email, so there’s nothing to confirm. Press Sign in, or use “Forgot your password?” if you don’t remember it.");
+          return;
+        }
+        // A new account has no session yet: it works once the link in the email is opened.
         if (!data.session) { setMode("check"); setPassword(""); setWait(60); }
       } else if (mode === "in") {
         const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } });
@@ -115,13 +131,14 @@ export default function Auth({ invite, onBack }: { invite?: string | null; onBac
           <label>Password<input type="password" name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} placeholder="6+ characters" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
         )}
         {mode === "up" && <p className="hint">We’ll email you a link to confirm your address before you start.</p>}
+        {/* Above the button, so it's on screen on a phone without scrolling. */}
+        {msg && <p className="note" role="status">{msg}</p>}
         <Captcha key={captchaKey} onToken={setCaptcha} />
         <button type="submit" className="primary" disabled={busy}>{mode === "up" ? "Sign up" : mode === "in" ? "Sign in" : "Send reset link"}</button>
         {mode === "in" && <button type="button" className="link" onClick={() => go("forgot")}>Forgot your password?</button>}
         <button type="button" className="ghost" onClick={() => go(mode === "up" ? "in" : mode === "in" ? "up" : "in")}>
           {mode === "up" ? "Have an account? Sign in" : mode === "in" ? "New here? Create an account" : "Back to sign in"}
         </button>
-        {msg && <p className="note" role="status">{msg}</p>}
       </form>
       )}
     </div>

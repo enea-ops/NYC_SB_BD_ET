@@ -927,6 +927,74 @@ ul.slots select.chip-select { max-width: none; width: auto; min-width: 0; }
 .your-part ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px var(--space-sm); margin: 0; padding: 0; }
 .your-part li { display: inline-flex; gap: 6px; align-items: center; }
 
+/* Barcode scanner (components/BarcodeScanner.tsx) */
+.scanner { display: grid; gap: var(--space-md); }
+.scan-view { position: relative; border-radius: var(--radius-card); overflow: hidden; background: var(--color-ink); aspect-ratio: 4 / 3; max-height: 60vh; max-width: 640px; width: 100%; }
+.scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-guide { position: absolute; inset: 30% 12%; border: 2px solid var(--color-paper); border-radius: var(--radius-input); box-shadow: 0 0 0 999px oklch(21% 0.025 170 / 0.35); }
+.scan-wait { position: absolute; inset: auto 0 var(--space-md); text-align: center; color: var(--color-paper); font-size: var(--text-sm); }
+.scan-other { display: grid; gap: var(--space-xs); justify-items: start; max-width: 640px; }
+.scan-other form { width: 100%; }
+.scan-other input { flex: 1; min-width: 0; }
+.scan-product { display: grid; gap: var(--space-sm); max-width: 720px; }
+.scan-product-head { display: flex; gap: var(--space-md); align-items: flex-start; }
+.scan-product-head img { width: 72px; height: 72px; object-fit: contain; border-radius: var(--radius-input); background: var(--light); box-shadow: 0 0 0 1px var(--color-rule); }
+.scan-product-head .grow { display: grid; gap: var(--space-3xs); }
+.scan-name { font-family: var(--font-display); font-size: var(--text-md); }
+.sku { font-family: var(--font-outlier); font-size: var(--text-xs); }
+.scan-warn { margin: 0; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-input); background: oklch(93% 0.04 27); color: var(--color-error); font-size: var(--text-sm); font-weight: 600; }
+.scan-fields { display: grid; gap: var(--space-sm); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.scan-product .field { display: grid; gap: var(--space-2xs); align-content: start; font-size: var(--text-sm); }
+.scan-product .field > span { color: var(--color-ink-2); font-weight: 600; }
+.scan-product textarea { width: 100%; font: inherit; }
+.scan-ingredients p { margin: var(--space-2xs) 0 0; color: var(--color-ink-2); }
+.credit { margin: 0; }
+.label .product-info { padding: 0 var(--space-md) var(--space-xs); display: grid; gap: var(--space-3xs); font-size: var(--text-sm); color: var(--color-ink-2); }
+.scanner-head { display: flex; gap: var(--space-md); align-items: flex-start; }
+.scanner-head h2 { font-size: var(--text-lg); }
+.scanner-head small { display: block; font-size: var(--text-sm); }
+.label .scanned-link { font-size: var(--text-sm); margin-top: var(--space-3xs); text-align: left; }
+
+/* Scan tiles: the camera ways in, first thing on Pantry and Market list */
+.scan-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--space-sm); }
+button.scan-tile { display: flex; align-items: center; gap: var(--space-md); min-height: 76px; padding: var(--space-sm) var(--space-md); text-align: left; background: var(--color-accent-soft); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-accent), 0 2px 0 var(--color-accent); }
+button.scan-tile:hover { background: color-mix(in oklab, var(--color-accent-soft) 80%, var(--color-accent)); box-shadow: inset 0 0 0 1px var(--color-accent-deep), 0 2px 0 var(--color-accent-deep); }
+button.scan-tile.on { background: var(--color-accent); color: var(--color-paper); }
+button.scan-tile svg { flex: none; width: 40px; height: 40px; padding: 8px; border-radius: 50%; background: var(--color-accent); fill: none; stroke: var(--color-paper); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+button.scan-tile.on svg { background: var(--color-paper); stroke: var(--color-accent-deep); }
+button.scan-tile span { display: grid; gap: 2px; }
+button.scan-tile b { font-size: var(--text-md); font-family: var(--font-display); }
+button.scan-tile small { font-size: var(--text-sm); font-weight: 400; color: var(--color-ink-2); }
+button.scan-tile.on small { color: color-mix(in oklab, var(--color-paper) 85%, transparent); }
+@media (max-width: 45rem) { .scan-tiles { grid-template-columns: 1fr 1fr; gap: var(--space-xs); } button.scan-tile { flex-direction: column; align-items: flex-start; gap: var(--space-xs); padding: var(--space-sm); } button.scan-tile small { font-size: var(--text-xs); } }
+
+/* Scan a shopping list: the photo beside what was read */
+.list-scan-review { display: grid; grid-template-columns: minmax(0, 14rem) 1fr; gap: var(--space-lg); align-items: start; }
+.list-scan-photo { width: 100%; max-height: 28rem; object-fit: contain; border-radius: var(--radius-input); background: var(--light); box-shadow: 0 0 0 1px var(--color-rule); position: sticky; top: 6rem; }
+.list-scan-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
+.list-scan-rows li { display: grid; grid-template-columns: auto minmax(0, 1fr) 7.5rem auto; gap: var(--space-xs); align-items: start; padding-bottom: var(--space-xs); border-bottom: 1px solid var(--color-rule); }
+.list-scan-rows li > input[type="checkbox"] { margin-top: 0.8rem; }
+.list-scan-rows li.off .grow { opacity: 0.6; }
+.list-scan-rows .grow { display: grid; gap: 2px; min-width: 0; }
+.list-scan-qty { width: 100%; }
+@media (max-width: 45rem) {
+  .list-scan-review { grid-template-columns: 1fr; }
+  .list-scan-photo { position: static; max-height: 12rem; }
+  .list-scan-rows li { grid-template-columns: auto 1fr auto; }
+  .list-scan-rows li .list-scan-qty { grid-column: 2; grid-row: 2; }
+}
+
+/* Scan button in the top bar: on every page, opens barcode, receipt/fridge photo or shopping-list scanning */
+button.scan-btn { display: inline-flex; align-items: center; gap: var(--space-2xs); min-height: 40px; padding: 0 var(--space-sm); border-radius: var(--radius-pill); }
+.scan-panel { display: grid; gap: var(--space-2xs); padding: var(--space-xs); width: min(92vw, 340px); }
+.scan-panel button { display: flex; align-items: center; gap: var(--space-sm); min-height: 56px; padding: var(--space-xs) var(--space-sm); text-align: left; background: none; box-shadow: none; }
+.scan-panel button:hover { background: var(--color-accent-soft); box-shadow: none; }
+.scan-panel svg { flex: none; width: 36px; height: 36px; padding: 7px; border-radius: 50%; background: var(--color-accent); fill: none; stroke: var(--color-paper); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.scan-panel span { display: grid; gap: 2px; }
+.scan-panel small { color: var(--color-muted); font-size: var(--text-sm); font-weight: 400; }
+.scroll-anchor, .scanner { scroll-margin-top: 6rem; }
+@media (max-width: 45rem) { .scroll-anchor, .scanner { scroll-margin-top: 5rem; } .scan-panel { position: fixed; top: 4.25rem; left: var(--space-sm); right: var(--space-sm); width: auto; } }
+
 /* Drinks: kind pill, "goes with", style guide, pairings in a recipe */
 .drink-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .drink-extra .goes-with { flex-basis: 100%; }

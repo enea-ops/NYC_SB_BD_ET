@@ -140,7 +140,7 @@ export const rules = [
   ["bold_red", "ing", ["manchego"], "Aged, firm cheeses stand up to big reds.", 1],
   // ---- dessert wine
   ["dessert_wine", "cat", "dessert", "Pick a wine sweeter than the dessert.", 3],
-  ["dessert_wine", "ing", ["blue cheese"], "Port and blue cheese: sweet and salty.", 3],
+  ["dessert_wine", "ing", ["blue cheese"], "Port and blue cheese: sweet and salty.", 2],
   ["dessert_wine", "ing", ["dark chocolate", "chocolate chips"], "Port and chocolate.", 2],
   // ---- lager / pilsner
   ["light_beer", "cu", "mexican", "Crisp lager with lime cools spicy, salty Mexican food.", 3],
