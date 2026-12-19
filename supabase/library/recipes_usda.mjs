@@ -1,7 +1,7 @@
 // Recipes adapted from "Recipes for Healthy Kids Cookbook for Homes", USDA Food and Nutrition
 // Service, Team Nutrition (https://www.fns.usda.gov/tn/recipes-healthy-kids-cookbook-homes).
 // A U.S. government publication: USDA says "All are welcome to download these materials and make copies."
-// Ingredient lists and quantities follow the cookbook, mapped to Pantry Pal's ingredient catalog
+// Ingredient lists and quantities follow the cookbook, mapped to Tote & Table's ingredient catalog
 // (for example "cooked diced chicken" -> chicken breast). Directions are rewritten in our own words,
 // so every recipe is marked modified. Nutrition values are the cookbook's per-serving figures.
 

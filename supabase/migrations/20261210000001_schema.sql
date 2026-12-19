@@ -1,4 +1,4 @@
--- Pantry Pal core schema: households, pantry, market list, recipes, meal plan, alerts
+-- Tote & Table core schema: households, pantry, market list, recipes, meal plan, alerts
 create schema if not exists private;
 
 -- ---------- Households ----------

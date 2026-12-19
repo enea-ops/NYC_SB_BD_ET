@@ -18,6 +18,7 @@ interface Detail {
 }
 
 // Diet tags worth showing on the card face (the rest are in the detail view)
+const TRICK = "Picky-eater trick: ";
 const HEADLINE_DIETS = ["vegan", "vegetarian", "gluten_free", "dairy_free", "high_protein", "high_fiber", "keto", "no_added_sugar"];
 
 // A pantry item the recipe uses, and what the cook says is left of it
@@ -227,7 +228,9 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
               {!seasonal.get(i.ingredients.name)?.basic && <SeasonTag state={seasonState(seasonal.get(i.ingredients.name))} />}</li>
           ))}</ul>
           {factor !== 1 && <p className="muted small">Amounts like "to taste" aren't scaled. Cooking times stay about the same; larger batches may need a bigger pan or a few extra minutes.</p>}
-          <ol>{detail.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+          <ol>{detail.steps.map((s, i) => s.startsWith(TRICK)
+            ? <li key={i} className="picky-trick"><b>Picky-eater trick:</b> {s.slice(TRICK.length)}</li>
+            : <li key={i}>{s}</li>)}</ol>
           {tips.length > 0 && (
             <div className="tips">
               <b>Tips from the next level up</b>

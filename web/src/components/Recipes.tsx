@@ -6,6 +6,7 @@ import RecipeCard, { type CardRecipe } from "./RecipeCard";
 import { needsText, type GroupNeeds } from "./Needs";
 import { PageHead } from "./Figure";
 import InSeasonNow from "./InSeasonNow";
+import PickyEaters from "./PickyEaters";
 import { SEASONS, SEASON_LABEL, seasonOf, monthNow, recipesInSeason, type Season } from "../seasonal";
 
 interface Filters {
@@ -157,6 +158,10 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
   const secondary = tax?.categories.filter((c) => !c.is_primary) ?? [];
   const stageNote = tax?.audiences.find((a) => a.slug === f.life_stage)?.note;
   const babies = aud === "infants" || !!f.life_stage?.startsWith("infant_");
+  const picky = f.life_stage === "picky_eaters";
+  const togglePicky = () => set("life_stage", picky ? null : "picky_eaters");
+  const kidsShown = aud === "kids" || aud === "toddlers" || picky ||
+    ["toddler_12_24", "preschool_2_5", "child_6_12"].includes(f.life_stage ?? "");
 
   return (
     <section>
@@ -217,6 +222,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
         <div className="chips" role="group" aria-label="Who it is for">
           <button type="button" className={!aud ? "chip on" : "chip"} aria-pressed={!aud} onClick={() => setAud(null)}>Everyone</button>
           {AUDIENCES.map((a) => <button type="button" key={a} className={aud === a ? "chip on" : "chip"} aria-pressed={aud === a} onClick={() => setAud(a)}>{AUDIENCE_LABEL[a]}</button>)}
+          <button type="button" className={picky ? "chip on" : "chip"} aria-pressed={picky} onClick={togglePicky}>Picky eaters</button>
         </div>
         <div className="chips" role="group" aria-label="Season">
           <button type="button" className={!season ? "chip on" : "chip"} aria-pressed={!season} onClick={() => setSeason(null)}>Any season</button>
@@ -282,6 +288,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
         </div>
       )}
 
+      {kidsShown && <PickyEaters on={picky} onToggle={togglePicky} />}
       <InSeasonNow ctx={ctx} onSeason={() => setSeason(nowSeason)} seasonOn={season === nowSeason} />
       {season && <p className="hint">{SEASON_LABEL[season]} recipes: made for the season or built on Northeast produce at its best then.</p>}
       {stageNote && <p className="note">{stageNote}</p>}
