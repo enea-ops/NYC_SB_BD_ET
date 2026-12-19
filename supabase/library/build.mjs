@@ -17,7 +17,7 @@
 // Batch 11 (migrations 20270101000002-4): recipes_party.mjs (boards & platters, finger foods, appetizers) plus a
 // few new board items (soppressata, cornichons, fig jam...). The categories are migration 20270101000001.
 // Batch 12 (migrations 20270102000101-103 + 20270102000201): recipes_drinks.mjs (drinks with a drink kind, new bar
-// items) + pairings.mjs (wine/beer/alcohol-free styles and drink-food pairing rules). Schema is 20270102000001.
+// items) + pairings.mjs (wine/beer/alcohol-free styles and drink-food pairing rules). Schema is 20270102000002.
 // Batch 13 (migrations 20270103000002-3): recipes_picky.mjs (meals for picky eaters, toddlers and kids). Migration
 // 20270103000001 tags existing kid favorites as picky-eater friendly.
 // Batch 1 and 2 output must stay byte-for-byte identical (already applied), so add new data to batch 3 files.
