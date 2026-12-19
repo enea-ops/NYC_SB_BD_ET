@@ -1,4 +1,4 @@
-// AI Chef: recipe ideas that use up fresh pantry food first + receipt/fridge photo scanning.
+// AI Chef: recipe ideas that use up fresh pantry food first + receipt/fridge photo, shopping list and bottle label scanning.
 // Runs on Supabase Edge Functions; calls Claude with the ANTHROPIC_API_KEY secret.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -97,6 +97,29 @@ const LIST_SCHEMA = {
   },
 };
 
+// A wine, beer or spirits label: what the bottle is, read off the front (and back, if shown).
+const KINDS = ["red_wine", "white_wine", "rose_wine", "sparkling_wine", "dessert_wine", "bourbon", "rye", "scotch", "irish_whiskey",
+  "japanese_whisky", "other_whiskey", "tequila", "mezcal", "rum", "gin", "vodka", "brandy", "liqueur", "other_spirit", "beer", "cider",
+  "sake", "other"];
+const LABEL_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["is_label", "name", "producer", "kind", "style", "vintage", "age_years", "region", "country", "abv", "size_ml"],
+  properties: {
+    is_label: { type: "boolean" },
+    name: { type: "string" },
+    producer: { type: "string" },
+    kind: { type: "string", enum: KINDS },
+    style: { type: "string" },
+    vintage: { anyOf: [{ type: "integer" }, { type: "null" }] },
+    age_years: { anyOf: [{ type: "integer" }, { type: "null" }] },
+    region: { type: "string" },
+    country: { type: "string" },
+    abv: { anyOf: [{ type: "number" }, { type: "null" }] },
+    size_ml: { anyOf: [{ type: "integer" }, { type: "null" }] },
+  },
+};
+
 async function askClaude(content: Anthropic.ContentBlockParam[], system: string, schema: object) {
   const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
   const res = await client.beta.messages.create({
@@ -161,13 +184,20 @@ Suggest 3 recipes. Prioritise fresh (perishable) pantry items, oldest first, so 
       return json(out);
     }
 
-    if (body.action === "scan" || body.action === "scan_list") {
+    if (body.action === "scan" || body.action === "scan_list" || body.action === "scan_label") {
       const path = body.path as string;
       if (!path?.startsWith(`${household}/`)) return json({ error: "Bad photo path" }, 400);
       const { data: file, error } = await supabase.storage.from("receipts").download(path);
       if (error || !file) return json({ error: "Could not read photo" }, 404);
       const mediaType = (file.type || "image/jpeg") as "image/jpeg" | "image/png" | "image/webp";
       const b64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
+      if (body.action === "scan_label") {
+        const out = await askClaude([
+          { type: "image", source: { type: "base64", media_type: mediaType, data: b64 } },
+          { type: "text", text: `This is a photo of a bottle or its label: wine, spirits, beer, cider or sake. Read what is printed; do not guess what isn't there. Give: "is_label", false if the picture is not a drink bottle or label; "name", the bottle's name as a shopper would say it (e.g. "Small Batch Bourbon", "Dry Riesling", "Reposado"), without the producer; "producer", the winery, distillery or brand; "kind", the closest kind from the list; "style", the grape, blend, cask or mash bill if printed (e.g. "Pinot Noir", "bottled in bond", "sherry cask"), else ""; "vintage", the harvest year for wine, else null; "age_years", a stated age for spirits (e.g. 12 for "12 Year Old"), else null; "region" and "country" if printed or certain from an official appellation (e.g. "Napa Valley", "Kentucky", "Islay"), else ""; "abv", the alcohol percentage (convert proof to ABV by halving), else null; "size_ml", the bottle size in milliliters (750 for 75 cl, 1750 for 1.75 L), else null.` },
+        ], "You read wine, beer and spirits labels accurately and never invent details.", LABEL_SCHEMA);
+        return json(out);
+      }
       if (body.action === "scan_list") {
         const out = await askClaude([
           { type: "image", source: { type: "base64", media_type: mediaType, data: b64 } },
