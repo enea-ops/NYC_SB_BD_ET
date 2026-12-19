@@ -6,6 +6,7 @@ import { scaleQuantity, timeParts, tipsFor, tierIndex, saltGrams, TIER_INFO, typ
 import { Stepper } from "./Onboarding";
 import { HACK_CATEGORY } from "../hacks";
 import { useSeasonal, seasonState, STATE_LABEL, STATE_HINT } from "../seasonal";
+import { DrinkPairings } from "./DrinkPairings";
 
 // recipe_matches plus sugar, which the Recipes tab reads from recipe_library
 export type CardRecipe = RecipeMatch & { sugar_g?: number | null };
@@ -252,6 +253,7 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
             {r.equipment?.length > 0 && <>Equipment: {r.equipment.map((e) => labelOf(tax?.equipment, e)).join(", ")}. </>}
             {r.keeps_days != null && <>Leftovers: {r.keeps_days === 0 ? "best eaten fresh" : `keep ${r.keeps_days} day${r.keeps_days === 1 ? "" : "s"} in the fridge`}. </>}
           </p>
+          {!r.categories?.includes("drink") && <DrinkPairings recipeId={r.id} ctx={ctx} />}
           {detail.storage && <p className="muted">Storage: {detail.storage}</p>}
           {detail.allergy_note && <p><b>Allergy note:</b> {detail.allergy_note}</p>}
           {r.source_name && (
