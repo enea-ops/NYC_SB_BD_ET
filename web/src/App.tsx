@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, errMsg, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
-import Auth, { SetPassword } from "./components/Auth";
+import Auth, { SetPassword, rememberSignIn } from "./components/Auth";
 import type { ShareKind } from "./components/ShareComposer";
 import Pantry from "./components/Pantry";
 import MarketList from "./components/MarketList";
@@ -127,6 +127,7 @@ export default function App() {
     // Guest (anonymous) access was removed: sign out any guest session left in the browser.
     const accept = (s: Session | null) => {
       if (s?.user.is_anonymous) { supabase.auth.signOut(); return null; }
+      if (s?.user.email) rememberSignIn(s.user.email);
       return s;
     };
     supabase.auth.getSession().then(({ data }) => { setSession(accept(data.session)); setReady(true); });
