@@ -13,6 +13,7 @@ import { supabase, errMsg, ING_COLS, STORE_IN_LABEL, type Ingredient, type Pantr
 import { useItemPrefs, type Prefs } from "../itemPrefs";
 import { PrefEditor, PrefLine } from "./ItemPrefs";
 import BarcodeScanner from "./BarcodeScanner";
+import { ScanTiles, readPhoto, type ScanRequest } from "./Scan";
 
 interface Scanned { name: string; amount: string; unit: string | null; shelf_life_days: number; keep: boolean }
 
@@ -38,7 +39,7 @@ function since(iso: string) {
   return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 14 ? `${days} days ago` : days < 60 ? `${Math.round(days / 7)} weeks ago` : "a while ago";
 }
 
-export default function Pantry({ ctx }: { ctx: Ctx }) {
+export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanRequest | null }) {
   const [items, setItems] = useState<PantryItem[]>([]);
   const [staples, setStaples] = useState<Set<number>>(new Set());
   const [scanning, setScanning] = useState(false);
@@ -49,6 +50,17 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
   const [prefs, reloadPrefs] = useItemPrefs(ctx.householdId, ctx.version);
   const [products, setProducts] = useState<Map<string, ScannedProduct>>(new Map());
   const fileRef = useRef<HTMLInputElement>(null);
+  const tilesRef = useRef<HTMLDivElement>(null);
+
+  // From the top bar's Scan button: open the barcode camera, or read the photo just taken.
+  useEffect(() => {
+    if (!scanReq || Date.now() - scanReq.at > 5000) return;
+    if (scanReq.kind === "barcode") setPanel("barcode");
+    else if (scanReq.kind === "photo" && scanReq.file) scan(scanReq.file);
+    else return;
+    // Bring the scanner itself into view (the page banner is tall on phones).
+    setTimeout(() => (tilesRef.current?.querySelector(".scanner") ?? tilesRef.current)?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+  }, [scanReq?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     supabase.from("pantry_items").select(`id, quantity, expires_on, created_at, added_by, barcode, ingredients(${ING_COLS})`)
@@ -127,14 +139,8 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
   async function scan(file: File) {
     setScanning(true); setScanned(null);
     try {
-      const path = `${ctx.householdId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.]/g, "_")}`;
-      const up = await supabase.storage.from("receipts").upload(path, file, { contentType: file.type });
-      if (up.error) throw up.error;
-      const { data, error } = await supabase.functions.invoke("ai-chef", {
-        body: { action: "scan", household_id: ctx.householdId, path },
-      });
-      if (error) throw new Error((await error.context?.json?.())?.error ?? error.message);
-      setScanned((data.items as { name: string; quantity: string; shelf_life_days: number }[]).map((i) => {
+      const data = await readPhoto<{ items: { name: string; quantity: string; shelf_life_days: number }[] }>(ctx, file, "scan");
+      setScanned(data.items.map((i) => {
         const q = splitQty(i.quantity);
         return { name: i.name, amount: q.amount ? formatAmount(q.amount) : "", unit: q.unit, shelf_life_days: i.shelf_life_days, keep: true };
       }));
@@ -183,11 +189,14 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
         </div>
       </PageHead>
 
-      <div className="col gap">
-        <AddItem ctx={ctx} placeholder="Add anything, e.g. strawberries" kitchenUnits onAdd={add} />
+      <div className="col gap scroll-anchor" ref={tilesRef}>
+        <ScanTiles tiles={[
+          { id: "barcode", icon: "barcode", label: "Scan barcodes", sub: "Point your camera at packages as you unpack", on: panel === "barcode", onClick: () => toggle("barcode") },
+          { id: "photo", icon: "camera", label: "Snap a receipt or the fridge", sub: "One photo adds everything in it", busy: scanning ? "Reading photo…" : null, onClick: () => fileRef.current?.click() },
+        ]} />
+        {panel === "barcode" && <BarcodeScanner ctx={ctx} onClose={() => setPanel(null)} />}
+        <AddItem ctx={ctx} placeholder="Or type anything, e.g. strawberries" kitchenUnits onAdd={add} />
         <div className="actions">
-          <button type="button" aria-expanded={panel === "barcode"} onClick={() => toggle("barcode")}>Scan barcodes</button>
-          <button type="button" onClick={() => fileRef.current?.click()} disabled={scanning}>{scanning ? "Reading photo…" : "Scan receipt or fridge photo"}</button>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
           <button type="button" aria-expanded={panel === "build"} onClick={() => toggle("build")}>Build your pantry</button>
           <button type="button" aria-expanded={panel === "chef"} onClick={() => toggle("chef")}>Ask the AI chef</button>
@@ -195,7 +204,6 @@ export default function Pantry({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
 
-      {panel === "barcode" && <BarcodeScanner ctx={ctx} onClose={() => setPanel(null)} />}
       {panel === "build" && (
         <div className="panel">
           <StaplesPicker ctx={ctx} embedded onDone={() => setPanel(null)} />

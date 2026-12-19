@@ -11,7 +11,7 @@ type Phase = "camera" | "looking" | "product";
 // Scan a package's barcode, see what it is (name, brand, size, ingredients, allergens), pick which pantry item it
 // counts as, and add it to the pantry or the market list. Stays open for the next item, so a whole grocery bag
 // can be scanned in one go. Works without a camera too: take a photo of the barcode or type the numbers.
-export default function BarcodeScanner({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+export default function BarcodeScanner({ ctx, to = "pantry", onClose }: { ctx: Ctx; to?: "pantry" | "list"; onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>("camera");
   const [camError, setCamError] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
@@ -77,7 +77,7 @@ export default function BarcodeScanner({ ctx, onClose }: { ctx: Ctx; onClose: ()
       {phase === "looking" && <p className="muted" role="status">Looking up that product…</p>}
 
       {phase === "product" && product && (
-        <ProductForm key={product.barcode} ctx={ctx} product={product} onCancel={next}
+        <ProductForm key={product.barcode} ctx={ctx} product={product} to={to} onCancel={next}
           onAdded={() => { setAdded((n) => n + 1); setSkip({ code: product.barcode, until: Date.now() + 4000 }); next(); }} />
       )}
     </div>
@@ -143,7 +143,7 @@ function Camera({ skip, onCode, onError }: { skip: { code: string; until: number
   );
 }
 
-function ProductForm({ ctx, product: p, onAdded, onCancel }: { ctx: Ctx; product: Product; onAdded: () => void; onCancel: () => void }) {
+function ProductForm({ ctx, product: p, to: main, onAdded, onCancel }: { ctx: Ctx; product: Product; to: "pantry" | "list"; onAdded: () => void; onCancel: () => void }) {
   const known = p.found;
   const [item, setItem] = useState(p.saved_as ?? guessItem(ctx, p) ?? "");
   const size = sizeToQty(p.size);
@@ -178,7 +178,7 @@ function ProductForm({ ctx, product: p, onAdded, onCancel }: { ctx: Ctx; product
   }
 
   return (
-    <form className="scan-product" onSubmit={(e) => { e.preventDefault(); add("pantry"); }}>
+    <form className="scan-product" onSubmit={(e) => { e.preventDefault(); add(main); }}>
       <div className="scan-product-head">
         {p.image_url && <img src={p.image_url} alt="" width={72} height={72} loading="lazy" referrerPolicy="no-referrer" />}
         <div className="grow">
@@ -237,8 +237,8 @@ function ProductForm({ ctx, product: p, onAdded, onCancel }: { ctx: Ctx; product
       )}
 
       <div className="row gap">
-        <button type="submit" className="primary" disabled={!item.trim() || busy || badAmount}>Add to pantry</button>
-        <button type="button" disabled={!item.trim() || busy || badAmount} onClick={() => add("list")}>Add to market list</button>
+        <button type="submit" className="primary" disabled={!item.trim() || busy || badAmount}>{main === "pantry" ? "Add to pantry" : "Add to market list"}</button>
+        <button type="button" disabled={!item.trim() || busy || badAmount} onClick={() => add(main === "pantry" ? "list" : "pantry")}>{main === "pantry" ? "Add to market list" : "Add to pantry"}</button>
         <button type="button" className="ghost" onClick={onCancel}>Scan another</button>
       </div>
       {p.source === "openfoodfacts" && (

@@ -74,6 +74,29 @@ const SCAN_SCHEMA = {
   },
 };
 
+// A shopping list someone wrote or printed: each line as written, plus a generic item name and the amount.
+const LIST_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["items"],
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "quantity", "wrote", "crossed_off"],
+        properties: {
+          name: { type: "string" },
+          quantity: { type: "string" },
+          wrote: { type: "string" },
+          crossed_off: { type: "boolean" },
+        },
+      },
+    },
+  },
+};
+
 async function askClaude(content: Anthropic.ContentBlockParam[], system: string, schema: object) {
   const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
   const res = await client.beta.messages.create({
@@ -138,13 +161,20 @@ Suggest 3 recipes. Prioritise fresh (perishable) pantry items, oldest first, so 
       return json(out);
     }
 
-    if (body.action === "scan") {
+    if (body.action === "scan" || body.action === "scan_list") {
       const path = body.path as string;
       if (!path?.startsWith(`${household}/`)) return json({ error: "Bad photo path" }, 400);
       const { data: file, error } = await supabase.storage.from("receipts").download(path);
       if (error || !file) return json({ error: "Could not read photo" }, 404);
       const mediaType = (file.type || "image/jpeg") as "image/jpeg" | "image/png" | "image/webp";
       const b64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
+      if (body.action === "scan_list") {
+        const out = await askClaude([
+          { type: "image", source: { type: "base64", media_type: mediaType, data: b64 } },
+          { type: "text", text: `This is a photo or screenshot of a shopping list: handwritten on paper, printed, on a whiteboard or fridge note, or typed in a phone app. Read every line in order. For each thing to buy give: "wrote", the line exactly as written (fix nothing); "name", a simple lowercase generic grocery name (e.g. "ground beef", "paper towels", "spaghetti"; drop brand names and sizes, expand abbreviations like "OJ" to "orange juice" and fix spelling); "quantity", the amount written in US store units if any (e.g. "2 lb", "1 dozen", "3", "1 gallon"), else ""; and "crossed_off", true if the line is struck through, ticked or checked off. Split lines that list several things ("eggs + milk") into separate items. Include non-food household items too. Skip headings, dates, store names and doodles. If the picture is not a shopping list, return no items.` },
+        ], "You read shopping lists, including messy handwriting, accurately.", LIST_SCHEMA);
+        return json(out);
+      }
       const out = await askClaude([
         { type: "image", source: { type: "base64", media_type: mediaType, data: b64 } },
         { type: "text", text: `This is a grocery receipt or a photo of food in a fridge or pantry. List each distinct food item. Use simple lowercase generic names (e.g. "strawberries", not brand names or SKU codes), a quantity if visible in US store units that fit the item (e.g. "1 dozen" eggs, "1 gallon" milk, "2 lb" chicken, "1 bunch" cilantro, "1 can", "1 jar"), a category (produce, fruit, dairy, meat, seafood, bakery, pantry, frozen, deli, other), and a typical shelf life in days from today for how it is normally stored. Skip non-food items.` },
