@@ -90,14 +90,19 @@ export async function shrinkPhoto(file: File, max = 2000): Promise<File> {
 }
 
 // Upload a photo to the household's private folder and have the AI chef read it.
-export async function readPhoto<T>(ctx: Ctx, file: File, action: "scan" | "scan_list"): Promise<T> {
+export async function readPhoto<T>(ctx: Ctx, file: File, action: "scan" | "scan_list" | "scan_label"): Promise<T> {
+  return (await readPhotoAt<T>(ctx, file, action)).data;
+}
+
+// Same, and also says where the photo was saved (a bottle keeps its label photo).
+export async function readPhotoAt<T>(ctx: Ctx, file: File, action: "scan" | "scan_list" | "scan_label"): Promise<{ data: T; path: string }> {
   const small = await shrinkPhoto(file);
   const path = `${ctx.householdId}/${Date.now()}-${small.name.replace(/[^a-zA-Z0-9.]/g, "_")}`;
   const up = await supabase.storage.from("receipts").upload(path, small, { contentType: small.type });
   if (up.error) throw up.error;
   const { data, error } = await supabase.functions.invoke("ai-chef", { body: { action, household_id: ctx.householdId, path } });
   if (error) throw new Error((await error.context?.json?.())?.error ?? error.message);
-  return data as T;
+  return { data: data as T, path };
 }
 
 interface ListLine { name: string; quantity: string; wrote: string; crossed_off: boolean }

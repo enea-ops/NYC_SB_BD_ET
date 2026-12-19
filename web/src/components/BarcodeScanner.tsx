@@ -85,7 +85,7 @@ export default function BarcodeScanner({ ctx, to = "pantry", onClose }: { ctx: C
 }
 
 // Live camera with a barcode guide box. Calls onCode once the same code is read twice in a row (fewer misreads).
-function Camera({ skip, onCode, onError }: { skip: { code: string; until: number } | null; onCode: (code: string) => void; onError: (msg: string) => void }) {
+export function Camera({ skip, onCode, onError }: { skip: { code: string; until: number } | null; onCode: (code: string) => void; onError: (msg: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
 
