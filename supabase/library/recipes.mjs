@@ -1,5 +1,5 @@
-// Pantry Pal recipe library. Every recipe here is an original written for Pantry Pal
-// (source "pantry-pal-original"), not copied from any website. To import openly licensed
+// Tote & Table recipe library. Every recipe here is an original written for Tote & Table
+// (source "tote-and-table-original"), not copied from any website. To import openly licensed
 // recipes later, set source_id (e.g. "wikibooks-cookbook"), source_url, source_author,
 // attribution and modified, and the build will carry them through.
 //

@@ -1,4 +1,4 @@
--- Pantry Pal RPCs (all check household membership explicitly)
+-- Tote & Table RPCs (all check household membership explicitly)
 
 create or replace function private.handle_new_user()
 returns trigger language plpgsql security definer set search_path = ''

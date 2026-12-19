@@ -147,7 +147,7 @@ insert into public.equipment(slug, label, is_basic, sort) values
   ('slow_cooker','Slow cooker',false,23),('pressure_cooker','Pressure cooker',false,24),('wok','Wok',false,25);
 
 insert into public.recipe_sources(id, name, publisher, homepage_url, license, license_url, can_republish, attribution_required, share_alike, notes) values
-  ('pantry-pal-original','Pantry Pal Kitchen','Pantry Pal',null,'Original recipe written for Pantry Pal',null,true,false,false,
+  ('tote-and-table-original','Tote & Table Kitchen','Tote & Table',null,'Original recipe written for Tote & Table',null,true,false,false,
    'Written for this app, not copied from any website. Nutrition and cost are estimates.'),
   ('usda-myplate','USDA MyPlate Kitchen','U.S. Department of Agriculture','https://www.myplate.gov/',
    'U.S. government work (public domain). Verify each recipe: some were contributed by third parties.',null,true,false,false,
@@ -158,7 +158,7 @@ insert into public.recipe_sources(id, name, publisher, homepage_url, license, li
   ('commercial-reference','Commercial recipe sites (reference only)',null,null,
    'All rights reserved',null,false,false,false,
    'Sites such as Allrecipes or BBC Good Food: inspiration only. Do not copy recipe text or photos into the catalog without written permission.'),
-  ('ai-generated','Pantry Pal AI chef',null,null,'AI-generated for one household',null,false,false,false,'Private to the household that saved it.'),
+  ('ai-generated','Tote & Table AI chef',null,null,'AI-generated for one household',null,false,false,false,'Private to the household that saved it.'),
   ('household','Household recipe',null,null,'Entered by a household member',null,false,false,false,'Private to the household.');
 
 -- =====================================================================
@@ -225,7 +225,7 @@ create unique index recipes_catalog_title_uidx on public.recipes(lower(title)) w
 
 -- Backfill existing rows before the triggers exist
 update public.recipes set prep_minutes = 0, cook_minutes = minutes where prep_minutes is null;
-update public.recipes set source_id = case source when 'catalog' then 'pantry-pal-original' when 'ai' then 'ai-generated' else 'household' end
+update public.recipes set source_id = case source when 'catalog' then 'tote-and-table-original' when 'ai' then 'ai-generated' else 'household' end
   where source_id is null;
 
 alter table public.recipe_ingredients
@@ -553,7 +553,7 @@ begin
 
   if rid is null then
     insert into public.recipes(title, source, household_id, meal_type, source_id)
-      values (p->>'title', 'catalog', null, slot, coalesce(p->>'source_id', 'pantry-pal-original'))
+      values (p->>'title', 'catalog', null, slot, coalesce(p->>'source_id', 'tote-and-table-original'))
       returning id into rid;
   end if;
 
@@ -579,7 +579,7 @@ begin
     occasions = coalesce(array(select jsonb_array_elements_text(p->'occasions')), '{}'),
     allergy_note = p->>'allergy_note',
     steps = array(select jsonb_array_elements_text(p->'steps')),
-    source_id = coalesce(p->>'source_id', 'pantry-pal-original'),
+    source_id = coalesce(p->>'source_id', 'tote-and-table-original'),
     source_url = p->>'source_url',
     source_author = p->>'source_author',
     collected_on = coalesce((p->>'collected_on')::date, current_date),
