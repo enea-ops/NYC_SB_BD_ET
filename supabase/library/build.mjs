@@ -16,6 +16,8 @@
 // air fryer / slow cooker, cooking for one, babies and toddlers, sauces and drinks).
 // Batch 11 (migrations 20270101000002-4): recipes_party.mjs (boards & platters, finger foods, appetizers) plus a
 // few new board items (soppressata, cornichons, fig jam...). The categories are migration 20270101000001.
+// Batch 12 (migrations 20270102000101-103 + 20270102000201): recipes_drinks.mjs (drinks with a drink kind, new bar
+// items) + pairings.mjs (wine/beer/alcohol-free styles and drink-food pairing rules). Schema is 20270102000001.
 // Batch 1 and 2 output must stay byte-for-byte identical (already applied), so add new data to batch 3 files.
 import { writeFileSync } from "node:fs";
 import { ingredients as ingredients1 } from "./ingredients.mjs";
@@ -43,6 +45,8 @@ import { recipes as more7 } from "./recipes_more7.mjs";
 import { ingredients as ingredientsParty, recipes as party } from "./recipes_party.mjs";
 import { produce as seasonalProduce, peakSeason, REGION as SEASON_REGION, SOURCE as SEASON_SOURCE } from "./seasonal.mjs";
 import { ingredients as ingredientsTJ, products as tjProducts, recipes as tjRecipes, tjTips, MARKET as TJ_MARKET } from "./storehacks_tj.mjs";
+import { ingredients as drinkItems, aliases as drinkAliases, existingKinds, recipes as drinks } from "./recipes_drinks.mjs";
+import { styles as drinkStyles, rules as pairingRules } from "./pairings.mjs";
 
 const recipes2 = [...usdaRecipes, ...more1, ...more2, ...more3];
 const allIngredients = [...ingredients1, ...ingredients2];
@@ -263,6 +267,95 @@ for (const [name, months, peak, opt = {}] of seasonalProduce) {
   if (opt.note && opt.note.length > 300) errors.push(`seasonal.mjs: ${name}: note too long`);
   for (const k of Object.keys(opt)) if (!["stored", "grown", "basic", "note"].includes(k)) errors.push(`seasonal.mjs: ${name}: unknown option ${k}`);
 }
+// batch 12: drinks and pairings
+const DRINK_KINDS = { cocktail: true, wine_drink: true, beer_drink: true, mocktail: false, smoothie: false, shake: false, coffee_tea: false, hot_drink: false, juice_soda: false };
+const ADULT_ONLY = ["adult_18_64", "older_65", "busy_professionals", "cooking_for_one", "large_families", "athletes"];
+const EXTRACTS = ["vanilla extract", "almond extract", "peppermint extract"];
+const alcoholItems = new Set([...allIngredients.filter(([, , , , , , a = {}]) => a.alcohol).map(([n]) => n),
+  ...[...ingredients3, ...ingredients4, ...ingredients5, ...ingredientsTJ, ...ingredientsParty, ...drinkItems].filter((i) => i.attrs?.alcohol).map((i) => i.name)]);
+for (const i of drinkItems) checkItem(i);
+for (const [alias, target] of Object.entries(drinkAliases)) {
+  if (alias !== alias.toLowerCase()) errors.push(`alias not lowercase: ${alias}`);
+  if (names.has(alias)) errors.push(`alias is already an ingredient: ${alias}`);
+  if (!names.has(target)) errors.push(`alias ${alias}: unknown ingredient ${target}`);
+  if (aliasTaken.has(alias) && (aliases[alias] ?? aliases4[alias] ?? productAliases[alias]) !== target) errors.push(`alias ${alias} already taken`);
+}
+const drinkTitles = new Set();
+for (const r of drinks) {
+  for (const [k, list] of Object.entries(SLUGS))
+    for (const v of r[k] ?? []) if (!list.split(" ").includes(v)) errors.push(`${r.t}: unknown ${k} "${v}"`);
+  if (!CUISINES.includes(r.cu)) errors.push(`${r.t}: unknown cuisine "${r.cu}"`);
+  if (!["beginner", "easy", "intermediate", "advanced"].includes(r.sk)) errors.push(`${r.t}: unknown skill "${r.sk}"`);
+  if (!r.aud.some((a) => !SLUGS.aud.split(" ").slice(8).includes(a))) errors.push(`${r.t}: needs a life-stage audience`);
+  if (titles.has(r.t.toLowerCase())) errors.push(`duplicate recipe: ${r.t}`);
+  titles.add(r.t.toLowerCase());
+  for (const [n] of r.ing) if (!names.has(n)) errors.push(`${r.t}: unknown ingredient "${n}"`);
+  if (new Set(r.ing.map(([n]) => n)).size !== r.ing.length) errors.push(`${r.t}: an ingredient is listed twice`);
+  for (const k of ["cat", "aud", "cu", "sk", "prep", "cook", "sv", "cost", "m", "steps", "n"])
+    if (r[k] === undefined) errors.push(`${r.t}: missing ${k}`);
+  if (r.n && (r.n.length !== 7 || r.n.some((x) => typeof x !== "number"))) errors.push(`${r.t}: nutrition needs 7 numbers`);
+  if (r.inf || r.aud.some((a) => a.startsWith("infant_") || a === "toddler_12_24")) errors.push(`${r.t}: drinks here are not for babies or toddlers`);
+  const isDrink = r.cat.includes("drink");
+  if (isDrink !== (r.k !== undefined)) errors.push(`${r.t}: drink category and drink kind must go together`);
+  if (r.k !== undefined && !(r.k in DRINK_KINDS)) errors.push(`${r.t}: unknown drink kind ${r.k}`);
+  if (isDrink) drinkTitles.add(r.t);
+  const boozy = r.ing.some(([n, , , opt]) => !opt && alcoholItems.has(n) && !EXTRACTS.includes(n));
+  const anyBooze = r.ing.some(([n]) => alcoholItems.has(n) && !EXTRACTS.includes(n));
+  if (DRINK_KINDS[r.k]) {
+    if (!boozy) errors.push(`${r.t}: alcoholic drink kind without alcohol`);
+    for (const a of r.aud) if (!ADULT_ONLY.includes(a)) errors.push(`${r.t}: alcoholic drink for ${a}`);
+  } else if (anyBooze) errors.push(`${r.t}: contains alcohol but isn't an alcoholic drink kind`);
+}
+for (const [kind, list] of Object.entries(existingKinds)) {
+  if (!(kind in DRINK_KINDS) || DRINK_KINDS[kind]) errors.push(`existingKinds: ${kind} must be an alcohol-free kind`);
+  for (const t of list) {
+    if (!titles.has(t.toLowerCase())) errors.push(`existingKinds: unknown recipe ${t}`);
+    if (drinkTitles.has(t)) errors.push(`existingKinds: ${t} listed twice`);
+    drinkTitles.add(t);
+  }
+}
+for (const r of [...allRecipes, ...recipes5, ...recipes7, ...weeknight, ...more7, ...hackRecipes, ...tjRecipes, ...party])
+  if (r.cat.includes("drink") && !drinkTitles.has(r.t)) errors.push(`${r.t}: drink without a drink kind (add it to existingKinds)`);
+const styleSlugs = new Set();
+for (const s of drinkStyles) {
+  if (s.length !== 8 || s.slice(0, 7).some((x) => x === undefined || x === "")) errors.push(`style ${s[0]}: needs 8 fields`);
+  if (styleSlugs.has(s[0])) errors.push(`duplicate style ${s[0]}`);
+  styleSlugs.add(s[0]);
+  if (!["wine", "beer_cider", "alcohol_free"].includes(s[2])) errors.push(`style ${s[0]}: unknown family ${s[2]}`);
+  if ((s[2] === "alcohol_free") === s[3]) errors.push(`style ${s[0]}: alcohol flag doesn't match family`);
+}
+// Categories named by later batches (boards and finger foods) are fine in pairing rules even before they exist
+const PAIR_CATS = [...SLUGS.cat.split(" "), "board", "finger_food"];
+const PROTEINS = ["meat", "poultry", "pork", "fish", "shellfish", "plant"];
+const drinkRef = (d) => (d.startsWith("r:") ? { recipe: d.slice(2) } : { style: d });
+const checkDrink = (where, d) => {
+  const x = drinkRef(d);
+  if (x.style && !styleSlugs.has(x.style)) errors.push(`${where}: unknown drink style ${x.style}`);
+  if (x.recipe && !drinkTitles.has(x.recipe)) errors.push(`${where}: unknown drink recipe ${x.recipe}`);
+};
+const checkFood = (where, match, value, note, weight) => {
+  const vals = Array.isArray(value) ? value : [value];
+  if (!vals.length) errors.push(`${where}: no food values`);
+  for (const v of vals) {
+    if (match === "cu" && !CUISINES.includes(v)) errors.push(`${where}: unknown cuisine ${v}`);
+    else if (match === "cat" && !PAIR_CATS.includes(v)) errors.push(`${where}: unknown category ${v}`);
+    else if (match === "ing" && !names.has(v)) errors.push(`${where}: unknown item ${v}`);
+    else if (match === "pro" && !PROTEINS.includes(v)) errors.push(`${where}: unknown protein ${v}`);
+    else if (match === "rec" && !titles.has(String(v).toLowerCase())) errors.push(`${where}: unknown recipe ${v}`);
+    else if (!["cu", "cat", "ing", "pro", "rec"].includes(match)) errors.push(`${where}: unknown match ${match}`);
+  }
+  if (!note || note.length > 240) errors.push(`${where}: note missing or too long`);
+  if (![1, 2, 3].includes(weight)) errors.push(`${where}: weight must be 1-3`);
+};
+for (const [d, match, value, note, weight] of pairingRules) { checkDrink(`pairing ${d}`, d); checkFood(`pairing ${d}`, match, value, note, weight); }
+for (const r of drinks) for (const [match, value, note, weight] of r.go ?? []) checkFood(`${r.t} goes with`, match, value, note, weight);
+// pair: hand-picked drinks on any food recipe, from any batch (batch 11 boards and appetizers use it)
+const pairedFoods = [...allRecipes, ...recipes5, ...recipes7, ...weeknight, ...more7, ...hackRecipes, ...tjRecipes, ...party, ...drinks].filter((r) => r.pair);
+for (const r of pairedFoods) {
+  if (r.cat.includes("drink")) errors.push(`${r.t}: drinks don't take pair`);
+  for (const p of r.pair) checkDrink(`${r.t} pair`, Array.isArray(p) ? p[0] : p);
+}
+
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);
@@ -761,3 +854,118 @@ writeFileSync(`${outDir}${PART11_ITEMS}.sql`, [
   });
 }
 console.log(`Batch 11: ${ingredientsParty.length} new board items, ${party.length} boards, finger foods and appetizers.`);
+
+// ---- batch 12: drinks and pairings ----
+const PARTS12 = ["20270102000101_drinks_seed_1", "20270102000102_drinks_seed_2", "20270102000103_drinks_seed_3"];
+// The pairing seed rewrites every seeded rule, so it is safe to re-run. When a later batch adds recipes with
+// `pair` after this has been applied, copy this file to a new migration name so the live database picks them up.
+const PAIRINGS_FILE = "20270102000201_drink_pairings_seed";
+const ORIGINAL = "tote-and-table-original";
+const header12 = (i, n) => [
+  `-- Drinks (batch 12, part ${i} of ${n}). GENERATED by supabase/library/build.mjs from recipes_drinks.mjs.`,
+  "-- Do not edit by hand: change the .mjs file and rebuild. Recipes are upserted by title, so re-running is safe.",
+  "-- Originals written for Tote & Table. Nutrition and cost are per-serving estimates. Alcoholic drinks are 21+ only.",
+  "",
+];
+const itemsSQL = (list) => [
+  "insert into public.ingredients(name, category, aisle, storage_guide, shelf_life_days, perishable, staple, emoji, animal_product, added_sugar, alcohol, infant_min_months, infant_note, reviewed) values",
+  list.map((i) => `  (${[q(i.name), q(i.category), q(i.aisle), q(i.guide), i.shelf, i.per, false, "''", q(i.attrs.a ?? null),
+    !!i.attrs.sugar, !!i.attrs.alcohol, i.attrs.inf ?? "null", q(i.attrs.note ?? null), true].join(", ")})`).join(",\n"),
+  "on conflict (name) where household_id is null do update set",
+  "  category = excluded.category, aisle = excluded.aisle, storage_guide = excluded.storage_guide,",
+  "  animal_product = excluded.animal_product, added_sugar = excluded.added_sugar, alcohol = excluded.alcohol,",
+  "  infant_min_months = excluded.infant_min_months, infant_note = excluded.infant_note, reviewed = true;",
+  "",
+  `delete from public.ingredient_allergens where ingredient_id in (select id from public.ingredients where household_id is null and name in (${list.map((i) => q(i.name)).join(", ")}));`,
+  ...(list.some((i) => (i.attrs.c ?? []).length || (i.attrs.m ?? []).length) ? [
+    "insert into public.ingredient_allergens(ingredient_id, allergen, level)",
+    "select i.id, v.allergen, v.level from (values",
+    list.flatMap((i) => [
+      ...(i.attrs.c ?? []).map((a) => `  (${q(i.name)}, ${q(a)}, 'contains')`),
+      ...(i.attrs.m ?? []).filter((a) => !(i.attrs.c ?? []).includes(a)).map((a) => `  (${q(i.name)}, ${q(a)}, 'may_contain')`),
+    ]).join(",\n"),
+    ") v(name, allergen, level) join public.ingredients i on i.name = v.name and i.household_id is null;",
+  ] : []),
+  "",
+];
+const kindOf = new Map([
+  ...drinks.filter((r) => r.k).map((r) => [r.t, r.k]),
+  ...Object.entries(existingKinds).flatMap(([k, list]) => list.map((t) => [t, k])),
+]);
+const kindsSQL = [
+  "-- Drink kinds (new drinks and the ones already in the library)",
+  "update public.recipes r set drink_kind = v.kind from (values",
+  [...kindOf].map(([t, k]) => `  (${q(t)}, ${q(k)})`).join(",\n"),
+  ") v(title, kind) where r.household_id is null and r.title = v.title;",
+  "",
+];
+const drinkTail = [
+  "",
+  "-- Fail the migration on drink problems (missing kinds, alcohol in the wrong place)",
+  "do $$",
+  "declare msg text;",
+  "begin",
+  "  select string_agg(coalesce(title, '?') || ': ' || issue, E'\\n') into msg from private.drink_issues();",
+  "  if msg is not null then raise exception 'Drink issues:%', E'\\n' || msg; end if;",
+  "end $$;",
+  "",
+];
+{
+  const lines = drinks.map((r) => recipeLine({ ...r, source_id: ORIGINAL }));
+  const per = Math.ceil(lines.length / 2);
+  writeFileSync(`${outDir}${PARTS12[0]}.sql`, [
+    ...header12(1, PARTS12.length),
+    "-- New bar and drink items",
+    ...itemsSQL(drinkItems),
+    "-- Names people type for them",
+    "insert into public.ingredient_aliases(alias, ingredient_id)",
+    "select v.alias, i.id from (values",
+    Object.entries(drinkAliases).map(([a, t]) => `  (${q(a)}, ${q(t)})`).join(",\n"),
+    ") v(alias, name) join public.ingredients i on i.name = v.name and i.household_id is null",
+    "on conflict (alias) do nothing;",
+    "",
+  ].join("\n"));
+  [lines.slice(0, per), lines.slice(per)].forEach((chunk, i) => {
+    const last = i === 1;
+    writeFileSync(`${outDir}${PARTS12[i + 1]}.sql`, [...header12(i + 2, PARTS12.length), ...chunk,
+      ...(last ? ["", ...kindsSQL, ...tail, ...drinkTail] : [""])].join("\n"));
+  });
+}
+// Pairing rules: [drink style, drink title, food title, cuisine, category, item, protein, note, weight]
+const pairRows = [];
+const addRule = (drink, match, value, note, weight) => {
+  const x = drinkRef(drink);
+  for (const v of Array.isArray(value) ? value : [value])
+    pairRows.push([x.style ?? null, x.recipe ?? null, match === "rec" ? v : null, match === "cu" ? v : null,
+      match === "cat" ? v : null, match === "ing" ? v : null, match === "pro" ? v : null, note, weight]);
+};
+const styleBy = new Map(drinkStyles.map((s) => [s[0], s]));
+for (const [d, match, value, note, weight] of pairingRules) addRule(d, match, value, note, weight);
+for (const r of drinks) for (const [match, value, note, weight] of r.go ?? []) addRule(`r:${r.t}`, match, value, note, weight);
+for (const r of pairedFoods) for (const p of r.pair) {
+  const [d, note] = Array.isArray(p) ? p : [p, null];
+  const s = styleBy.get(d);
+  addRule(d, "rec", r.t, note ?? (s ? `${s[1]} is a good match for this dish. ${s[5]}` : "Picked for this dish."), 3);
+}
+writeFileSync(`${outDir}${PAIRINGS_FILE}.sql`, [
+  "-- Drink styles and drink-food pairing rules (batch 12). GENERATED by supabase/library/build.mjs from pairings.mjs,",
+  "-- the `go` lists in recipes_drinks.mjs and `pair` lists on any recipe. Do not edit by hand. Safe to re-run: it",
+  "-- rewrites every seeded rule. Rules naming a recipe that isn't in the database yet are skipped.",
+  "",
+  "insert into public.drink_styles(slug, label, family, alcoholic, examples, taste, serve, tip, sort) values",
+  drinkStyles.map((s, n) => `  (${[q(s[0]), q(s[1]), q(s[2]), s[3], q(s[4]), q(s[5]), q(s[6]), q(s[7]), n + 1].join(", ")})`).join(",\n"),
+  "on conflict (slug) do update set label = excluded.label, family = excluded.family, alcoholic = excluded.alcoholic,",
+  "  examples = excluded.examples, taste = excluded.taste, serve = excluded.serve, tip = excluded.tip, sort = excluded.sort;",
+  "",
+  "delete from public.drink_pairings where seeded;",
+  "insert into public.drink_pairings(drink_style, drink_recipe_id, food_recipe_id, food_cuisine, food_category, food_ingredient_id, food_protein, note, weight)",
+  "select v.style, dr.id, fr.id, v.cuisine, v.category, i.id, v.protein, v.note, v.weight from (values",
+  pairRows.map((x) => `  (${x.slice(0, 8).map(q).join(", ")}, ${x[8]})`).join(",\n"),
+  ") v(style, drink, food, cuisine, category, item, protein, note, weight)",
+  "left join public.recipes dr on dr.household_id is null and dr.title = v.drink",
+  "left join public.recipes fr on fr.household_id is null and fr.title = v.food",
+  "left join public.ingredients i on i.household_id is null and i.name = v.item",
+  "where (v.drink is null or dr.id is not null) and (v.food is null or fr.id is not null) and (v.item is null or i.id is not null);",
+  ...drinkTail,
+].join("\n"));
+console.log(`Batch 12: ${drinks.length} drink recipes (${drinks.filter((r) => DRINK_KINDS[r.k]).length} with alcohol), ${drinkItems.length} new items, ${drinkStyles.length} styles, ${pairRows.length} pairing rules (${pairedFoods.length} recipes with hand-picked pairs).`);
