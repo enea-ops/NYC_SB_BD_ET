@@ -9,7 +9,8 @@ import { StaplesPicker } from "./Onboarding";
 import { ChefPanel } from "./AIChef";
 import { StorageNote, STORE_ORDER, guideFor } from "./Storage";
 import { formatAmount, formatQty, parseAmount, profileFor, shownQty } from "../storeUnits";
-import { supabase, errMsg, ING_COLS, STORE_IN_LABEL, type Ingredient, type PantryItem, type StoreIn } from "../supabase";
+import { supabase, errMsg, isoDate, ING_COLS, STORE_IN_LABEL, type Ingredient, type PantryItem, type StoreIn } from "../supabase";
+import { basisOf, bySoonest, isSoon, shortDate, useBy, SOON_DAYS, type ExpiryBasis } from "../expiry";
 import { useItemPrefs, type Prefs } from "../itemPrefs";
 import { PrefEditor, PrefLine } from "./ItemPrefs";
 import BarcodeScanner from "./BarcodeScanner";
@@ -17,8 +18,9 @@ import { ScanTiles, readPhoto, type ScanRequest } from "./Scan";
 
 interface Scanned { name: string; amount: string; unit: string | null; shelf_life_days: number; keep: boolean }
 
-// Expiry is paused: use-by dates are still stored (expires_on) but not shown, and the nightly alerts are off.
-// The pantry is grouped by where each item lives instead, with tips on keeping it fresh.
+// The pantry is grouped by where each item lives, with tips on keeping it fresh. Every item shows a use-by date:
+// an estimate counted from the day it was added unless someone entered the package date (see src/expiry.ts).
+// Anything due within a few days moves up to a "Use soon" shelf at the top.
 const PLACE_NOTE: Record<StoreIn, string> = {
   fridge: "Keep at 40°F (4°C) or colder",
   freezer: "Keep at 0°F (-18°C)",
@@ -63,7 +65,7 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
   }, [scanReq?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    supabase.from("pantry_items").select(`id, quantity, expires_on, created_at, added_by, barcode, ingredients(${ING_COLS})`)
+    supabase.from("pantry_items").select(`id, quantity, expires_on, expiry_basis, frozen_on, created_at, added_by, barcode, ingredients(${ING_COLS})`)
       .eq("household_id", ctx.householdId).order("created_at", { ascending: false })
       .then(({ data }) => setItems((data ?? []) as unknown as PantryItem[]));
     supabase.from("household_staples").select("ingredient_id").eq("household_id", ctx.householdId)
@@ -135,6 +137,20 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
     return true;
   }
 
+  // Package date, moved to the freezer, thawed, or back to the estimate.
+  async function setExpiry(i: PantryItem, basis: ExpiryBasis, date?: string) {
+    const { data, error } = await supabase.rpc("set_pantry_expiry", { p_item: i.id, p_basis: basis, p_date: date ?? null });
+    if (error) { ctx.toast(errMsg(error)); return false; }
+    const d = shortDate(data as string, true);
+    const name = i.ingredients.name;
+    ctx.toast(basis === "frozen" ? `${name} is in the freezer: best by ${d}`
+      : basis === "thawed" ? `${name} is thawing: use it by ${d}`
+      : basis === "label" ? `${name}: use by ${d}, from the package`
+      : `${name}: back to the estimate, ${d}`);
+    ctx.refresh();
+    return true;
+  }
+
   // Storage + Edge Function: upload a receipt/fridge photo, let the AI chef read it
   async function scan(file: File) {
     setScanning(true); setScanned(null);
@@ -166,13 +182,16 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
 
   const setRow = (i: number, p: Partial<Scanned>) => setScanned((s) => s && s.map((x, j) => (j === i ? { ...x, ...p } : x)));
 
-  // Group by where the item is kept; items without a storage guide go last.
+  // Due soon (or past its date) goes on the Use soon shelf; the rest is grouped by where it's kept,
+  // soonest first. Frozen items live in the freezer whatever their usual spot; items without a guide go last.
+  const soon = items.filter(isSoon).sort(bySoonest);
   const places = new Map<StoreIn | "other", PantryItem[]>();
   for (const i of items) {
-    const where = guideFor(i.ingredients, ctx.guides)?.store_in ?? "other";
+    if (isSoon(i)) continue;
+    const where = basisOf(i) === "frozen" ? "freezer" : guideFor(i.ingredients, ctx.guides)?.store_in ?? "other";
     places.set(where, [...(places.get(where) ?? []), i]);
   }
-  for (const list of places.values()) list.sort((a, b) => a.ingredients.name.localeCompare(b.ingredients.name));
+  for (const list of places.values()) list.sort(bySoonest);
   const order = [...STORE_ORDER, "other" as const].filter((p) => places.has(p));
   const cold = (places.get("fridge")?.length ?? 0) + (places.get("freezer")?.length ?? 0);
   const toggle = (p: Panel) => setPanel(panel === p ? null : p);
@@ -182,7 +201,9 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
       <PageHead title="Your pantry" lede="What’s in your kitchen, and how to keep each thing fresh" figure="pantry" tint="thu">
         <div className="summary">
           <div className="figure"><b>{items.length}</b><span>items in pantry</span></div>
-          <div className="figure signal"><b>{cold}</b><span>in the fridge or freezer</span></div>
+          {soon.length > 0
+            ? <a className="figure signal" href="#use-soon"><b>{soon.length}</b><span>to use soon</span></a>
+            : <div className="figure signal"><b>{cold}</b><span>in the fridge or freezer</span></div>}
           {runouts.length > 0 && <a className="figure out" href="#ran-out"><b>{runouts.length}</b><span>ran out</span></a>}
           <button type="button" onClick={() => ctx.go("recipes")}>What can I cook?</button>
           <button type="button" onClick={() => ctx.share("haul")}>Share what I bought</button>
@@ -253,6 +274,21 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
 
       {items.length === 0 && <div className="empty"><Figure name="emptyShelf" className="empty-figure" /><p>Your pantry is empty. Tap Build your pantry to tick off what you already have, or tick items off your market list and they land here automatically.</p></div>}
 
+      {soon.length > 0 && (
+        <div className="place use-soon" id="use-soon">
+          <div className="place-head">
+            <h2>Use soon</h2>
+            <small>Due in the next {SOON_DAYS} days, counted from when you added them. Cook these first, freeze them, or tap the date to fix it.</small>
+            <button type="button" className="primary sm" onClick={() => ctx.go("recipes")}>Recipes that use them</button>
+          </div>
+          <div className="shelf">
+            {soon.map((i) => (
+              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} onPrefs={reloadPrefs} onUse={use} onSave={save} onExpiry={setExpiry} />
+            ))}
+          </div>
+        </div>
+      )}
+
       {order.map((p) => (
         <div key={p} className="place">
           <div className="place-head">
@@ -261,11 +297,12 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
           </div>
           <div className="shelf">
             {places.get(p)!.map((i) => (
-              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} onPrefs={reloadPrefs} onUse={use} onSave={save} />
+              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} onPrefs={reloadPrefs} onUse={use} onSave={save} onExpiry={setExpiry} />
             ))}
           </div>
         </div>
       ))}
+      {items.length > 0 && <p className="hint">Use-by dates are estimates counted from the day each item was added, based on USDA FoodKeeper and FoodSafety.gov storage times. Tap a date to use the one on the package. When in doubt, throw it out.</p>}
     </section>
   );
 }
@@ -314,12 +351,14 @@ function RanOut({ runouts, onList, staples, prefs, onAdd, onDismiss, onGotMore, 
   );
 }
 
-function PantryLabel({ ctx, item: i, product, staple, prefs, onPrefs, onUse, onSave }: {
+function PantryLabel({ ctx, item: i, product, staple, prefs, onPrefs, onUse, onSave, onExpiry }: {
   ctx: Ctx; item: PantryItem; product?: ScannedProduct; staple: boolean; prefs: Prefs; onPrefs: () => void;
   onUse: (i: PantryItem, left: string | null, how: "used" | "tossed") => Promise<void>;
   onSave: (i: PantryItem, name: string, qty: string | null, staple: boolean) => Promise<boolean>;
+  onExpiry: (i: PantryItem, basis: ExpiryBasis, date?: string) => Promise<boolean>;
 }) {
-  const [mode, setMode] = useState<null | "use" | "edit" | "buy" | "product">(null);
+  const [mode, setMode] = useState<null | "use" | "edit" | "buy" | "product" | "date">(null);
+  const due = useBy(i);
   const q = splitQty(i.quantity);
   const shown = shownQty(i.ingredients, i.quantity).main;
   const unitId = q.unit ?? profileFor(i.ingredients).units[0];
@@ -331,20 +370,26 @@ function PantryLabel({ ctx, item: i, product, staple, prefs, onPrefs, onUse, onS
   }
 
   return (
-    <div className="label">
+    <div className={`label ${due.cls === "is-urgent" ? "is-urgent" : ""}`}>
       <div className="label-main">
         <div className="grow">
           <div className="name">{i.ingredients.name}<Who people={ctx.people} id={i.added_by} /><small>{shown ? `${shown}, ` : ""}{i.ingredients.category}{staple ? ", staple" : ""}</small></div>
+          <button type="button" className={`use-by ${due.cls}`} aria-expanded={mode === "date"} onClick={() => setMode(mode === "date" ? null : "date")}
+            title="Change the use-by date">
+            <span className="use-by-label">{due.label}</span><span className="use-by-basis">{due.basis}</span>
+          </button>
           <PrefLine pref={prefs.get(i.ingredients.id)} />
           {i.barcode && <button type="button" className="link sm scanned-link" aria-expanded={mode === "product"} onClick={() => setMode(mode === "product" ? null : "product")}>
             {mode === "product" ? "Hide product details" : `Scanned${product?.product_name ? `: ${product.product_name}` : ""}`}</button>}
         </div>
       </div>
-      <StorageNote ing={i.ingredients} guides={ctx.guides} />
+      {basisOf(i) !== "frozen" && <StorageNote ing={i.ingredients} guides={ctx.guides} />}
       {mode === "use" && q.amount !== null && (
         <UsePop amount={q.amount} unit={unitId} onCancel={() => setMode(null)}
           onDone={(left) => { setMode(null); onUse(i, left > 0 ? formatQty(left, unitId) : null, "used"); }} />
       )}
+      {mode === "date" && <ExpiryPop ctx={ctx} item={i} onCancel={() => setMode(null)}
+        onSet={async (basis, date) => { if (await onExpiry(i, basis, date)) setMode(null); }} />}
       {mode === "edit" && <EditRow ctx={ctx} item={i} staple={staple} onCancel={() => setMode(null)} onSave={async (n, qty, s) => { if (await onSave(i, n, qty, s)) setMode(null); }} />}
       {mode === "product" && i.barcode && (
         <div className="product-info">
@@ -417,6 +462,37 @@ function EditRow({ ctx, item, staple, onSave, onCancel }: {
       <button type="submit" className="primary sm" disabled={!name.trim() || (amount.trim() !== "" && amt === null)}>Save</button>
       <button type="button" className="ghost sm" onClick={onCancel}>Cancel</button>
     </form>
+  );
+}
+
+// Where the date came from, and ways to change it: the package date, the freezer, thawing, or the estimate.
+function ExpiryPop({ ctx, item: i, onSet, onCancel }: {
+  ctx: Ctx; item: PantryItem; onSet: (basis: ExpiryBasis, date?: string) => void; onCancel: () => void;
+}) {
+  const basis = basisOf(i);
+  const g = guideFor(i.ingredients, ctx.guides);
+  const [date, setDate] = useState(i.expires_on ?? isoDate(new Date()));
+  const added = shortDate(i.created_at.slice(0, 10));
+  const where = g ? STORE_IN_LABEL[basis === "frozen" ? "freezer" : g.store_in].toLowerCase() : null;
+  const canFreeze = basis !== "frozen" && (!g || (g.store_in !== "freezer" && g.freezer_days != null));
+  return (
+    <div className="use-pop expiry-pop" role="group" aria-label={`Use-by date for ${i.ingredients.name}`}>
+      {basis === "estimate" && <p>Added {added}. {g ? <>Usual time for {g.label.toLowerCase()}{where ? ` in the ${where}` : ""}: <b>{g.keeps.replace(/\s*\(.*\)$/, "")}</b></> : "Most foods like this keep about two weeks"}, so we estimate <b>{i.expires_on ? shortDate(i.expires_on, true) : "no date"}</b>.</p>}
+      {basis === "label" && <p>Using the date from the package: <b>{i.expires_on ? shortDate(i.expires_on, true) : "none"}</b>.</p>}
+      {basis === "frozen" && <p>In the freezer since {i.frozen_on ? shortDate(i.frozen_on) : "recently"}. Best quality until about <b>{i.expires_on ? shortDate(i.expires_on, true) : "a few months"}</b>; food kept frozen at 0°F stays safe.</p>}
+      {basis === "thawed" && <p>Taken out to thaw. Keep it in the fridge and use it by <b>{i.expires_on ? shortDate(i.expires_on, true) : "soon"}</b>.</p>}
+      <form className="row" onSubmit={(e) => { e.preventDefault(); if (date) onSet("label", date); }}>
+        <label className="row">Date on the package <input type="date" className="mini-date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date on the package" /></label>
+        <button type="submit" className="primary sm" disabled={!date}>Use this date</button>
+      </form>
+      <div className="row">
+        {canFreeze && <button type="button" className="sm" onClick={() => onSet("frozen")}>Moved it to the freezer</button>}
+        {basis === "frozen" && <button type="button" className="sm" onClick={() => onSet("thawed")}>Took it out to thaw</button>}
+        {basis !== "estimate" && <button type="button" className="ghost sm" onClick={() => onSet("estimate")}>Go back to the estimate</button>}
+        <button type="button" className="ghost sm" onClick={onCancel}>Close</button>
+      </div>
+      {canFreeze && g?.freezer_keeps && <small className="muted">Freezer: {g.freezer_keeps}.</small>}
+    </div>
   );
 }
 
