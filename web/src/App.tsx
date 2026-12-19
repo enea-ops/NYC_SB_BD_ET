@@ -83,6 +83,8 @@ export interface Ctx {
   reloadHousehold: () => Promise<void>;
   // Open Community with the share form ready for this kind (from Pantry, Meal plan or a cooked recipe)
   share: (k: ShareKind) => void;
+  // Open Recipes > Drinks searched to one drink (from a recipe's "Drinks to go with it")
+  openDrink: (title: string) => void;
 }
 
 export type CookFor = { kind: "anyone" | "me" | "household" } | { kind: "event"; event: string; title: string };
@@ -104,6 +106,7 @@ export default function App() {
   const [openGroup, setOpenGroup] = useState<{ id: string; at: number } | null>(null);
   const [openShare, setOpenShare] = useState<{ kind: ShareKind; at: number } | null>(null);
   const [recipeView, setRecipeView] = useState<RecipeView>("library");
+  const [drinkFocus, setDrinkFocus] = useState<{ title: string; at: number } | null>(null);
   const [admin, setAdmin] = useState(false);
   const [communityView, setCommunityView] = useState<CommunityView>("feed");
   const [communityPick, setCommunityPick] = useState<{ name: Exclude<CommunityView, "person">; at: number } | null>(null);
@@ -292,6 +295,7 @@ export default function App() {
       if (h) toast(`Now in ${h.name}`);
     },
     share: (k) => { setOpenHandle(null); setOpenShare({ kind: k, at: Date.now() }); setTab("social"); },
+    openDrink: (title) => { setDrinkFocus({ title, at: Date.now() }); setRecipeView("drinks"); setTab("recipes"); window.scrollTo(0, 0); },
   };
   const section = sectionOf(tab);
   const toCommunity = (name: Exclude<CommunityView, "person">) => () => { goTab("social"); setCommunityPick({ name, at: Date.now() }); };
@@ -300,6 +304,7 @@ export default function App() {
     section === "recipes" ? [
       { label: "Library", on: tab === "recipes" && recipeView === "library", go: toRecipes("library") },
       { label: "Quick meals", on: tab === "recipes" && recipeView === "quick", go: toRecipes("quick") },
+      { label: "Drinks", on: tab === "recipes" && recipeView === "drinks", go: toRecipes("drinks") },
       { label: "My recipes", on: tab === "recipes" && recipeView === "mine", go: toRecipes("mine") },
       ...(admin ? [{ label: "Review queue", on: tab === "recipes" && recipeView === "review", go: toRecipes("review") }] : []),
       { label: "AI chef", on: tab === "chef", go: () => goTab("chef") },
@@ -364,7 +369,7 @@ export default function App() {
         )}
         {tab === "pantry" && <Pantry ctx={ctx} scanReq={scanReq} />}
         {tab === "list" && <MarketList ctx={ctx} scanReq={scanReq} />}
-        {tab === "recipes" && <RecipeHub ctx={ctx} view={recipeView} admin={admin} />}
+        {tab === "recipes" && <RecipeHub ctx={ctx} view={recipeView} admin={admin} drinkFocus={drinkFocus} />}
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "out" && <EatingOut ctx={ctx} draft={outDraft} onDraftUsed={clearOutDraft} />}
         {tab === "chef" && <AIChef ctx={ctx} />}

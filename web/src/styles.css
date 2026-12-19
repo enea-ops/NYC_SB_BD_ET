@@ -1023,3 +1023,18 @@ button.scan-btn { display: inline-flex; align-items: center; gap: var(--space-2x
 .expiry-pop p { margin: 0; }
 .expiry-pop label.row { gap: var(--space-xs); flex-wrap: wrap; }
 .uses-soon { color: var(--color-accent-deep); }
+
+/* Drinks: kind pill, "goes with", style guide, pairings in a recipe */
+.drink-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.drink-extra .goes-with { flex-basis: 100%; }
+.pill.adults { background: var(--p-sat); }
+.goes-with p { margin: 6px 0 0; }
+.pour-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.panel.pour h3 { margin: 0 0 4px; }
+.panel.pour p { margin: 4px 0; }
+.pairings { border-top: 1px solid var(--color-rule); margin-top: 12px; padding-top: 10px; }
+.pairings-head { align-items: center; }
+.pair-list { list-style: none; padding: 0; margin: 4px 0 8px; display: grid; gap: 6px; }
+.pair-list .link { margin-left: 6px; }
+.detail .pairings ul, .pairings .check-row, .drinks .search-row .check-row { text-transform: none; }
+.drinks .search-row .check-row { white-space: nowrap; }

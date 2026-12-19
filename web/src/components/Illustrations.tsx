@@ -2,7 +2,7 @@
 // Strokes and fills come from CSS tokens (see .ill in styles.css); nothing here sets a colour.
 import type { ReactNode } from "react";
 
-export type IllName = "pantry" | "tote" | "recipes" | "table" | "pot" | "household" | "market" | "emptyShelf" | "emptyTote" | "takeout";
+export type IllName = "pantry" | "tote" | "recipes" | "table" | "pot" | "household" | "market" | "emptyShelf" | "emptyTote" | "takeout" | "drinks";
 
 function Svg({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   return (
@@ -242,6 +242,44 @@ function Takeout() {
   );
 }
 
+/* Drinks: a pitcher of lemonade with lemon slices, a wine glass and a tumbler with a mint sprig */
+function Drinks() {
+  return (
+    <>
+      <path className="ill-line" d="M20 170 H220" />
+      {/* pitcher */}
+      <g className="lift">
+        <path className="ill-paper ill-line" d="M40 60 h52 l-4 10 c6 20 8 60 4 100 h-48 c-4 -40 -2 -80 4 -100 z" />
+        <path className="ill-fill-b" d="M45 96 h44 c2 22 2 46 0 68 h-44 c-2 -22 -2 -46 0 -68 z" />
+        <path className="ill-line" d="M45 96 h44" />
+        <path className="ill-line" d="M92 74 c18 0 22 10 22 26 c0 18 -8 28 -22 32" />
+        <path className="ill-line" d="M40 60 l-8 -6" />
+        <circle className="ill-accent ill-line" cx="58" cy="124" r="9" />
+        <path className="ill-thin" d="M58 115 v18 M49 124 h18 M52 118 l12 12 M64 118 l-12 12" />
+        <circle className="ill-accent ill-line" cx="76" cy="146" r="8" />
+        <path className="ill-thin" d="M76 138 v16 M68 146 h16" />
+      </g>
+      {/* wine glass */}
+      <g className="lift lift-2">
+        <path className="ill-paper ill-line" d="M128 70 h32 c2 26 -4 44 -16 46 c-12 -2 -18 -20 -16 -46 z" />
+        <path className="ill-fill-c" d="M130 92 h28 c-2 14 -7 22 -14 24 c-7 -2 -12 -10 -14 -24 z" />
+        <path className="ill-line" d="M130 92 h28" />
+        <path className="ill-line" d="M144 116 v42 M130 168 c0 -6 28 -6 28 0 z" />
+      </g>
+      {/* tumbler with mint */}
+      <g className="lift lift-3">
+        <path className="ill-paper ill-line" d="M172 108 h40 l-5 62 h-30 z" />
+        <path className="ill-fill-a" d="M174 128 h36 l-3 40 h-30 z" />
+        <rect className="ill-paper ill-line" x="180" y="134" width="10" height="10" rx="2" />
+        <rect className="ill-paper ill-line" x="194" y="146" width="10" height="10" rx="2" />
+        <path className="ill-line" d="M198 108 l10 -30 h8" />
+        <path className="ill-leaf ill-line" d="M178 106 c-6 -10 0 -20 10 -20 c0 10 -4 16 -10 20 z" />
+        <path className="ill-leaf ill-line" d="M186 104 c2 -10 12 -14 18 -10 c-4 8 -10 12 -18 10 z" />
+      </g>
+    </>
+  );
+}
+
 const LABELS: Record<IllName, string> = {
   pantry: "A pantry shelf with jars, a tin and a bottle",
   tote: "A canvas tote with a baguette, leeks and carrots",
@@ -253,12 +291,13 @@ const LABELS: Record<IllName, string> = {
   emptyShelf: "An empty pantry shelf",
   emptyTote: "An empty tote bag",
   takeout: "A takeout carton with chopsticks, a cup and a paper bag with its receipt",
+  drinks: "A pitcher of lemonade beside a wine glass and a tumbler with mint",
 };
 
 export default function Illustration({ name, className = "" }: { name: IllName; className?: string }) {
   const body = {
     pantry: <Pantry />, tote: <Tote />, recipes: <Recipes />, table: <TablePlace />, pot: <Pot />,
-    household: <Household />, market: <Market />, emptyShelf: <Pantry empty />, emptyTote: <Tote empty />, takeout: <Takeout />,
+    household: <Household />, market: <Market />, emptyShelf: <Pantry empty />, emptyTote: <Tote empty />, takeout: <Takeout />, drinks: <Drinks />,
   }[name];
   return <Svg label={LABELS[name]} className={className}>{body}</Svg>;
 }
