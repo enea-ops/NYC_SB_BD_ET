@@ -305,6 +305,7 @@ export default function App() {
       { label: "Library", on: tab === "recipes" && recipeView === "library", go: toRecipes("library") },
       { label: "Quick meals", on: tab === "recipes" && recipeView === "quick", go: toRecipes("quick") },
       { label: "Drinks", on: tab === "recipes" && recipeView === "drinks", go: toRecipes("drinks") },
+      { label: "Bottles", on: tab === "recipes" && recipeView === "bottles", go: toRecipes("bottles") },
       { label: "My recipes", on: tab === "recipes" && recipeView === "mine", go: toRecipes("mine") },
       ...(admin ? [{ label: "Review queue", on: tab === "recipes" && recipeView === "review", go: toRecipes("review") }] : []),
       { label: "AI chef", on: tab === "chef", go: () => goTab("chef") },

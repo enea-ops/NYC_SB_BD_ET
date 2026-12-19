@@ -210,7 +210,7 @@ returns table (kind_of text, id bigint, name text, producer text, kind text, fam
                age_years smallint, barcode text, country text, region text, source_id text)
 language sql stable security invoker set search_path = ''
 as $$
-  with q as (select lower(btrim(coalesce(p_query, ''))) as s),
+  with q as (select replace(replace(replace(lower(btrim(coalesce(p_query, ''))), '\', ''), '%', ''), '_', '') as s),
   hits as (
     select 'bottle'::text as kind_of, p.id, p.name, pr.name as producer, p.kind, k.family, p.size_ml, p.proof, p.age_years,
            p.barcode, pr.country, pr.region, p.source_id,
@@ -222,9 +222,11 @@ as $$
       and (lower(p.name) like '%' || q.s || '%' or lower(coalesce(pr.name, '')) like '%' || q.s || '%')
     union all
     select 'producer', pr.id, pr.name, null, null, pr.family, null, null, null, null, pr.country, pr.region, pr.source_id,
-           case when lower(pr.name) like q.s || '%' then 0 else 1 end
+           case when lower(pr.name) like q.s || '%' then 0 when lower(pr.name) like '%' || q.s || '%' then 1 else 2 end
     from public.bottle_producers pr, q
-    where char_length(q.s) >= 2 and (p_family is null or pr.family = p_family) and lower(pr.name) like '%' || q.s || '%'
+    where char_length(q.s) >= 2 and (p_family is null or pr.family = p_family)
+      and (lower(pr.name) like '%' || q.s || '%'       -- or by place: "Islay", "Napa", "Kentucky"
+           or lower(coalesce(pr.region, '')) like '%' || q.s || '%' or lower(coalesce(pr.country, '')) like q.s || '%')
   )
   select kind_of, id, name, producer, kind, family, size_ml, proof, age_years, barcode, country, region, source_id
   from hits order by rank, char_length(name), name
