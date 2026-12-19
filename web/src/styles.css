@@ -783,6 +783,18 @@ div.people { display: flex; align-items: center; gap: var(--space-sm); flex-wrap
 .pill.season { background: color-mix(in oklab, var(--color-accent) 14%, var(--color-paper)); color: var(--color-ink); }
 .season-tag { color: var(--color-accent); font-weight: 600; }
 .season-tag.stored, .season-tag.shipped { color: var(--color-muted); font-weight: 500; }
+/* Picky eaters (Recipes tab) */
+.picky { margin: var(--space-sm) 0; }
+.picky h2 { margin: 0; font-size: var(--text-md, 1.05rem); }
+.picky-head { align-items: center; }
+.picky-head > .grow { flex: 1 1 16rem; min-width: 0; }
+.picky-lede { margin: var(--space-md) 0 var(--space-sm); max-width: 70ch; font-size: var(--text-sm); }
+.picky-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--space-md) var(--space-lg); }
+.picky-group h3 { margin: 0 0 var(--space-2xs); font-size: var(--text-sm); }
+.picky-group ul { margin: 0; padding-left: 1.1em; font-size: var(--text-sm); display: grid; gap: var(--space-2xs); }
+.picky-doctor { margin: var(--space-md) 0 var(--space-sm); padding-top: var(--space-sm); border-top: 1px solid var(--color-rule); }
+.picky-doctor ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); column-gap: var(--space-lg); }
+li.picky-trick { list-style: none; margin-left: -1.1em; margin-top: var(--space-xs); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper); box-shadow: inset 3px 0 0 var(--color-accent); }
 /* Event invites by email */
 .block { display: block; }
 ul.people li.email-guest > span:first-child { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
