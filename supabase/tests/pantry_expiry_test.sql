@@ -1,4 +1,4 @@
--- Checks for pantry expiry estimates (migration 20270101000001).
+-- Checks for pantry expiry estimates (migration 20270102000001).
 -- Run against a scratch database after all migrations; every check raises on failure.
 -- a and b share a household; c is in another household.
 begin;

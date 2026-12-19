@@ -1,5 +1,5 @@
 // Use-by dates on pantry items. Most are estimates: the day the item was added plus how long that kind of food
-// usually keeps where it's stored (researched per storage guide, see migration 20270101000001). People can swap in
+// usually keeps where it's stored (researched per storage guide, see migration 20270102000001). People can swap in
 // the date on the package, or mark something as moved to the freezer or taken out to thaw.
 import { daysUntil, type PantryItem } from "./supabase";
 
