@@ -139,10 +139,13 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
       ctx.setCookFor({ kind: "event", event: v.slice(6), title: e?.title ?? "Event" });
     } else ctx.setCookFor({ kind: v as Exclude<CookFor["kind"], "event"> });
   };
-  const ready = list.filter((r) => r.ready_now);
-  const unlocked = list.filter((r) => !r.ready_now && r.coverage >= 1);
-  const close = list.filter((r) => r.coverage < 1 && r.missing.length <= 2 && r.coverage > 0);
-  const rest = list.filter((r) => !ready.includes(r) && !unlocked.includes(r) && !close.includes(r));
+  // Recipes you can (nearly) make that use pantry items due in the next few days come first.
+  const useUp = list.filter((r) => r.uses_expiring?.length > 0 && (r.coverage >= 1 || r.missing.length <= 2))
+    .sort((a, b) => b.uses_expiring.length - a.uses_expiring.length || b.coverage - a.coverage).slice(0, 6);
+  const ready = list.filter((r) => r.ready_now && !useUp.includes(r));
+  const unlocked = list.filter((r) => !r.ready_now && r.coverage >= 1 && !useUp.includes(r));
+  const close = list.filter((r) => r.coverage < 1 && r.missing.length <= 2 && r.coverage > 0 && !useUp.includes(r));
+  const rest = list.filter((r) => !useUp.includes(r) && !ready.includes(r) && !unlocked.includes(r) && !close.includes(r));
 
   // A plain function, not a component, so cards keep their state (an open "Cooked it" form) when the list re-renders
   const section = (title: string, hint: string, items: CardRecipe[]) =>
@@ -162,7 +165,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
     <section>
       <PageHead title="Recipes" lede="Ranked by what you already have and what’s on your list" figure="recipes" tint="wed">
         <div className="summary">
-          <div className="figure signal"><b>{ready.length}</b><span>ready to cook</span></div>
+          <div className="figure signal"><b>{list.filter((r) => r.ready_now).length}</b><span>ready to cook</span></div>
           <div className="figure"><b>{unlocked.length}</b><span>once you shop</span></div>
           <div className="figure"><b>{close.length}</b><span>almost there</span></div>
         </div>
@@ -295,6 +298,7 @@ export default function Recipes({ ctx }: { ctx: Ctx }) {
       {rows !== null && list.length === 0 && (
         <div className="empty"><p>{needs && needLine ? `No recipes fit everyone (${needLine}) with these filters. Try clearing filters, or cook two dishes.` : "No recipes match these filters."}</p></div>
       )}
+      {section("Use it up", "Uses pantry food that’s due in the next few days", useUp)}
       {section("Ready to cook", "Everything is in your pantry", ready)}
       {section("Unlocked by your list", "Cookable once you shop", unlocked)}
       {section("Almost there", "1 or 2 items away", close)}
