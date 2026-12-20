@@ -82,7 +82,8 @@ for (const [id, c] of Object.entries(cands)) {
   const f = best.f;
   picks[id] = {
     title: c.title, query: best.query, file: f.file,
-    photo_url: f.thumb.split("?")[0], photo_credit: (f.artist || f.credit || "Wikimedia Commons contributor").slice(0, 120),
+    // thumb.wikimedia.org serves the same paths as upload.wikimedia.org, which we know works
+    photo_url: f.thumb.split("?")[0].replace("//thumb.wikimedia.org/", "//upload.wikimedia.org/"), photo_credit: (f.artist || f.credit || "Wikimedia Commons contributor").slice(0, 120),
     photo_license: f.license, photo_source_url: f.page,
   };
   kept++;
