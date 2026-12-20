@@ -15,7 +15,7 @@
 -- Settings the Edge Function needs live in private.app_settings (alerts_url) and Vault (alerts_secret, which
 -- this migration makes, and the VAPID keys, which the function makes the first time it needs them).
 
-create extension if not exists pg_net with schema extensions;
+create extension if not exists pg_net;
 
 create table if not exists private.app_settings (
   key text primary key,
