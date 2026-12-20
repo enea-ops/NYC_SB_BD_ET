@@ -1,6 +1,10 @@
 // Faster photo lookup: the lead photo of the Wikipedia article named after the dish.
 //
-//   node supabase/library/photos/fetch_pages.mjs supabase/library/photos/recipes.json pages.json
+//   node supabase/library/photos/fetch_pages.mjs supabase/library/photos/recipes.json pages.json [dish_names.txt]
+//
+// dish_names.txt (optional): lines "Recipe title=>Wikipedia article", a plain dish name for
+// recipes whose own title isn't an article ("Sheet-Pan Sausage & Vegetables=>Sheet pan dinner").
+// With it, only the recipes it names are looked up, by that article alone.
 //
 // Commons full-text search is often "too busy" for tools, so this avoids search entirely:
 // for each recipe it tries article titles made from the dish name ("Shakshuka",
@@ -11,7 +15,7 @@
 import fs from "node:fs";
 import { query } from "./fetch.mjs";
 
-const [, , inFile, outFile] = process.argv;
+const [, , inFile, outFile, namesFile] = process.argv;
 if (!inFile || !outFile) { console.error("usage: fetch_pages.mjs recipes.json pages.json"); process.exit(1); }
 const UA = "ToteAndTablePhotoMatcher/0.1 (https://toteandtable.com)";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,12 +37,17 @@ async function api(host, params) {
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
-const recipes = JSON.parse(fs.readFileSync(inFile, "utf8"));
+let recipes = JSON.parse(fs.readFileSync(inFile, "utf8"));
 // recipe id -> article titles to try, best first
 const tries = new Map();
-for (const r of recipes) {
+if (namesFile) {
+  const names = new Map(fs.readFileSync(namesFile, "utf8").trim().split("\n").map((l) => l.split("=>").map((x) => x.trim())));
+  recipes = recipes.filter((r) => names.has(r.title));
+  for (const r of recipes) tries.set(r.id, [names.get(r.title)]);
+}
+for (const r of namesFile ? [] : recipes) {
   const w = query(r.title).split(" ").filter(Boolean);
-  const t = [w.join(" "), w.slice(-3).join(" "), w.slice(-2).join(" ")].filter((x) => x.split(" ").length >= 1).map(cap);
+  const t = [w.join(" "), w.slice(-3).join(" "), w.slice(-2).join(" ")].filter(Boolean).map(cap);
   tries.set(r.id, [...new Set(t)]);
 }
 
@@ -83,7 +92,7 @@ for (const r of recipes) {
   const sets = tries.get(r.id).map((t) => {
     const lead = leadOf.get(t), f = lead && info.get(lead.file);
     // The article title counts as the photo's subject, so pick.mjs can match on it
-    return { query: t, files: f ? [{ ...f, description: `${lead.page}. ${f.description}`, article: lead.page }] : [] };
+    return { query: t, ...(namesFile ? { named: true } : {}), files: f ? [{ ...f, description: `${lead.page}. ${f.description}`, article: lead.page }] : [] };
   });
   out[r.id] = { title: r.title, sets };
 }

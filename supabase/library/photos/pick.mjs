@@ -1,6 +1,8 @@
 // Keep only good, free-licensed matches from fetch.mjs and write the seed migration.
 //
-//   node supabase/library/photos/pick.mjs candidates.json
+//   node supabase/library/photos/pick.mjs pages.json [pages_named.json ...]
+//
+// Several lookups can be given; their tries are joined per recipe, in order.
 //
 // Writes supabase/library/photos/picks.json (reviewable) and
 // supabase/migrations/20270107000002_recipe_photos_library.sql.
@@ -13,9 +15,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const [, , candFile] = process.argv;
-if (!candFile) { console.error("usage: pick.mjs candidates.json"); process.exit(1); }
-const cands = JSON.parse(fs.readFileSync(candFile, "utf8"));
+const candFiles = process.argv.slice(2);
+if (!candFiles.length) { console.error("usage: pick.mjs pages.json [more.json ...]"); process.exit(1); }
+const cands = {};
+for (const f of candFiles) {
+  for (const [id, c] of Object.entries(JSON.parse(fs.readFileSync(f, "utf8")))) {
+    if (cands[id]) cands[id].sets.push(...c.sets); else cands[id] = { title: c.title, sets: [...c.sets] };
+  }
+}
 
 const LICENSE_OK = /^(cc0|public domain|pd\b|pd-|cc[ -]by(-sa)?[ -]\d(\.\d)?)/i;
 const NOT_FOOD = /\b(logo|map|diagram|menu|packag|label|sign|signage|book|page|cover|poster|advert|restaurant|storefront|shop|store|market stall|vendor|street|building|church|festival|person|portrait|people|chef|stamp|coin|drawing|painting|illustration|icon|screenshot|chart|plant|tree|field|flower|seed|garden|farm|harvest|leaf|leaves|raw|uncooked|ingredients)\b/i;
@@ -50,7 +57,9 @@ for (const [id, c] of Object.entries(cands)) {
   const dish = words(mainDish(c.title)).map(stem);
   for (const set of c.sets) {
     const qw = words(set.query);
-    if (set !== c.sets[0]) {
+    if (set.named) {
+      // a dish name chosen by hand for this recipe: the article is the dish
+    } else if (set !== c.sets[0]) {
       if (qw.length < 2) continue;  // one fallback word ("salad") is too vague
       const tail = qw.map(stem);
       const ends = tail.every((w, k) => dish[dish.length - tail.length + k] === w);
@@ -65,7 +74,7 @@ for (const [id, c] of Object.entries(cands)) {
       const s = score(f, set.query);
       // every word of the query must show up for a short query; 80% for longer ones
       if (s < (qw.length <= 3 ? 1 : 0.8)) continue;
-      const rank = s + (set === c.sets[0] ? 0.2 : 0) + (/food|dish|cuisine|meal|soup|salad|cake|bread|dessert/i.test(f.categories) ? 0.1 : 0);
+      const rank = s + (set === c.sets[0] || set.named ? 0.2 : 0) + (/food|dish|cuisine|meal|soup|salad|cake|bread|dessert/i.test(f.categories) ? 0.1 : 0);
       if (!best || rank > best.rank) best = { rank, f, query: set.query };
     }
   }
