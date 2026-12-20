@@ -32,14 +32,33 @@ function score(file, q) {
   return hit / qw.length;
 }
 
+// The dish is the part before "with", "and", "&", "on", "over" ("Kimchi Fried Rice with Fried Eggs"
+// is fried rice, not fried eggs). A shorter fallback title must end that part, and may only drop
+// words that don't change what the food looks like ("Classic", "Tofu Veggie"), not ones like
+// "Pickled" or "Roasted".
+const STATE = /\b(pickled|roasted|fried|grilled|baked|stuffed|candied|glazed|braised|smoked|steamed|sauteed|mashed|creamed|toasted|caramelized|frozen|iced|cold|hot|spiced|maple|honey|garlic|lemon|cheesy|crispy|stir|loaded|deviled|cured|marinated|whipped)\b/i;
+function mainDish(title) {
+  return norm(title.replace(/\(.*?\)/g, " ")).split(/\b(?:with|and|on|over|plus|in)\b/)[0];
+}
+// Files that matched on words but show the wrong thing (checked by eye)
+const EXCLUDE = new Set(JSON.parse(fs.readFileSync(path.join(here, "exclude.json"), "utf8")));
+
 const picks = {};
 let kept = 0;
 for (const [id, c] of Object.entries(cands)) {
   let best = null;
+  const dish = words(mainDish(c.title)).map(stem);
   for (const set of c.sets) {
     const qw = words(set.query);
-    if (qw.length < 2 && set !== c.sets[0]) continue;  // one fallback word ("salad") is too vague
+    if (set !== c.sets[0]) {
+      if (qw.length < 2) continue;  // one fallback word ("salad") is too vague
+      const tail = qw.map(stem);
+      const ends = tail.every((w, k) => dish[dish.length - tail.length + k] === w);
+      const dropped = dish.slice(0, dish.length - tail.length).join(" ");
+      if (!ends || STATE.test(dropped)) continue;
+    }
     for (const f of set.files) {
+      if (EXCLUDE.has(f.file)) continue;
       if (!f.thumb || !LICENSE_OK.test(f.license ?? "")) continue;
       if (!/jpe?g|png|webp/.test(f.mime ?? "") || (f.width ?? 0) < 600 || (f.height ?? 0) < 400) continue;
       if (NOT_FOOD.test(`${f.file} ${f.description}`)) continue;
@@ -54,7 +73,7 @@ for (const [id, c] of Object.entries(cands)) {
   const f = best.f;
   picks[id] = {
     title: c.title, query: best.query, file: f.file,
-    photo_url: f.thumb, photo_credit: (f.artist || f.credit || "Wikimedia Commons contributor").slice(0, 120),
+    photo_url: f.thumb.split("?")[0], photo_credit: (f.artist || f.credit || "Wikimedia Commons contributor").slice(0, 120),
     photo_license: f.license, photo_source_url: f.page,
   };
   kept++;
