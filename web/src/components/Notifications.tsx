@@ -7,10 +7,13 @@ interface Note {
   post_id: string | null; post_title: string | null; event_id: string | null; event_title: string | null; detail: string | null;
   group_id: string | null;
   guest_name?: string | null;   // someone invited by email, without an account
+  household_id?: string | null; extra?: number; member_name?: string | null;
 }
 
+const more = (n?: number) => (n ? ` and ${n} more` : "");
+
 function text(n: Note) {
-  const who = n.actor_name || (n.actor_handle ? "@" + n.actor_handle : n.guest_name ? `${n.guest_name} (by email)` : "Someone");
+  const who = n.member_name || n.actor_name || (n.actor_handle ? "@" + n.actor_handle : n.guest_name ? `${n.guest_name} (by email)` : "Someone");
   switch (n.type) {
     case "follow": return `${who} followed you`;
     case "follow_request": return `${who} asked to follow you`;
@@ -30,12 +33,22 @@ function text(n: Note) {
     case "recipe_submitted": return `${who} submitted "${n.detail ?? "a recipe"}" to the catalog`;
     case "recipe_approved": return `"${n.detail ?? "Your recipe"}" is now in the catalog`;
     case "recipe_rejected": return `"${n.detail ?? "Your recipe"}" wasn't accepted. See the reviewer's note`;
+    case "use_soon": return `Use soon: ${n.detail ?? "some food"}${more(n.extra)}`;
+    case "event_soon": return `${n.event_title ?? "An event"} is tomorrow`;
+    case "meal_today": return `On the menu today: ${n.detail ?? "see your meal plan"}`;
+    case "list_added": return `${who} added ${n.detail ?? "something"}${more(n.extra)} to the market list`;
+    case "ran_out": return `${who} used the last of the ${n.detail ?? "something"}${more(n.extra)}`;
+    case "receipt_ready": return n.extra ? `Your ${n.detail ? n.detail + " " : ""}receipt is ready to add: ${n.extra} item${n.extra === 1 ? "" : "s"}` : `An email came to your receipts address. Have a look in Pantry`;
     default: return "Something new";
   }
 }
 
-// In-app only: nothing here sends email or push notifications.
-export default function Notifications({ onOpen }: { onOpen: (target: { event?: string; handle?: string; tab?: "social"; recipes?: "mine" | "review"; group?: string }) => void }) {
+// The bell. The same notifications also go to phones that turned alerts on (see Your profile > Alerts),
+// sent by the database through the alerts Edge Function.
+type Page = "pantry" | "list" | "plan";
+const PAGE_OF: Record<string, Page> = { use_soon: "pantry", ran_out: "pantry", receipt_ready: "pantry", list_added: "list", meal_today: "plan" };
+
+export default function Notifications({ onOpen }: { onOpen: (target: { page?: Page; event?: string; handle?: string; tab?: "social"; recipes?: "mine" | "review"; group?: string }) => void }) {
   const [notes, setNotes] = useState<Note[]>([]);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -76,7 +89,8 @@ export default function Notifications({ onOpen }: { onOpen: (target: { event?: s
   }
   function go(n: Note) {
     setOpen(false);
-    if (n.type === "recipe_submitted") onOpen({ recipes: "review" });
+    if (PAGE_OF[n.type]) onOpen({ page: PAGE_OF[n.type] });
+    else if (n.type === "recipe_submitted") onOpen({ recipes: "review" });
     else if (n.type === "recipe_approved" || n.type === "recipe_rejected") onOpen({ recipes: "mine" });
     else if (n.event_id) onOpen({ event: n.event_id });
     else if (n.group_id) onOpen({ group: n.group_id });
@@ -98,7 +112,7 @@ export default function Notifications({ onOpen }: { onOpen: (target: { event?: s
       {open && (
         <div className="bell-panel" role="dialog" aria-label="Notifications">
           <div className="panel-head"><h2>Notifications</h2>{notes.length > 0 && <button type="button" className="link small" onClick={clear}>Clear all</button>}</div>
-          {notes.length === 0 && <p className="muted small">Nothing yet. Follows, likes, invites, group requests, RSVPs, dish sign-ups, event messages and recipe reviews show up here.</p>}
+          {notes.length === 0 && <p className="muted small">Nothing yet. Food to use soon, market list changes, receipts, follows, likes, invites, RSVPs, sign-ups and event messages show up here.</p>}
           <ul>
             {notes.map((n) => (
               <li key={n.id}>

@@ -10,6 +10,7 @@ import UnlockIdeas from "./UnlockIdeas";
 import { ChefPanel } from "./AIChef";
 import BarcodeScanner from "./BarcodeScanner";
 import { ListScan, ScanTiles, type ScanRequest } from "./Scan";
+import VoiceAdd from "./VoiceAdd";
 import { Stepper } from "./Onboarding";
 import { shownQty } from "../storeUnits";
 import { supabase, errMsg, ING_COLS, type ShoppingItem } from "../supabase";
@@ -57,7 +58,7 @@ export default function MarketList({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanR
   // Who this shop is for: sizes example carts and bases, and the AI chef's meal plan. Saved on this device.
   const [people, setPeople] = useStored<number>(`tote-shop-for-${ctx.householdId}`, ctx.cooking.servings || 2);
   const [kids, setKids] = useStored<number>(`tote-shop-kids-${ctx.householdId}`, 0);
-  const [panel, setPanel] = useState<null | "quick" | "chef" | "scan-list" | "barcode">(null);
+  const [panel, setPanel] = useState<null | "quick" | "chef" | "scan-list" | "barcode" | "voice">(null);
   const [loaded, setLoaded] = useState(false);
   // Tidying the list: pick several items to remove, or clear it (with a confirm step).
   const [selecting, setSelecting] = useState(false);
@@ -258,7 +259,9 @@ export default function MarketList({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanR
           <ScanTiles tiles={[
             { id: "list", icon: "list", label: "Scan a shopping list", sub: "A paper list, fridge note or screenshot", on: panel === "scan-list", onClick: () => { setListFile(undefined); setPanel(panel === "scan-list" ? null : "scan-list"); } },
             { id: "barcode", icon: "barcode", label: "Scan barcodes", sub: "Add the exact product you ran out of", on: panel === "barcode", onClick: () => setPanel(panel === "barcode" ? null : "barcode") },
+            { id: "voice", icon: "mic", label: "Say what you need", sub: "Talk, and it goes on the list", on: panel === "voice", onClick: () => setPanel(panel === "voice" ? null : "voice") },
           ]} />
+          {panel === "voice" && <VoiceAdd ctx={ctx} page="list" onClose={() => setPanel(null)} />}
           {panel === "scan-list" && <ListScan ctx={ctx} file={listFile} onList={new Set(items.map((i) => i.ingredients.name))} onClose={() => { setPanel(null); setListFile(undefined); }} />}
           {panel === "barcode" && <BarcodeScanner ctx={ctx} to="list" onClose={() => setPanel(null)} />}
           <AddItem ctx={ctx} placeholder="Or type anything to add, e.g. spinach" onAdd={add} />

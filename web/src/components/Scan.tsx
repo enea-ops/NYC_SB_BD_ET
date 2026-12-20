@@ -4,12 +4,14 @@ import { supabase, errMsg } from "../supabase";
 import ItemSearch from "./ItemSearch";
 
 // Big camera tiles at the top of Pantry and Market list, so scanning is the first thing you see.
-export interface ScanTile { id: string; label: string; sub: string; icon: "barcode" | "camera" | "list"; on?: boolean; busy?: string | null; onClick: () => void }
+export interface ScanTile { id: string; label: string; sub: string; icon: "barcode" | "camera" | "list" | "mic" | "receipt"; on?: boolean; busy?: string | null; onClick: () => void }
 
 const ICONS: Record<ScanTile["icon"], string> = {
   barcode: "M4 7V5h3 M17 5h3v2 M20 17v2h-3 M7 19H4v-2 M7.5 8.5v7 M10 8.5v7 M12.5 8.5v7 M14.5 8.5v7 M16.5 8.5v7",
   camera: "M3.5 8h4l1.5-2.5h6L16.5 8h4v11h-17z M12 16.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5z",
   list: "M6 3.5h12v17H6z M9 8h6 M9 11.5h6 M9 15h4 M3.5 17.5l2 2 3.5-4",
+  mic: "M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z M6 11.5a6 6 0 0 0 12 0 M12 17.5v3 M9 20.5h6",
+  receipt: "M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z M9 7.5h6 M9 11h6 M9 14.5h3.5",
 };
 
 export function ScanTiles({ tiles }: { tiles: ScanTile[] }) {
@@ -27,7 +29,7 @@ export function ScanTiles({ tiles }: { tiles: ScanTile[] }) {
 
 // The camera button in the top bar, on every page. Picks what to scan, then opens it on Pantry or Market list.
 // Photos are picked here, inside the tap, because phones only open the camera from a tap.
-export interface ScanRequest { kind: "barcode" | "photo" | "list"; file?: File; at: number }
+export interface ScanRequest { kind: "barcode" | "photo" | "list" | "voice"; file?: File; at: number }
 
 export function ScanMenu({ onPick }: { onPick: (r: ScanRequest) => void }) {
   const [open, setOpen] = useState(false);
@@ -61,6 +63,10 @@ export function ScanMenu({ onPick }: { onPick: (r: ScanRequest) => void }) {
           <button type="button" role="menuitem" onClick={() => photoRef.current?.click()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.camera} /></svg>
             <span><b>Snap a receipt or the fridge</b><small>One photo adds everything in it</small></span>
+          </button>
+          <button type="button" role="menuitem" onClick={() => pick("voice")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.mic} /></svg>
+            <span><b>Say what you've got</b><small>Talk, and it goes in the pantry</small></span>
           </button>
           <button type="button" role="menuitem" onClick={() => listRef.current?.click()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.list} /></svg>

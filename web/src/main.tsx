@@ -4,6 +4,7 @@ import App from "./App";
 import "./styles.css";
 import "./cooking.css";
 import "./eating-out.css";
+import "./alerts.css";
 import { registerServiceWorker } from "./pwa";
 
 // StyleX: in production the compiled CSS is appended to the built stylesheet.
