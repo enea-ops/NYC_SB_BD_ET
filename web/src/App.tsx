@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, errMsg, ING_COLS, GUIDE_COLS, type Ingredient, type StorageGuide } from "./supabase";
+import { photoChanged } from "./photos";
 import Auth, { SetPassword, rememberSignIn } from "./components/Auth";
 import type { ShareKind } from "./components/ShareComposer";
 import Pantry from "./components/Pantry";
@@ -195,6 +196,11 @@ export default function App() {
     for (const table of ["shopping_items", "pantry_items", "household_item_prefs", "meal_plan", "spots", "meals_out"]) {
       ch.on("postgres_changes", { event: "*", schema: "public", table, filter }, bump);
     }
+    // A new recipe photo only touches that recipe's card, so it doesn't reload everything
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "recipe_photos", filter }, (p) => {
+      const id = ((p.new as { recipe_id?: number })?.recipe_id ?? (p.old as { recipe_id?: number })?.recipe_id);
+      if (id) photoChanged(id);
+    });
     ch.subscribe((status) => setLive(status === "SUBSCRIBED"));
     return () => { supabase.removeChannel(ch); };
   }, [householdId]);
