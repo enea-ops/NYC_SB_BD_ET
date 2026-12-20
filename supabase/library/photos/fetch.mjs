@@ -9,9 +9,8 @@
 // Wikimedia asks automated tools to name themselves and go slowly: one search every two seconds,
 // a descriptive User-Agent, maxlag. Resumable: recipes already in candidates.json are skipped.
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 
-const [, , inFile, outFile] = process.argv;
-if (!inFile || !outFile) { console.error("usage: fetch.mjs recipes.json candidates.json"); process.exit(1); }
 const UA = "ToteAndTablePhotoMatcher/0.1 (https://toteandtable.com)";
 const API = "https://commons.wikimedia.org/w/api.php";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -52,27 +51,34 @@ async function search(q) {
   throw new Error("Commons kept refusing; try again later");
 }
 
-const recipes = JSON.parse(fs.readFileSync(inFile, "utf8"));
-const out = fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, "utf8")) : {};
-let n = 0;
-for (const r of recipes) {
-  if (out[r.id]) continue;
-  // Commons wants every word to match, so long titles fall back to their last words (usually the dish)
-  const words = query(r.title).split(" ");
-  const tries = [...new Set([words.join(" "), words.slice(-3).join(" "), words.slice(-2).join(" ")])].filter(Boolean);
-  try {
-    const sets = [];
-    for (const q of tries) {
-      const files = await search(q); sets.push({ query: q, files });
-      if (files.length >= 4) break;
-      await sleep(2000);
+// Run only when called directly (fetch_pages.mjs imports query())
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+
+async function main() {
+  const [, , inFile, outFile] = process.argv;
+  if (!inFile || !outFile) { console.error("usage: fetch.mjs recipes.json candidates.json"); process.exit(1); }
+  const recipes = JSON.parse(fs.readFileSync(inFile, "utf8"));
+  const out = fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, "utf8")) : {};
+  let n = 0;
+  for (const r of recipes) {
+    if (out[r.id]) continue;
+    // Commons wants every word to match, so long titles fall back to their last words (usually the dish)
+    const words = query(r.title).split(" ");
+    const tries = [...new Set([words.join(" "), words.slice(-3).join(" "), words.slice(-2).join(" ")])].filter(Boolean);
+    try {
+      const sets = [];
+      for (const q of tries) {
+        const files = await search(q); sets.push({ query: q, files });
+        if (files.length >= 4) break;
+        await sleep(2000);
+      }
+      out[r.id] = { title: r.title, sets };
     }
-    out[r.id] = { title: r.title, sets };
+    catch (e) { console.error(`${r.id} ${r.title}: ${e.message}`); await sleep(10000); continue; }
+    fs.writeFileSync(outFile, JSON.stringify(out));
+    if (++n % 25 === 0) console.log(`${Object.keys(out).length}/${recipes.length}`);
+    await sleep(2000);
   }
-  catch (e) { console.error(`${r.id} ${r.title}: ${e.message}`); await sleep(10000); continue; }
   fs.writeFileSync(outFile, JSON.stringify(out));
-  if (++n % 25 === 0) console.log(`${Object.keys(out).length}/${recipes.length}`);
-  await sleep(2000);
+  console.log(`done: ${Object.keys(out).length}/${recipes.length}`);
 }
-fs.writeFileSync(outFile, JSON.stringify(out));
-console.log(`done: ${Object.keys(out).length}/${recipes.length}`);
