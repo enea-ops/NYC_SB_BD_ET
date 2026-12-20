@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import type { HouseholdSummary } from "../household";
 
-export type AccountSection = "profile" | "cooking" | "account";
+export type AccountSection = "profile" | "cooking" | "alerts" | "account";
 
 export interface Me { email: string | null; handle: string | null; name: string | null }
 
@@ -43,6 +43,7 @@ export default function ProfileMenu({ me, household, onHousehold, onOpen, onPubl
             <li><button type="button" role="menuitem" className="note-row" onClick={pick(onHousehold)}><span className="grow">Household</span><span className="small muted">{household ? `${household.name}, ${household.members === 1 ? "just you" : `${household.members} people`}` : "Members, invite code"}</span></button></li>
             <li><button type="button" role="menuitem" className="note-row" onClick={pick(() => onOpen("profile"))}><span className="grow">Edit profile</span><span className="small muted">Name, bio, privacy</span></button></li>
             <li><button type="button" role="menuitem" className="note-row" onClick={pick(() => onOpen("cooking"))}><span className="grow">Cooking and diet</span><span className="small muted">Level, allergies</span></button></li>
+            <li><button type="button" role="menuitem" className="note-row" onClick={pick(() => onOpen("alerts"))}><span className="grow">Alerts</span><span className="small muted">Phone, email, calendar</span></button></li>
             <li><button type="button" role="menuitem" className="note-row" onClick={pick(() => onOpen("account"))}><span className="grow">Account</span><span className="small muted">Email, password</span></button></li>
             {me.handle && <li><button type="button" role="menuitem" className="note-row" onClick={pick(() => onPublic(me.handle!))}><span className="grow">See my profile as others do</span></button></li>}
             <li><button type="button" role="menuitem" className="note-row" onClick={pick(() => supabase.auth.signOut())}><span className="grow">Sign out</span></button></li>

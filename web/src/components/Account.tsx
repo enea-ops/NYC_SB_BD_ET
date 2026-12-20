@@ -5,12 +5,14 @@ import type { Profile } from "../social";
 import { PageHead } from "./Figure";
 import { ProfileForm } from "./Community";
 import CookingSettings from "./CookingSettings";
+import AlertSettings from "./AlertSettings";
 import Captcha, { captchaOn } from "./Captcha";
 import type { AccountSection } from "./ProfileMenu";
 
 const SECTIONS: { id: AccountSection; label: string }[] = [
   { id: "profile", label: "Profile" },
   { id: "cooking", label: "Cooking and diet" },
+  { id: "alerts", label: "Alerts" },
   { id: "account", label: "Account" },
 ];
 
@@ -30,7 +32,7 @@ export default function Account({ ctx, section, setSection, onSaved, onSetup, on
 
   return (
     <section>
-      <PageHead title="Your profile" lede="How others see you, what you cook and eat, and your sign-in details, all in one place" figure="table" tint="sun" />
+      <PageHead title="Your profile" lede="How others see you, what you cook and eat, your alerts and sign-in details, all in one place" figure="table" tint="sun" />
       <div className="seg" role="tablist" aria-label="Your profile">
         {SECTIONS.map((s) => (
           <button type="button" key={s.id} role="tab" aria-selected={section === s.id} className={section === s.id ? "on" : ""} onClick={() => setSection(s.id)}>{s.label}</button>
@@ -62,6 +64,8 @@ export default function Account({ ctx, section, setSection, onSaved, onSetup, on
           </div>
         </div>
       )}
+
+      {section === "alerts" && <AlertSettings ctx={ctx} />}
 
       {section === "account" && <AccountSettings ctx={ctx} onSetup={onSetup} />}
     </section>

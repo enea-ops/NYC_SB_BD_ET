@@ -15,6 +15,8 @@ import { useItemPrefs, type Prefs } from "../itemPrefs";
 import { PrefEditor, PrefLine } from "./ItemPrefs";
 import BarcodeScanner from "./BarcodeScanner";
 import { ScanTiles, readPhoto, type ScanRequest } from "./Scan";
+import { ReceiptInbox, ReceiptPanel } from "./Receipts";
+import VoiceAdd from "./VoiceAdd";
 
 interface Scanned { name: string; amount: string; unit: string | null; shelf_life_days: number; keep: boolean }
 
@@ -28,7 +30,7 @@ const PLACE_NOTE: Record<StoreIn, string> = {
   pantry: "Cool, dry and dark",
 };
 
-type Panel = null | "build" | "chef" | "longer" | "barcode";
+type Panel = null | "build" | "chef" | "longer" | "barcode" | "voice" | "receipt";
 
 // What a household saved about a scanned package (household_barcodes), shown on pantry items that were scanned in.
 interface ScannedProduct { product_name: string | null; brand: string | null; size: string | null; ingredients_text: string | null }
@@ -58,10 +60,11 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
   useEffect(() => {
     if (!scanReq || Date.now() - scanReq.at > 5000) return;
     if (scanReq.kind === "barcode") setPanel("barcode");
+    else if (scanReq.kind === "voice") setPanel("voice");
     else if (scanReq.kind === "photo" && scanReq.file) scan(scanReq.file);
     else return;
     // Bring the scanner itself into view (the page banner is tall on phones).
-    setTimeout(() => (tilesRef.current?.querySelector(".scanner") ?? tilesRef.current)?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+    setTimeout(() => (tilesRef.current?.querySelector(".scanner, .voice") ?? tilesRef.current)?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
   }, [scanReq?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -214,8 +217,13 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
         <ScanTiles tiles={[
           { id: "barcode", icon: "barcode", label: "Scan barcodes", sub: "Point your camera at packages as you unpack", on: panel === "barcode", onClick: () => toggle("barcode") },
           { id: "photo", icon: "camera", label: "Snap a receipt or the fridge", sub: "One photo adds everything in it", busy: scanning ? "Reading photo…" : null, onClick: () => fileRef.current?.click() },
+          { id: "voice", icon: "mic", label: "Say what you've got", sub: "Talk while you unpack", on: panel === "voice", onClick: () => toggle("voice") },
+          { id: "receipt", icon: "receipt", label: "Add an e-receipt", sub: "Paste an order email, a PDF or a screenshot", on: panel === "receipt", onClick: () => toggle("receipt") },
         ]} />
         {panel === "barcode" && <BarcodeScanner ctx={ctx} onClose={() => setPanel(null)} />}
+        {panel === "voice" && <VoiceAdd ctx={ctx} page="pantry" onClose={() => setPanel(null)} />}
+        {panel === "receipt" && <ReceiptPanel ctx={ctx} onClose={() => setPanel(null)} />}
+        <ReceiptInbox ctx={ctx} />
         <AddItem ctx={ctx} placeholder="Or type anything, e.g. strawberries" kitchenUnits onAdd={add} />
         <div className="actions">
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />

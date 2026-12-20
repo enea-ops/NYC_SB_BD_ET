@@ -1,0 +1,52 @@
+/* Alerts settings, the Home Screen tip, receipts and voice add. Dose tokens only. */
+
+/* Add to Home Screen tip and the alerts nudge */
+.hs-tip { border-left: 4px solid var(--color-accent); }
+.hs-tip h2 { font-size: var(--text-md); }
+.hs-steps { list-style: none; margin: var(--space-sm) 0 0; padding: 0; display: grid; gap: var(--space-xs); counter-reset: hs; }
+.hs-steps li { display: flex; align-items: center; gap: var(--space-sm); font-size: var(--text-sm); counter-increment: hs; }
+.hs-steps li::before { content: counter(hs); flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--color-paper-3); color: var(--color-ink-2); font: 600 var(--text-xs) / 1 var(--font-body); }
+.hs-steps svg { flex: none; width: 28px; height: 28px; padding: 4px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px var(--color-rule);
+  fill: none; stroke: var(--color-accent-deep); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.hs-icon { flex: none; width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--color-accent); color: var(--color-accent-ink);
+  font: 700 var(--text-sm) / 1 var(--font-display); }
+
+/* Alert settings */
+.alert-settings h3.field-label { margin-top: var(--space-md); font-weight: 600; }
+.alert-settings .toggles .check-row { align-items: flex-start; }
+.alert-settings .toggles .check-row input { margin-top: 0.25em; }
+.pill.on { background: var(--color-accent-soft); color: var(--color-ink); }
+.plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2xs); }
+.field.inline { display: inline-flex; align-items: center; gap: var(--space-xs); }
+a.button.primary { background: linear-gradient(var(--color-accent), var(--color-accent-deep)); color: var(--color-accent-ink);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--glint) 35%, transparent), 0 0 0 1px var(--color-accent-deep), 0 2px 0 var(--color-accent-deep); }
+
+/* Receipts */
+.receipts .seg { margin-bottom: var(--space-sm); }
+.receipts textarea, .voice textarea { width: 100%; font: inherit; }
+.receipt-row { border-bottom: 1px solid var(--color-rule); padding-bottom: var(--space-2xs); }
+.receipt-wrote { display: block; padding-left: 1.9rem; font-size: var(--text-xs); }
+.receipt-address { padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-input); background: var(--color-paper-3); font-size: var(--text-sm); word-break: break-all; }
+.receipt-inbox { border-left: 4px solid var(--color-accent); }
+.inbox-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+.inbox-list li { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+.inbox-note { white-space: pre-wrap; font-size: var(--text-xs); max-height: 14rem; overflow: auto; background: var(--color-paper-2); padding: var(--space-xs); border-radius: var(--radius-input); }
+
+/* Voice add */
+.voice-row { grid-template-columns: auto minmax(10rem, 1fr) auto auto; }
+button.mic { display: inline-flex; align-items: center; gap: var(--space-sm); min-height: 56px; padding: 0 var(--space-lg) 0 var(--space-xs); border-radius: var(--radius-pill);
+  background: var(--color-accent-soft); color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-accent), 0 2px 0 var(--color-accent); margin-bottom: var(--space-sm); }
+button.mic svg { width: 44px; height: 44px; padding: 10px; border-radius: 50%; background: var(--color-accent); fill: none; stroke: var(--color-paper); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+button.mic.on { background: var(--color-accent); color: var(--color-accent-ink); }
+button.mic.on svg { background: var(--color-paper); stroke: var(--color-accent-deep); animation: mic-breathe 1.6s ease-in-out infinite; }
+@keyframes mic-breathe { 50% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { button.mic.on svg { animation: none; } }
+@media (max-width: 45rem) {
+  .voice-row, .receipt-row .scan-row { grid-template-columns: auto 1fr; }
+  .voice-row > :nth-child(n+3), .receipt-row .scan-row > :nth-child(n+3) { grid-column: 2; }
+}
+.inbox-list li > .grow { flex: 1 1 18rem; min-width: 0; line-height: 1.45; }
+.voice-row > select { justify-self: start; width: auto; }
+.receipts > .row, .voice > .row { margin-top: var(--space-xs); }
+.receipts, .voice { display: grid; gap: var(--space-xs); }

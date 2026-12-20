@@ -24,6 +24,8 @@ import GuestEvent from "./components/GuestEvent";
 import { PENDING_INVITE_KEY } from "./social";
 import HouseSwitch from "./components/HouseSwitch";
 import { ScanMenu, type ScanRequest } from "./components/Scan";
+import HomeScreenTip from "./components/HomeScreenTip";
+import { refreshPush } from "./alerts";
 import type { HouseholdSummary, Person } from "./household";
 import { useCookingProfile, DEFAULT_PROFILE, type CookingProfile } from "./profile";
 
@@ -93,7 +95,8 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [householdId, setHouseholdId] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(() => tabFromHash() ?? "pantry");
+  // #/alerts (from alert emails) opens Your profile > Alerts.
+  const [tab, setTab] = useState<Tab>(() => tabFromHash() ?? (window.location.hash === "#/alerts" ? "account" : "pantry"));
   const [version, setVersion] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Ingredient[]>([]);
@@ -117,7 +120,7 @@ export default function App() {
   const [cookFor, setCookFor] = useState<CookFor | null>(null);
   const [outDraft, setOutDraft] = useState<OutDraft | null>(null);
   const clearOutDraft = useCallback(() => setOutDraft(null), []);
-  const [accountSection, setAccountSection] = useState<AccountSection>("profile");
+  const [accountSection, setAccountSection] = useState<AccountSection>(() => (window.location.hash === "#/alerts" ? "alerts" : "profile"));
   const [me, setMe] = useState<Me>({ email: null, handle: null, name: null });
   const [meTick, setMeTick] = useState(0);
   const [recovering, setRecovering] = useState(() => /type=recovery/.test(window.location.hash));
@@ -140,6 +143,9 @@ export default function App() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
+
+  // Phones can drop a push subscription after a while: re-save it on each open while signed in.
+  useEffect(() => { if (session) refreshPush(); }, [session?.user.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [households, setHouseholds] = useState<HouseholdSummary[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
@@ -241,7 +247,7 @@ export default function App() {
     const want = `#/${tab}`;
     if (window.location.hash === want) { fromHistory.current = false; return; }
     const url = window.location.pathname + window.location.search + want;
-    if (!tabFromHash() && !window.location.hash) history.replaceState(null, "", url);
+    if (!tabFromHash() && (!window.location.hash || window.location.hash === "#/alerts")) history.replaceState(null, "", url);
     else history.pushState(null, "", url);
     if (!fromHistory.current) window.scrollTo(0, 0);
     fromHistory.current = false;
@@ -330,7 +336,8 @@ export default function App() {
             <ScanMenu onPick={(r) => { setScanReq(r); goTab(r.kind === "list" ? "list" : "pantry"); }} />
             <HouseSwitch houses={households} live={live} onSwitch={(id) => ctx.switchHousehold(id)} onManage={() => goTab("home")} />
             <Notifications onOpen={(t) => {
-              if (t.recipes) { setRecipeView(t.recipes); setTab("recipes"); }
+              if (t.page) goTab(t.page);
+              else if (t.recipes) { setRecipeView(t.recipes); setTab("recipes"); }
               else if (t.event) { setOpenEvent(t.event); setTab("events"); }
               else if (t.group) { setOpenHandle(null); setOpenGroup({ id: t.group, at: Date.now() }); setTab("social"); }
               else { setOpenHandle(t.handle ?? null); setTab("social"); }
@@ -368,6 +375,7 @@ export default function App() {
             ))}
           </div>
         )}
+        {!showSetup && tourStep === null && <HomeScreenTip toast={ctx.toast} onSettings={() => { setAccountSection("alerts"); goTab("account"); }} />}
         {tab === "pantry" && <Pantry ctx={ctx} scanReq={scanReq} />}
         {tab === "list" && <MarketList ctx={ctx} scanReq={scanReq} />}
         {tab === "recipes" && <RecipeHub ctx={ctx} view={recipeView} admin={admin} drinkFocus={drinkFocus} />}

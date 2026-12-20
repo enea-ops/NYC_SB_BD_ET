@@ -1,7 +1,7 @@
 // Tote & Table service worker: keeps the app shell available offline.
 // It never caches Supabase or any other cross-origin API call, so household
 // data always comes fresh from the network and is never shown stale.
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL = `tote-shell-${VERSION}`;
 const ASSETS = `tote-assets-${VERSION}`;
 const FONTS = `tote-fonts-${VERSION}`;
@@ -95,3 +95,42 @@ async function trim(cache) {
   const keys = await cache.keys();
   for (const k of keys.slice(0, Math.max(0, keys.length - MAX_ASSETS))) await cache.delete(k);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Alerts (Web Push). Every push shows a notification: iPhones drop subscriptions that receive
+// pushes without showing one. Tapping it opens the app on the right page.
+self.addEventListener("push", (event) => {
+  let msg = { title: "Tote & Table", body: "Something new", url: SCOPE.href, tag: undefined };
+  try { msg = { ...msg, ...event.data.json() }; } catch { /* keep the default text */ }
+  event.waitUntil(self.registration.showNotification(msg.title, {
+    body: msg.body,
+    tag: msg.tag,
+    icon: new URL("./icons/icon-192.png", SCOPE).href,
+    badge: new URL("./icons/icon-192.png", SCOPE).href,
+    data: { url: msg.url },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  // Only ever open this app's own pages.
+  let target = SCOPE.href;
+  try {
+    const u = new URL(event.notification.data?.url ?? "", SCOPE);
+    // Same page on whichever address this copy of the app lives at.
+    target = u.href.startsWith(SCOPE.href) ? u.href : SCOPE.href + (u.hash || "");
+  } catch { /* open the app's start page */ }
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const win = wins.find((w) => w.url.startsWith(SCOPE.href));
+    if (win) {
+      await win.focus();
+      if (win.url !== target && "navigate" in win) await win.navigate(target).catch(() => {});
+      return;
+    }
+    await self.clients.openWindow(target);
+  })());
+});
+
+// The browser replaced the subscription (keys rotated): nothing to do here; the app re-saves it
+// the next time it opens (refreshPush in src/alerts.ts).
