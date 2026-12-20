@@ -6,7 +6,7 @@
 // Writes, per recipe, up to 8 Commons files with their license, author and a 800px thumbnail.
 // photos/pick.mjs then keeps only good matches with licenses we can show with credit.
 //
-// Wikimedia asks automated tools to name themselves and go slowly: one search a second,
+// Wikimedia asks automated tools to name themselves and go slowly: one search every two seconds,
 // a descriptive User-Agent, maxlag. Resumable: recipes already in candidates.json are skipped.
 import fs from "node:fs";
 
@@ -28,15 +28,16 @@ async function search(q) {
   const u = new URL(API);
   Object.entries({
     action: "query", format: "json", formatversion: "2", maxlag: "5",
-    generator: "search", gsrsearch: `${q} filetype:bitmap`, gsrnamespace: "6", gsrlimit: "8",
+    generator: "search", gsrsearch: q, gsrnamespace: "6", gsrlimit: "8",
     prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiurlwidth: "800",
     iiextmetadatafilter: "LicenseShortName|LicenseUrl|Artist|Credit|ImageDescription|Categories|UsageTerms",
   }).forEach(([k, v]) => u.searchParams.set(k, v));
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
     const res = await fetch(u, { headers: { "User-Agent": UA, "Api-User-Agent": UA } });
     if (res.status === 429 || res.status >= 500) { await sleep(5000 * (attempt + 1)); continue; }
     const j = await res.json();
-    if (j.error?.code === "maxlag") { await sleep(5000); continue; }
+    // "Search is currently too busy": Commons' search pool is full; back off and try again
+    if (j.error?.code === "maxlag" || /too busy/i.test(j.error?.info ?? "")) { await sleep(15000 * (attempt + 1)); continue; }
     if (j.error) throw new Error(j.error.info);
     return (j.query?.pages ?? []).map((p) => {
       const ii = p.imageinfo?.[0] ?? {}, m = ii.extmetadata ?? {};
@@ -64,13 +65,14 @@ for (const r of recipes) {
     for (const q of tries) {
       const files = await search(q); sets.push({ query: q, files });
       if (files.length >= 4) break;
-      await sleep(1000);
+      await sleep(2000);
     }
     out[r.id] = { title: r.title, sets };
   }
   catch (e) { console.error(`${r.id} ${r.title}: ${e.message}`); await sleep(10000); continue; }
-  if (++n % 25 === 0) { fs.writeFileSync(outFile, JSON.stringify(out)); console.log(`${Object.keys(out).length}/${recipes.length}`); }
-  await sleep(1000);
+  fs.writeFileSync(outFile, JSON.stringify(out));
+  if (++n % 25 === 0) console.log(`${Object.keys(out).length}/${recipes.length}`);
+  await sleep(2000);
 }
 fs.writeFileSync(outFile, JSON.stringify(out));
 console.log(`done: ${Object.keys(out).length}/${recipes.length}`);
