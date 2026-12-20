@@ -1,17 +1,17 @@
 // Find free-licensed photos for library recipes on Wikimedia Commons.
 //
-//   node supabase/library/photos_fetch.mjs recipes.json candidates.json
+//   node supabase/library/photos/fetch.mjs supabase/library/photos/recipes.json candidates.json
 //
 // recipes.json: [{ "id": 1, "title": "Chicken Tikka Masala" }, ...] (the catalog recipes)
 // Writes, per recipe, up to 8 Commons files with their license, author and a 800px thumbnail.
-// photos_pick.mjs then keeps only good matches with licenses we can show with credit.
+// photos/pick.mjs then keeps only good matches with licenses we can show with credit.
 //
 // Wikimedia asks automated tools to name themselves and go slowly: one search a second,
 // a descriptive User-Agent, maxlag. Resumable: recipes already in candidates.json are skipped.
 import fs from "node:fs";
 
 const [, , inFile, outFile] = process.argv;
-if (!inFile || !outFile) { console.error("usage: photos_fetch.mjs recipes.json candidates.json"); process.exit(1); }
+if (!inFile || !outFile) { console.error("usage: fetch.mjs recipes.json candidates.json"); process.exit(1); }
 const UA = "ToteAndTablePhotoMatcher/0.1 (https://toteandtable.com)";
 const API = "https://commons.wikimedia.org/w/api.php";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
