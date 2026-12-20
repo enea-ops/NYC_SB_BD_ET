@@ -50,6 +50,9 @@ function mainDish(title) {
 // Files that matched on words but show the wrong thing (checked by eye)
 const EXCLUDE = new Set(JSON.parse(fs.readFileSync(path.join(here, "exclude.json"), "utf8")));
 
+// Commons metadata is HTML: "Parkerman &amp; Christie" -> "Parkerman & Christie"
+const unescape = (t) => t.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ");
+
 const picks = {};
 let kept = 0;
 for (const [id, c] of Object.entries(cands)) {
@@ -83,7 +86,7 @@ for (const [id, c] of Object.entries(cands)) {
   picks[id] = {
     title: c.title, query: best.query, file: f.file,
     // thumb.wikimedia.org serves the same paths as upload.wikimedia.org, which we know works
-    photo_url: f.thumb.split("?")[0].replace("//thumb.wikimedia.org/", "//upload.wikimedia.org/"), photo_credit: (f.artist || f.credit || "Wikimedia Commons contributor").slice(0, 120),
+    photo_url: f.thumb.split("?")[0].replace("//thumb.wikimedia.org/", "//upload.wikimedia.org/"), photo_credit: unescape(f.artist || f.credit || "Wikimedia Commons contributor").slice(0, 120),
     photo_license: f.license, photo_source_url: f.page,
   };
   kept++;
