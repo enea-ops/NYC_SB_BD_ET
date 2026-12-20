@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Ctx } from "../App";
 import { supabase, errMsg, AUDIENCE_LABEL, type RecipeMatch, type Audience } from "../supabase";
 import { labelOf, SKILL_LABEL, COST_LABEL, TEXTURE_LABEL, type Taxonomy } from "../library";
@@ -7,6 +7,7 @@ import { Stepper } from "./Onboarding";
 import { HACK_CATEGORY } from "../hacks";
 import { useSeasonal, seasonState, STATE_LABEL, STATE_HINT } from "../seasonal";
 import { DrinkPairings } from "./DrinkPairings";
+import { usePhoto, addRecipePhoto, removeRecipePhoto } from "../photos";
 
 // recipe_matches plus sugar, which the Recipes tab reads from recipe_library
 export type CardRecipe = RecipeMatch & { sugar_g?: number | null };
@@ -38,6 +39,10 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
   const [planned, setPlanned] = useState(false);
   const [cookRows, setCookRows] = useState<CookRow[] | null>(null);
   const [saving, setSaving] = useState(false);
+  const photo = usePhoto(ctx.householdId, r.id);
+  const [cookPhoto, setCookPhoto] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   async function toggle() {
     setOpen(!open);
@@ -92,7 +97,30 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
     if (error) return ctx.toast(errMsg(error));
     const kept = used.length - (data as number);
     ctx.toast(`Cooked ${r.title}. ${data ? `Used up ${data} item${data === 1 ? "" : "s"}` : "Nothing used up"}${kept ? `, updated ${kept}` : ""}. Off your list for a week.`);
-    setCookRows(null); ctx.refresh();
+    // A photo of how it turned out goes up before the card leaves the list
+    if (cookPhoto) {
+      try { await addRecipePhoto(ctx.householdId, r.id, cookPhoto, photo?.own ? photo.path : undefined); }
+      catch (err) { ctx.toast(`Cooked, but the photo didn't save: ${errMsg(err)}`); }
+    }
+    setCookRows(null); setCookPhoto(null); ctx.refresh();
+  }
+
+  async function photoPicked(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (!file) return;
+    if (cookRows) { setCookPhoto(file); return; }  // saved with "Done"
+    setUploading(true);
+    try {
+      await addRecipePhoto(ctx.householdId, r.id, file, photo?.own ? photo.path : undefined);
+      ctx.toast(`Added your photo of ${r.title}`);
+    } catch (err) { ctx.toast(errMsg(err)); }
+    setUploading(false);
+  }
+
+  async function removePhoto() {
+    if (!photo?.own || !photo.path) return;
+    try { await removeRecipePhoto(ctx.householdId, r.id, photo.path); ctx.toast("Removed your photo"); }
+    catch (err) { ctx.toast(errMsg(err)); }
   }
 
   async function hide() {
@@ -124,6 +152,7 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
   return (
     <div className={`recipe meal-${r.meal_type} ${r.ready_now ? "ready" : ""}`}>
       <div className="recipe-head" onClick={toggle}>
+        {photo && !open && <img className="recipe-thumb" src={photo.url} alt="" loading="lazy" decoding="async" />}
         <div className="grow">
           <h3 className="name">{r.title} {r.source === "ai" && <span className="pill ai">AI</span>}</h3>
           <div className="meta">
@@ -174,6 +203,7 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
         <button type="button" className="sm ghost" aria-expanded={open} onClick={toggle}>{open ? "Close recipe" : "Recipe"}</button>
         {hideable && <button type="button" className="sm ghost" title="Take this recipe off your list" onClick={hide}>Hide</button>}
       </div>
+      <input ref={fileRef} type="file" accept="image/*" hidden onChange={photoPicked} />
       {cookRows && (
         <div className="cook-form" role="group" aria-label="What you used">
           <b>What's left in the pantry?</b>
@@ -189,15 +219,34 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
               {x.use === "some" && <input className="amount" aria-label={`${x.name}: amount left`} placeholder={x.quantity ? `of ${x.quantity}` : "how much"} value={x.left} maxLength={40} onChange={(e) => setRow(x.id, { left: e.target.value })} />}
             </div>
           ))}
+          <div className="cook-photo">
+            <span className="grow">{cookPhoto ? <>Photo ready: <b>{cookPhoto.name}</b>. It saves when you tap Done.</> : "How did it turn out? Add a photo for your household (optional)."}</span>
+            <button type="button" className="sm" onClick={() => fileRef.current?.click()}>{cookPhoto ? "Pick another" : "Add a photo"}</button>
+            {cookPhoto && <button type="button" className="sm ghost" onClick={() => setCookPhoto(null)}>No photo</button>}
+          </div>
           <p className="muted small">It moves off your list for {COOKED_HIDE_DAYS} days. Used-up staples go back on your market list.</p>
           <div className="row gap">
             <button type="button" className="sm primary" disabled={saving} onClick={cooked}>Done</button>
-            <button type="button" className="sm ghost" onClick={() => setCookRows(null)}>Cancel</button>
+            <button type="button" className="sm ghost" onClick={() => { setCookRows(null); setCookPhoto(null); }}>Cancel</button>
           </div>
         </div>
       )}
       {open && detail && (
         <div className="detail">
+          {photo && (
+            <figure className="recipe-photo">
+              <img src={photo.url} alt={`${r.title}${photo.own ? ", your photo" : ""}`} decoding="async" />
+              <figcaption className="muted small">
+                {photo.own ? "Your household's photo"
+                  : <>Photo{photo.credit ? `: ${photo.credit}` : ""}{photo.license ? ` · ${photo.license}` : ""}{photo.source && <> · <a href={photo.source} target="_blank" rel="noreferrer">source</a></>}. Shows the dish, not necessarily this exact recipe.</>}
+              </figcaption>
+            </figure>
+          )}
+          <div className="row gap photo-actions">
+            <button type="button" className="sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
+              {uploading ? "Adding..." : photo?.own ? "Change your photo" : "Add your photo"}</button>
+            {photo?.own && <button type="button" className="sm ghost" onClick={removePhoto}>Remove your photo</button>}
+          </div>
           {r.description && <p className="muted">{r.description}</p>}
           <dl className="timing" aria-label="Time">
             {parts.map((p) => <div key={p.label} className={p.wait ? "wait" : ""}><dt>{p.label}</dt><dd className="mono">{p.value}</dd></div>)}
