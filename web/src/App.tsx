@@ -23,6 +23,8 @@ import Tour from "./components/Tour";
 import ProfileMenu, { type AccountSection, type Me } from "./components/ProfileMenu";
 import Account from "./components/Account";
 import GuestEvent from "./components/GuestEvent";
+import PublicPage, { type PublicView } from "./components/PublicPage";
+import { PENDING_PUBLIC_KEY } from "./components/ShareLink";
 import { PENDING_INVITE_KEY } from "./social";
 import HouseSwitch from "./components/HouseSwitch";
 import { ScanMenu, type ScanRequest } from "./components/Scan";
@@ -132,6 +134,11 @@ export default function App() {
   const [inviteToken, setInviteToken] = useState(() => new URLSearchParams(window.location.search).get("invite"));
   const [joining, setJoining] = useState<string | null>(null);   // event title while signing up from an invite
   const [pendingInvite, setPendingInvite] = useState(() => localStorage.getItem(PENDING_INVITE_KEY));
+  // A public page (?p=<token>): a recipe or event someone shared, readable without an account.
+  // "Save to Tote and Table" keeps the token here until there's an account and a kitchen to save into.
+  const [publicToken, setPublicToken] = useState(() => new URLSearchParams(window.location.search).get("p"));
+  const [pendingPublic, setPendingPublic] = useState(() => localStorage.getItem(PENDING_PUBLIC_KEY));
+  const [savingPublic, setSavingPublic] = useState<string | null>(null);   // title, while signing in to save it
 
   useEffect(() => {
     // Guest (anonymous) access was removed: sign out any guest session left in the browser.
@@ -154,7 +161,7 @@ export default function App() {
   useEffect(() => {
     if (!ready || opened.current) return;
     opened.current = true;
-    track("app_opened", { signed_in: !!session, installed: installedApp(), invite: !!inviteToken });
+    track("app_opened", { signed_in: !!session, installed: installedApp(), invite: !!inviteToken, public_page: !!publicToken });
   }, [ready, session, inviteToken]);
   useEffect(() => {
     if (session && !recovering) track("page_view", tab === "recipes" ? { view: recipeView } : {}, tab);
@@ -244,6 +251,39 @@ export default function App() {
     localStorage.removeItem(PENDING_INVITE_KEY); setPendingInvite(null); setInviteToken(null); setJoining(null);
     const u = new URL(window.location.href); u.searchParams.delete("invite"); history.replaceState(null, "", u.pathname + u.search + u.hash);
   }, []);
+  const clearPublic = useCallback(() => {
+    localStorage.removeItem(PENDING_PUBLIC_KEY); setPendingPublic(null); setPublicToken(null); setSavingPublic(null);
+    const u = new URL(window.location.href); u.searchParams.delete("p"); history.replaceState(null, "", u.pathname + u.search + u.hash);
+    document.title = "Tote & Table";
+  }, []);
+  // Signed in with a kitchen: save what the public page showed, then open where it went.
+  const savingNow = useRef(false);
+  const savePublic = useCallback(async (token: string) => {
+    if (!householdId || savingNow.current) return;
+    savingNow.current = true;
+    const { data, error } = await supabase.rpc("save_public_link", { p_token: token, p_household: householdId });
+    savingNow.current = false;
+    if (error) {
+      const m = errMsg(error);
+      if (/profile/i.test(m)) {
+        // Events need a Community handle first; keep the token and try again after.
+        setPublicToken(null);
+        toast("Pick a handle in Community, then the event is added to your Events"); setTab("social");
+        return;
+      }
+      toast(m); clearPublic(); return;
+    }
+    clearPublic();
+    const r = data as { kind: "recipe" | "event"; to?: "plan" | "mine"; title?: string; added?: boolean; event?: string };
+    track("public_page_saved", { kind: r.kind, to: r.to ?? "event" });
+    if (r.kind === "event") { setOpenEvent(r.event!); setTab("events"); toast("You're on the guest list. Let the host know if you're coming."); }
+    else if (r.to === "plan") { setTab("plan"); toast(r.added ? `${r.title} is waiting in your meal plan's To schedule tray` : `${r.title} is already in your meal plan`); }
+    else { setRecipeView("mine"); setTab("recipes"); toast(r.added ? `Saved ${r.title} to your recipes` : `${r.title} is already one of your recipes`); }
+  }, [householdId, clearPublic, toast]);
+  useEffect(() => {
+    if (session && householdId && pendingPublic) savePublic(pendingPublic);
+  }, [session, householdId, pendingPublic, meTick, tab, savePublic]);
+
   // Signed in with an invite: join the event as a normal guest (answer and dishes carry over).
   const acceptInvite = useCallback(async (token: string, quiet = false) => {
     const { data, error } = await supabase.rpc("accept_event_invite", { p_token: token });
@@ -312,6 +352,15 @@ export default function App() {
       onJoin={(title) => { localStorage.setItem(PENDING_INVITE_KEY, inviteToken); setPendingInvite(inviteToken); setJoining(title); }}
       onAccept={() => acceptInvite(inviteToken)} />
   );
+  if (publicToken && !savingPublic && !(session && pendingPublic === publicToken)) return (
+    <PublicPage token={publicToken} signedIn={!!session}
+      onSave={(v: PublicView) => {
+        localStorage.setItem(PENDING_PUBLIC_KEY, publicToken); setPendingPublic(publicToken);
+        if (!session) setSavingPublic(v.title);
+      }}
+      onClose={() => { setPublicToken(null); const u = new URL(window.location.href); u.searchParams.delete("p"); history.replaceState(null, "", u.pathname + u.hash); }} />
+  );
+  if (!session && savingPublic) return <Auth saving={savingPublic} onBack={() => { setSavingPublic(null); localStorage.removeItem(PENDING_PUBLIC_KEY); setPendingPublic(null); }} />;
   if (!session) return <Auth invite={joining} onBack={joining ? () => { setJoining(null); localStorage.removeItem(PENDING_INVITE_KEY); setPendingInvite(null); } : undefined} />;
   if (recovering) return <SetPassword onDone={() => { setRecovering(false); history.replaceState(null, "", window.location.pathname); }} />;
   if (!householdId) return <div className="splash">Setting up your kitchen…</div>;

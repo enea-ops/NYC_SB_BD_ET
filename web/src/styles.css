@@ -1148,6 +1148,31 @@ button.scan-btn { display: inline-flex; align-items: center; gap: var(--space-2x
 .pantry-check-items li.list { background: var(--color-accent-soft); border: 1px solid var(--color-accent-soft); color: var(--color-ink); }
 .pantry-check .hint { margin: 0; }
 .pantry-check > .row > button { align-self: flex-start; }
+/* ---------- public pages (?p=<token>): a shared recipe or event, no account needed ---------- */
+.public-link-panel { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-input); background: color-mix(in oklab, var(--color-accent, var(--color-ink)) 6%, var(--color-paper)); box-shadow: 0 0 0 1px var(--color-rule); }
+.public-link-panel p { margin: 0; }
+.public-link-url { width: 100%; }
+.app.public-page .topbar-inner { justify-content: space-between; }
+.public-main { padding-top: var(--space-lg); padding-bottom: var(--space-2xl, 4rem); max-width: 60rem; }
+.public-head.with-photo { grid-template-columns: minmax(0, 1fr) minmax(0, 360px); }
+.public-photo { position: relative; z-index: 1; }
+.public-photo figcaption a { text-decoration: underline; }
+.public-facts { display: flex; flex-wrap: wrap; gap: var(--space-md) var(--space-xl); margin: 0; }
+.public-facts dt { font-size: var(--text-sm); color: var(--color-ink-2); }
+.public-facts dd { margin: 0; font-size: var(--text-lg); }
+.public-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+.public-steps li { padding-bottom: var(--space-2xs); }
+.public-credit a { color: inherit; text-decoration: underline; }
+.public-save { align-items: flex-start; text-align: left; }
+.public-save h2 { margin: 0 0 var(--space-xs); }
+.public-save-btn { font-size: var(--text-lg); padding-inline: var(--space-lg); }
+.public-why { margin: 0; padding-left: 1.1rem; color: var(--color-ink-2); display: flex; flex-direction: column; gap: var(--space-2xs); }
+.public-gone { text-align: center; }
+@media (max-width: 45rem) {
+  .public-head.with-photo, .public-body { grid-template-columns: minmax(0, 1fr); }
+  .public-head .page-figure { display: none; }
+}
 
 /* Money and food saved (components/Savings.tsx) */
 .savings { display: grid; grid-template-columns: 1fr auto; gap: var(--space-sm) var(--space-lg); margin: 0 0 var(--space-lg);

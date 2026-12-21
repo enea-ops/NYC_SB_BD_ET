@@ -5,6 +5,7 @@ import Board, { COURSES, type Spot } from "./Board";
 import { PageHead } from "./Figure";
 import { ReportForm } from "./Community";
 import { supabase, errMsg } from "../supabase";
+import ShareLink from "./ShareLink";
 import { ago, BOROUGHS, icsFor, useMyGroups, useNeighborhoods, parseEmails, inviteByEmail, inviteToast, emailInvites, inviteLink, inviteMailto, type EmailGuest } from "../social";
 
 interface EventRow {
@@ -262,6 +263,7 @@ function EventView({ ctx, id, back }: { ctx: Ctx; id: string; back: () => void }
           <p className="small">{ev.is_host ? "You're hosting" : `Hosted by ${ev.host.display_name || "@" + ev.host.handle}`}</p>
           <div className="actions">
             <button type="button" className="sm" onClick={() => icsFor({ ...ev })}>Add to my calendar</button>
+            {ev.is_host && <ShareLink ctx={ctx} target={{ kind: "event", eventId: ev.id, title: ev.title }} />}
             {ev.is_host && <ConfirmButton label="Cancel event" confirm="Tap again to cancel for everyone" onConfirm={cancel} />}
             {!ev.is_host && <button type="button" className="sm ghost" onClick={leave}>Leave</button>}
             {!ev.is_host && <button type="button" className="sm ghost" onClick={() => setReporting(!reporting)}>Report</button>}
