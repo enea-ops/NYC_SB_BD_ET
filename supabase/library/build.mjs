@@ -63,6 +63,10 @@ import { recipes as wiki8 } from "./recipes_wikibooks8.mjs";
 import { ingredients as wikiItems9, recipes as wiki9 } from "./recipes_wikibooks9.mjs";
 import { recipes as wiki10 } from "./recipes_wikibooks10.mjs";
 import { recipes as wiki11 } from "./recipes_wikibooks11.mjs";
+import { recipes as wiki12 } from "./recipes_wikibooks12.mjs";
+import { recipes as wiki13 } from "./recipes_wikibooks13.mjs";
+import { recipes as wiki14 } from "./recipes_wikibooks14.mjs";
+import { recipes as wiki15 } from "./recipes_wikibooks15.mjs";
 import { produce as seasonalProduce, peakSeason, REGION as SEASON_REGION, SOURCE as SEASON_SOURCE } from "./seasonal.mjs";
 import { ingredients as ingredientsTJ, products as tjProducts, recipes as tjRecipes, tjTips, MARKET as TJ_MARKET } from "./storehacks_tj.mjs";
 import { ingredients as drinkItems, aliases as drinkAliases, existingKinds, recipes as drinks } from "./recipes_drinks.mjs";
@@ -211,6 +215,7 @@ const WIKI_BATCHES = [
   { batch: 16, day: "20270111", parts: 4, items: [...wikiItems1, ...wikiItems2], recipes: [...wiki1, ...wiki2, ...wiki3] },
   { batch: 17, day: "20270112", parts: 4, items: wikiItems4, recipes: [...wiki4, ...wiki5, ...wiki6, ...wiki7] },
   { batch: 18, day: "20270113", parts: 4, items: wikiItems9, recipes: [...wiki8, ...wiki9, ...wiki10, ...wiki11] },
+  { batch: 19, day: "20270114", parts: 5, items: [], recipes: [...wiki12, ...wiki13, ...wiki14, ...wiki15] },
 ];
 const wikiItems = WIKI_BATCHES.flatMap((b) => b.items);
 const wikiRecipes = WIKI_BATCHES.flatMap((b) => b.recipes);
@@ -1126,7 +1131,7 @@ for (const { batch, day, parts, items, recipes } of WIKI_BATCHES) {
   const kinds = recipes.filter((r) => r.k);
   for (let i = 0; i < parts; i++) {
     writeFileSync(`${outDir}${day}00000${i + 1}_recipe_library_batch${batch}_${i + 1}.sql`, [...header(i + 1),
-      ...(i === 0 ? ["-- New items", ...itemsSQL(items)] : []), ...lines.slice(i * per, (i + 1) * per),
+      ...(i === 0 && items.length ? ["-- New items", ...itemsSQL(items)] : []), ...lines.slice(i * per, (i + 1) * per),
       ...(i === parts - 1 ? [...(kinds.length ? ["", "update public.recipes r set drink_kind = v.kind from (values",
         kinds.map((r) => `  (${q(r.t)}, ${q(r.k)})`).join(",\n"),
         ") v(title, kind) where r.household_id is null and r.title = v.title;"] : []), ...tail, ...drinkTail] : [""])].join("\n"));
