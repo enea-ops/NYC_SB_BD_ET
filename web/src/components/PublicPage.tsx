@@ -4,6 +4,7 @@ import { fmtMinutes, SKILL_LABEL } from "../library";
 import { track } from "../analytics";
 import { COURSES, KINDS } from "./Board";
 import Illustration from "./Illustrations";
+import LicenseLink from "./LicenseLink";
 
 // The page behind a public link (…/?p=<token>): a recipe or an event someone chose to share.
 // Opens without an account and ends with "Save to Tote and Table". Only what the owner chose to
@@ -141,8 +142,8 @@ function RecipeView({ r }: { r: PublicRecipe }) {
       )}
       {r.source && (
         <p className="hint public-credit">
-          {r.source.attribution || <>From {r.source.url ? <a href={r.source.url} target="_blank" rel="noreferrer">{r.source.name}</a> : r.source.name}{r.source.publisher && !r.source.name.includes(r.source.publisher) ? `, ${r.source.publisher}` : ""}</>}
-          {" · "}{r.source.license}
+          {r.source.attribution ? <>{r.source.attribution}{r.source.url && <> <a href={r.source.url} target="_blank" rel="noreferrer">See the original at {r.source.name}</a></>}</> : <>From {r.source.url ? <a href={r.source.url} target="_blank" rel="noreferrer">{r.source.name}</a> : r.source.name}{r.source.publisher && !r.source.name.includes(r.source.publisher) ? `, ${r.source.publisher}` : ""}</>}
+          {" · "}<LicenseLink license={r.source.license} />
         </p>
       )}
     </article>

@@ -22,6 +22,8 @@
 // 20270103000001 tags existing kid favorites as picky-eater friendly.
 // Batch 14 (migrations 20270106000001-3): recipes_nhlbi_dinners.mjs (NHLBI Keep the Beat Recipes: Deliciously Healthy
 // Dinners plus NHLBI Healthy Eating Recipes pages from its community cookbooks; public domain, credited per recipe).
+// Batch 15 (migrations 20270110000001-2): recipes_open.mjs (Foodista, CC BY 4.0, and Opensource.com, CC BY-SA 4.0;
+// every recipe credits its author and links to the original).
 // Batch 1 and 2 output must stay byte-for-byte identical (already applied), so add new data to batch 3 files.
 import { writeFileSync } from "node:fs";
 import { ingredients as ingredients1 } from "./ingredients.mjs";
@@ -49,6 +51,7 @@ import { recipes as more7 } from "./recipes_more7.mjs";
 import { ingredients as ingredientsParty, recipes as party } from "./recipes_party.mjs";
 import { recipes as picky } from "./recipes_picky.mjs";
 import { recipes as nhlbiDinners } from "./recipes_nhlbi_dinners.mjs";
+import { ingredients as ingredientsOpen, recipes as openRecipes } from "./recipes_open.mjs";
 import { produce as seasonalProduce, peakSeason, REGION as SEASON_REGION, SOURCE as SEASON_SOURCE } from "./seasonal.mjs";
 import { ingredients as ingredientsTJ, products as tjProducts, recipes as tjRecipes, tjTips, MARKET as TJ_MARKET } from "./storehacks_tj.mjs";
 import { ingredients as drinkItems, aliases as drinkAliases, existingKinds, recipes as drinks } from "./recipes_drinks.mjs";
@@ -189,6 +192,8 @@ const recipes5 = [...nhlbiRecipes, ...more4, ...more5, ...more6];
 // batch 7: two more NHLBI cookbooks + inspired-by originals (same checks)
 const recipes7 = [...nhlbiLatino, ...nhlbiHome, ...inspired];
 const INF_TEX = ["puree", "mashed", "lumpy", "finger_food"];
+// batch 15: new items first, so the shared recipe checks below know them
+for (const i of ingredientsOpen) checkItem(i);
 // batch 11: new board items, then party recipes (same checks)
 for (const i of ingredientsParty) checkItem(i);
 for (const r of party) {
@@ -201,7 +206,7 @@ for (const r of picky) {
   if (!r.aud.some((a) => ["toddler_12_24", "preschool_2_5", "child_6_12"].includes(a))) errors.push(`${r.t}: picky batch recipe needs a kid age`);
   if (!r.steps.at(-1).startsWith("Picky-eater trick: ")) errors.push(`${r.t}: last step must be the picky-eater trick`);
 }
-for (const r of [...recipes5, ...recipes7, ...weeknight, ...more7, ...party, ...picky, ...nhlbiDinners]) {
+for (const r of [...recipes5, ...recipes7, ...weeknight, ...more7, ...party, ...picky, ...nhlbiDinners, ...openRecipes]) {
   for (const [k, list] of Object.entries(SLUGS))
     for (const v of r[k] ?? []) if (!list.split(" ").includes(v)) errors.push(`${r.t}: unknown ${k} "${v}"`);
   if (!CUISINES.includes(r.cu)) errors.push(`${r.t}: unknown cuisine "${r.cu}"`);
@@ -370,6 +375,13 @@ for (const r of pairedFoods) {
 
 // batch 14: every NHLBI recipe carries its source and page
 for (const r of nhlbiDinners) if (!r.source_id || !r.source_url || !r.modified) errors.push(`${r.t}: batch 14 recipes need a source, URL and modified flag`);
+// batch 15: openly licensed recipes need the full credit (author, page, credit line naming the author, modified flag)
+for (const r of openRecipes) {
+  if (!["foodista", "opensource-com"].includes(r.source_id)) errors.push(`${r.t}: unknown open source ${r.source_id}`);
+  if (!r.source_author || !r.source_url?.startsWith("https://") || !r.modified || !r.attribution?.includes(r.source_author))
+    errors.push(`${r.t}: batch 15 recipes need an author, URL, credit line and modified flag`);
+  if (r.cat.includes("drink") !== (r.k !== undefined) || (r.k && DRINK_KINDS[r.k] !== false)) errors.push(`${r.t}: batch 15 drinks need an alcohol-free drink kind`);
+}
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);
@@ -1035,3 +1047,37 @@ const PARTS14 = ["20270106000001_recipe_library_batch14_1", "20270106000002_reci
   });
 }
 console.log(`Batch 14: ${nhlbiDinners.length} NHLBI recipes (${nhlbiDinners.filter((r) => r.source_id === "nhlbi-deliciously-healthy-dinners").length} from Deliciously Healthy Dinners).`);
+
+// ---- batch 15: Foodista (CC BY 4.0) and Opensource.com (CC BY-SA 4.0) ----
+const PARTS15 = ["20270110000001_recipe_library_batch15_1", "20270110000002_recipe_library_batch15_2"];
+{
+  const SOURCES15 = [
+    "-- Sources: both licenses allow commercial use with credit",
+    "insert into public.recipe_sources(id, name, publisher, homepage_url, license, license_url, can_republish, attribution_required, share_alike, notes) values",
+    "  ('foodista', 'Foodista', 'Foodista contributors', 'https://www.foodista.com', 'CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/', true, true, false,",
+    "   'Terms of Use (https://www.foodista.com/terms, checked 2026-12-21) license Foodista content under Creative Commons Attribution. Credit the author and Foodista, link the page and say it was changed. Skip recipes that say they come from a published cookbook or chef. Photos are not used.'),",
+    "  ('opensource-com', 'Opensource.com', 'Opensource.com contributors', 'https://opensource.com', 'CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/', true, true, true,",
+    "   'Article \"9 tasty recipes to share, modify, and remix\" (2015). Credit the author, link the page and share our version under CC BY-SA 4.0. Photos are not used.')",
+    "on conflict (id) do nothing;",
+    "",
+  ];
+  const header15 = (i, n) => [
+    `-- Recipe library seed, batch 15 (recipes, part ${i} of ${n}). GENERATED by supabase/library/build.mjs from recipes_open.mjs.`,
+    "-- Do not edit by hand: change the .mjs file and rebuild. Recipes are upserted by title, so re-running is safe.",
+    "-- Adapted from openly licensed recipes, credited per recipe. Nutrition and cost are per-serving estimates.",
+    "",
+  ];
+  const lines = openRecipes.map(recipeLine);
+  const per = Math.ceil(lines.length / PARTS15.length);
+  const kinds = openRecipes.filter((r) => r.k);
+  PARTS15.forEach((name, i) => {
+    const chunk = lines.slice(i * per, (i + 1) * per);
+    const last = i === PARTS15.length - 1;
+    writeFileSync(`${outDir}${name}.sql`, [...header15(i + 1, PARTS15.length),
+      ...(i === 0 ? [...SOURCES15, "-- New items", ...itemsSQL(ingredientsOpen)] : []), ...chunk,
+      ...(last ? ["", "update public.recipes r set drink_kind = v.kind from (values",
+        kinds.map((r) => `  (${q(r.t)}, ${q(r.k)})`).join(",\n"),
+        ") v(title, kind) where r.household_id is null and r.title = v.title;", ...tail, ...drinkTail] : [""])].join("\n"));
+  });
+}
+console.log(`Batch 15: ${openRecipes.length} openly licensed recipes (${openRecipes.filter((r) => r.source_id === "foodista").length} Foodista), ${ingredientsOpen.length} new items.`);
