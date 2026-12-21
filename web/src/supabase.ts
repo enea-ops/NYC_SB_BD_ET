@@ -1,10 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 
 // Publishable key is safe in the browser: every table is protected by RLS.
-const url = import.meta.env.VITE_SUPABASE_URL ?? "https://clgkmsfxnzezxrfwjbax.supabase.co";
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "sb_publishable_XsuKRKRaO2NnZ2vECPhwBg_XQdKNTvH";
+export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? "https://clgkmsfxnzezxrfwjbax.supabase.co";
+export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "sb_publishable_XsuKRKRaO2NnZ2vECPhwBg_XQdKNTvH";
 
-export const supabase = createClient(url, key);
+export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 export const MEALS = ["breakfast", "lunch", "dinner", "snack"] as const;
 export const AUDIENCES = ["adults", "kids", "toddlers", "infants"] as const;

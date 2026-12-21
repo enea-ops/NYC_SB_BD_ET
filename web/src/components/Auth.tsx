@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Captcha, { captchaOn } from "./Captcha";
 import { supabase, errMsg } from "../supabase";
+import { track } from "../analytics";
 import Illustration from "./Illustrations";
 
 // Where links in sign-up, confirm and reset emails send people back to: this app, keeping
@@ -12,6 +13,13 @@ const here = () => window.location.origin + window.location.pathname + window.lo
 const LAST_EMAIL_KEY = "tote.lastEmail";
 export const rememberSignIn = (email: string) => { try { localStorage.setItem(LAST_EMAIL_KEY, email); } catch { /* private mode */ } };
 const lastEmail = () => { try { return localStorage.getItem(LAST_EMAIL_KEY) ?? ""; } catch { return ""; } };
+
+// A short label for why sign-in or sign-up failed (never the email or message text itself).
+function reasonOf(m: string) {
+  return /already registered|already exists/i.test(m) ? "exists" : /invalid login/i.test(m) ? "wrong_password"
+    : /not confirmed/i.test(m) ? "unconfirmed" : /captcha/i.test(m) ? "captcha" : /rate limit|too many/i.test(m) ? "rate_limit"
+    : /email/i.test(m) ? "bad_email" : /password/i.test(m) ? "weak_password" : "other";
+}
 
 export default function Auth({ invite, onBack }: { invite?: string | null; onBack?: () => void } = {}) {
   const [email, setEmail] = useState(lastEmail);
@@ -43,6 +51,10 @@ export default function Auth({ invite, onBack }: { invite?: string | null; onBac
   }, [wait]);
 
   const go = (m: typeof mode) => { setMode(m); setMsg(null); };
+  // Sign-up funnel: which screen of the sign-in page people reach.
+  useEffect(() => {
+    track(mode === "in" ? "auth_viewed" : mode === "up" ? "signup_viewed" : mode === "forgot" ? "reset_viewed" : "signup_check_email", { invite: !!invite });
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   const captchaToken = captchaOn ? captcha ?? undefined : undefined;
   const needCaptcha = () => {
     if (captchaOn && !captcha) { setMsg("One moment: we’re checking you’re not a bot. Try again when the check below shows a tick."); return true; }
@@ -59,6 +71,7 @@ export default function Auth({ invite, onBack }: { invite?: string | null; onBac
         if (error) throw error;
         setMsg("If there’s an account for that email, a reset link is on its way. Open it on this device to choose a new password.");
       } else if (mode === "up") {
+        track("signup_submitted");
         const { data, error } = await supabase.auth.signUp({
           email, password, options: { emailRedirectTo: here(), captchaToken },
         });
@@ -76,9 +89,11 @@ export default function Auth({ invite, onBack }: { invite?: string | null; onBac
       } else if (mode === "in") {
         const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } });
         if (error) throw error;
+        track("signin_done");
       }
     } catch (err) {
       const m = errMsg(err);
+      track(mode === "up" ? "signup_failed" : mode === "in" ? "signin_failed" : "reset_failed", { reason: reasonOf(m) });
       if (/already registered|already exists/i.test(m)) { setMode("in"); setMsg("You already have an account with that email. Sign in, or use “Forgot your password?” to reset it."); }
       else if (/invalid login credentials/i.test(m)) setMsg("That email and password don’t match. Try again, or use “Forgot your password?” below.");
       else if (/email not confirmed/i.test(m)) { setMode("check"); setMsg("You need to confirm your email before you can sign in. Open the link we sent, or send a new one."); }

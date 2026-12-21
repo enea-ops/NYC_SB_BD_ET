@@ -8,6 +8,8 @@ import CookingSettings from "./CookingSettings";
 import AlertSettings from "./AlertSettings";
 import Captcha, { captchaOn } from "./Captcha";
 import type { AccountSection } from "./ProfileMenu";
+import Insights from "./Insights";
+import { statsOn, setStatsOn } from "../analytics";
 
 const SECTIONS: { id: AccountSection; label: string }[] = [
   { id: "profile", label: "Profile" },
@@ -17,8 +19,8 @@ const SECTIONS: { id: AccountSection; label: string }[] = [
 ];
 
 /** One page for everything about you, opened from the avatar next to the bell. */
-export default function Account({ ctx, section, setSection, onSaved, onSetup, onPublic }: {
-  ctx: Ctx; section: AccountSection; setSection: (s: AccountSection) => void;
+export default function Account({ ctx, section, setSection, onSaved, onSetup, onPublic, admin = false }: {
+  ctx: Ctx; section: AccountSection; setSection: (s: AccountSection) => void; admin?: boolean;
   onSaved: () => void; onSetup: () => void; onPublic: (handle: string) => void;
 }) {
   const [me, setMe] = useState<Profile | null | undefined>(undefined);
@@ -34,7 +36,7 @@ export default function Account({ ctx, section, setSection, onSaved, onSetup, on
     <section>
       <PageHead title="Your profile" lede="How others see you, what you cook and eat, your alerts and sign-in details, all in one place" figure="table" tint="sun" />
       <div className="seg" role="tablist" aria-label="Your profile">
-        {SECTIONS.map((s) => (
+        {[...SECTIONS, ...(admin ? [{ id: "insights" as const, label: "Insights" }] : [])].map((s) => (
           <button type="button" key={s.id} role="tab" aria-selected={section === s.id} className={section === s.id ? "on" : ""} onClick={() => setSection(s.id)}>{s.label}</button>
         ))}
       </div>
@@ -68,6 +70,8 @@ export default function Account({ ctx, section, setSection, onSaved, onSetup, on
       {section === "alerts" && <AlertSettings ctx={ctx} />}
 
       {section === "account" && <AccountSettings ctx={ctx} onSetup={onSetup} />}
+
+      {section === "insights" && admin && <Insights />}
     </section>
   );
 }
@@ -142,8 +146,25 @@ function AccountSettings({ ctx, onSetup }: { ctx: Ctx; onSetup: () => void }) {
           <button type="button" className="sm ghost" onClick={onSetup}>Run setup again</button>
         </div>
         <hr />
+        <UsageStats />
+        <hr />
         <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
+    </div>
+  );
+}
+
+/** Usage stats and error reports are on unless someone turns them off (kept on this device). */
+function UsageStats() {
+  const [on, setOn] = useState(statsOn);
+  return (
+    <div className="col gap">
+      <h3>Help improve Tote &amp; Table</h3>
+      <label className="check-row plain">
+        <input type="checkbox" checked={on} onChange={(e) => { setStatsOn(e.target.checked); setOn(e.target.checked); }} />
+        Send usage stats and error reports
+      </label>
+      <p className="muted small">Which screens you open and any errors you hit, so we can see where the app gets in the way. Never what you type, your pantry or your list, and nothing goes to other companies. This setting is for this device.</p>
     </div>
   );
 }
