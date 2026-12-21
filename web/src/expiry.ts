@@ -1,7 +1,7 @@
 // Use-by dates on pantry items. Most are estimates: the day the item was added plus how long that kind of food
 // usually keeps where it's stored (researched per storage guide, see migration 20270102000001). People can swap in
 // the date on the package, or mark something as moved to the freezer or taken out to thaw.
-import { daysUntil, type PantryItem } from "./supabase";
+import { daysUntil, isoDate, type PantryItem } from "./supabase";
 
 export type ExpiryBasis = "estimate" | "label" | "frozen" | "thawed";
 
@@ -32,7 +32,8 @@ export function useBy(i: PantryItem): UseBy {
   const basis = basisOf(i);
   const n = daysUntil(i.expires_on);
   const basisLabel = basis === "label" ? "package date" : basis === "thawed" ? "thawed"
-    : basis === "frozen" ? (i.frozen_on ? `frozen ${md(i.frozen_on)}` : "frozen") : "estimate";
+    : basis === "frozen" ? (i.frozen_on ? `frozen ${md(i.frozen_on)}` : "frozen")
+    : i.leftover_of ? `cooked ${md(isoDate(new Date(i.created_at)))}` : "estimate";
   if (n === null || !i.expires_on) return { cls: "is-ok", label: "No date", basis: basisLabel, days: null };
   if (basis === "frozen") {
     return { cls: n < 0 ? "is-week" : "is-frozen", basis: basisLabel, days: n,

@@ -30,7 +30,7 @@ export interface StorageGuide { slug: string; label: string; store_in: StoreIn; 
 export const STORE_IN_LABEL: Record<StoreIn, string> = { fridge: "Fridge", freezer: "Freezer", counter: "Counter", pantry: "Cupboard" };
 // expires_on is an estimate (added date + usual keeping time) unless expiry_basis says it's the package date,
 // or that the item was frozen or thawed. See src/expiry.ts.
-export interface PantryItem { id: string; quantity: string | null; barcode?: string | null; expires_on: string | null; expiry_basis?: string; frozen_on?: string | null; created_at: string; added_by?: string | null; ingredients: Ingredient }
+export interface PantryItem { id: string; quantity: string | null; barcode?: string | null; expires_on: string | null; expiry_basis?: string; frozen_on?: string | null; leftover_of?: number | null; created_at: string; added_by?: string | null; ingredients: Ingredient }
 export const GUIDE_COLS = "slug,label,store_in,keeps,tip,freezer_keeps,freezer_tip,keeps_days,freezer_days";
 export interface ShoppingItem { id: string; quantity: string | null; for_recipe: string | null; added_by?: string | null; ingredients: Ingredient }
 export interface InfantSafety {
