@@ -1167,6 +1167,7 @@ button.scan-btn { display: inline-flex; align-items: center; gap: var(--space-2x
 @media (max-width: 45rem) {
   .public-head.with-photo, .public-body { grid-template-columns: minmax(0, 1fr); }
   .public-head .page-figure { display: none; }
+}
 
 /* Use it up week (meal plan) */
 .use-it-up-btn { border-color: var(--color-accent-deep); color: var(--color-accent-deep); }
