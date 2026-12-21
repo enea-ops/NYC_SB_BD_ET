@@ -100,11 +100,13 @@ async function trim(cache) {
 // Alerts (Web Push). Every push shows a notification: iPhones drop subscriptions that receive
 // pushes without showing one. Tapping it opens the app on the right page.
 self.addEventListener("push", (event) => {
-  let msg = { title: "Tote & Table", body: "Something new", url: SCOPE.href, tag: undefined };
+  let msg = { title: "Tote & Table", body: "Something new", url: SCOPE.href, tag: undefined, urgent: false };
   try { msg = { ...msg, ...event.data.json() }; } catch { /* keep the default text */ }
   event.waitUntil(self.registration.showNotification(msg.title, {
     body: msg.body,
     tag: msg.tag,
+    // Cook mode timers stay up until dismissed and buzz, like a kitchen timer.
+    ...(msg.urgent ? { requireInteraction: true, renotify: true, vibrate: [300, 150, 300, 150, 300] } : {}),
     icon: new URL("./icons/icon-192.png", SCOPE).href,
     badge: new URL("./icons/icon-192.png", SCOPE).href,
     data: { url: msg.url },

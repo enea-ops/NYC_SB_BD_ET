@@ -8,6 +8,7 @@ import RecipePreview from "./RecipePreview";
 import ImportRecipe, { type ImportDraft, type ImportStart } from "./ImportRecipe";
 import type { ScanRequest } from "./Scan";
 import Who from "./Who";
+import CookMode from "./CookMode";
 
 interface Mine {
   id: number; title: string; meal_type: Meal; skill_level: string; total_minutes: number; overnight: boolean; source: string;
@@ -37,6 +38,15 @@ export default function MyRecipes({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanRe
   const [importing, setImporting] = useState(false);
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const [start, setStart] = useState<ImportStart | null>(null);
+  const [cook, setCook] = useState<{ id: number; title: string; p: RecipePayload } | null>(null);
+
+  async function cookMode(r: Mine) {
+    const { data, error } = await supabase.rpc("get_recipe_for_edit", { p_id: r.id });
+    if (error) return ctx.toast(errMsg(error));
+    const p = data as RecipePayload;
+    if (!p?.steps?.length) return ctx.toast("Add some steps to this recipe to cook from it.");
+    setCook({ id: r.id, title: p.title || r.title, p });
+  }
   // "Snap a cookbook page" in the Scan menu, or a link shared to the app: open the import with it.
   useEffect(() => {
     if (!scanReq || scanReq.kind !== "recipe" || Date.now() - scanReq.at > 5000) return;
@@ -113,6 +123,7 @@ export default function MyRecipes({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanRe
             {r.submission_status === "pending" && r.edited_since_submission && <p className="hint">Edits made after submitting aren't part of the review. Withdraw and submit again to include them.</p>}
             <div className="actions row gap wrap">
               <button type="button" className="sm" onClick={() => setPanel(panel?.id === r.id && panel.kind === "view" ? null : { id: r.id, kind: "view" })}>View</button>
+              <button type="button" className="sm" onClick={() => cookMode(r)}>Cook mode</button>
               <button type="button" className="sm" onClick={() => setEditing(r.id)}>Edit</button>
               {r.imported
                 ? <button type="button" className="sm ghost" onClick={() => setPanel({ id: r.id, kind: "own" })}>It's my own recipe</button>
@@ -131,6 +142,12 @@ export default function MyRecipes({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanRe
           </li>
         ))}
       </ul>
+      {cook && (
+        <CookMode title={cook.title} steps={cook.p.steps} saveKey={`recipe-${cook.id}`}
+          ingredients={cook.p.ingredients.map((i) => ({ name: i.name, quantity: i.quantity, note: i.note, optional: i.optional }))}
+          servingsNote={cook.p.servings ? `Serves ${cook.p.servings}` : undefined}
+          onClose={() => setCook(null)} />
+      )}
     </section>
   );
 }
