@@ -18,6 +18,8 @@ import BarcodeScanner from "./BarcodeScanner";
 import { ScanTiles, readPhoto, type ScanRequest } from "./Scan";
 import { ReceiptInbox, ReceiptPanel } from "./Receipts";
 import VoiceAdd from "./VoiceAdd";
+import { SavingsCard, PriceInput } from "./Savings";
+import { BASIS_LABEL, money, toCents, useItemValues, useSavings, type ItemValue } from "../savings";
 
 interface Scanned { name: string; amount: string; unit: string | null; shelf_life_days: number; keep: boolean }
 
@@ -54,6 +56,8 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
   const [onList, setOnList] = useState<Set<number>>(new Set());
   const [prefs, reloadPrefs] = useItemPrefs(ctx.householdId, ctx.version);
   const [products, setProducts] = useState<Map<string, ScannedProduct>>(new Map());
+  const savings = useSavings(ctx.householdId, ctx.version);
+  const values = useItemValues(ctx.householdId, ctx.version);
   // Leftovers already on the meal plan: pantry item -> the first day they're planned
   const [planned, setPlanned] = useState<Map<string, { day: string; meal: string }>>(new Map());
   const fileRef = useRef<HTMLInputElement>(null);
@@ -138,17 +142,24 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
     const { data, error } = await supabase.rpc("use_pantry_item", { p_item: i.id, p_left: left, p_how: how });
     if (error) return ctx.toast(errMsg(error));
     const name = i.ingredients.name;
-    ctx.toast(data === "kept" ? `${name}: ${left} left`
+    const worth = values.get(i.id);
+    const plus = how === "used" && data !== "kept" && worth && worth.cents > 0 ? `+${money(worth.cents)} to food used up this month.` : "";
+    const msg = (data === "kept" ? `${name}: ${left} left`
       : data === "restocked" ? `${name} ${how === "used" ? "used up" : "tossed"}. It’s a staple, so it’s back on your market list.`
       : data === "used" && !items.some((o) => o.id !== i.id && o.ingredients.id === i.ingredients.id)
         ? `${name} ${how === "used" ? "used up" : "tossed"}. It’s under Ran out at the top, one tap to add it to your list.`
       : `${name} ${how === "used" ? "used up" : "tossed"}`);
+    ctx.toast(plus ? `${msg.replace(/\.?$/, ".")} ${plus}` : msg);
     ctx.refresh();
   }
 
-  async function save(i: PantryItem, name: string, qty: string | null, staple: boolean) {
+  async function save(i: PantryItem, name: string, qty: string | null, staple: boolean, cents?: number | null) {
     const { error } = await supabase.rpc("update_pantry_item", { p_item: i.id, p_name: name, p_quantity: qty });
     if (error) { ctx.toast(errMsg(error)); return false; }
+    if (cents !== undefined) {
+      const { error: e2 } = await supabase.rpc("set_pantry_price", { p_item: i.id, p_cents: cents });
+      if (e2) { ctx.toast(errMsg(e2)); return false; }
+    }
     const was = staples.has(i.ingredients.id);
     if (staple !== was || (staple && name !== i.ingredients.name)) {
       await supabase.rpc("set_staples", { p_household: ctx.householdId, p_names: [name], p_on: staple });
@@ -229,6 +240,8 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
           <button type="button" onClick={() => ctx.share("haul")}>Share what I bought</button>
         </div>
       </PageHead>
+
+      <SavingsCard ctx={ctx} s={savings} hasItems={items.length > 0} />
 
       <div className="col gap scroll-anchor" ref={tilesRef}>
         <ScanTiles tiles={[
@@ -311,7 +324,7 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
           </div>
           <div className="shelf">
             {soon.map((i) => (
-              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} onPrefs={reloadPrefs} onUse={use} onSave={save} onExpiry={setExpiry}
+              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} value={values.get(i.id)} onPrefs={reloadPrefs} onUse={use} onSave={save} onExpiry={setExpiry}
                 lunch={planned.get(i.id)} onLunch={planLunch} />
             ))}
           </div>
@@ -326,7 +339,7 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
           </div>
           <div className="shelf">
             {places.get(p)!.map((i) => (
-              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} onPrefs={reloadPrefs} onUse={use} onSave={save} onExpiry={setExpiry}
+              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} value={values.get(i.id)} onPrefs={reloadPrefs} onUse={use} onSave={save} onExpiry={setExpiry}
                 lunch={planned.get(i.id)} onLunch={planLunch} />
             ))}
           </div>
@@ -381,11 +394,11 @@ function RanOut({ runouts, onList, staples, prefs, onAdd, onDismiss, onGotMore, 
   );
 }
 
-function PantryLabel({ ctx, item: i, product, staple, prefs, onPrefs, onUse, onSave, onExpiry, lunch, onLunch }: {
-  ctx: Ctx; item: PantryItem; product?: ScannedProduct; staple: boolean; prefs: Prefs; onPrefs: () => void;
+function PantryLabel({ ctx, item: i, product, staple, prefs, value, onPrefs, onUse, onSave, onExpiry, lunch, onLunch }: {
+  ctx: Ctx; item: PantryItem; product?: ScannedProduct; staple: boolean; prefs: Prefs; value?: ItemValue; onPrefs: () => void;
   lunch?: { day: string; meal: string }; onLunch: (i: PantryItem) => Promise<void>;
   onUse: (i: PantryItem, left: string | null, how: "used" | "tossed") => Promise<void>;
-  onSave: (i: PantryItem, name: string, qty: string | null, staple: boolean) => Promise<boolean>;
+  onSave: (i: PantryItem, name: string, qty: string | null, staple: boolean, cents?: number | null) => Promise<boolean>;
   onExpiry: (i: PantryItem, basis: ExpiryBasis, date?: string) => Promise<boolean>;
 }) {
   const [mode, setMode] = useState<null | "use" | "edit" | "buy" | "product" | "date">(null);
@@ -428,7 +441,7 @@ function PantryLabel({ ctx, item: i, product, staple, prefs, onPrefs, onUse, onS
       )}
       {mode === "date" && <ExpiryPop ctx={ctx} item={i} onCancel={() => setMode(null)}
         onSet={async (basis, date) => { if (await onExpiry(i, basis, date)) setMode(null); }} />}
-      {mode === "edit" && <EditRow ctx={ctx} item={i} staple={staple} onCancel={() => setMode(null)} onSave={async (n, qty, s) => { if (await onSave(i, n, qty, s)) setMode(null); }} />}
+      {mode === "edit" && <EditRow ctx={ctx} item={i} staple={staple} value={value} onCancel={() => setMode(null)} onSave={async (n, qty, s, c) => { if (await onSave(i, n, qty, s, c)) setMode(null); }} />}
       {mode === "product" && i.barcode && (
         <div className="product-info">
           {product?.product_name && <b>{product.product_name}</b>}
@@ -484,9 +497,14 @@ function UsePop({ amount, unit, onDone, onCancel }: { amount: number; unit: stri
   );
 }
 
-function EditRow({ ctx, item, staple, onSave, onCancel }: {
-  ctx: Ctx; item: PantryItem; staple: boolean; onSave: (name: string, qty: string | null, staple: boolean) => void; onCancel: () => void;
+function EditRow({ ctx, item, staple, value, onSave, onCancel }: {
+  ctx: Ctx; item: PantryItem; staple: boolean; value?: ItemValue;
+  onSave: (name: string, qty: string | null, staple: boolean, cents?: number | null) => void; onCancel: () => void;
 }) {
+  const paid = value?.basis === "paid" ? (value.cents / 100).toFixed(2) : "";
+  const [price, setPrice] = useState(paid);
+  const cents = price.trim() === "" ? null : toCents(price);
+  const badPrice = price.trim() !== "" && cents === null;
   const q = splitQty(item.quantity);
   const [name, setName] = useState(item.ingredients.name);
   const [amount, setAmount] = useState(q.amount ? formatAmount(q.amount) : "");
@@ -500,12 +518,16 @@ function EditRow({ ctx, item, staple, onSave, onCancel }: {
     <form className="edit-row" onSubmit={(e) => {
       e.preventDefault();
       if (!name.trim()) return;
-      onSave(name.trim(), keepRaw ? item.quantity : amt ? formatQty(amt, unit ?? profileFor(ing).units[0]) : null, isStaple);
+      onSave(name.trim(), keepRaw ? item.quantity : amt ? formatQty(amt, unit ?? profileFor(ing).units[0]) : null, isStaple,
+        price === paid ? undefined : cents);
     }}>
       <ItemSearch items={ctx} label="Item name" value={name} onChange={setName} />
       <QtyPick ing={ing} amount={amount} unit={unit} onAmount={setAmount} onUnit={setUnit} />
+      <PriceInput value={price} onChange={setPrice} label="What you paid"
+        placeholder={value && value.basis !== "paid" ? money(value.cents, true).slice(1) : "paid"} />
       <label className="check-row plain small"><input type="checkbox" checked={isStaple} onChange={(e) => setIsStaple(e.target.checked)} /> Staple: restock when it runs out</label>
-      <button type="submit" className="primary sm" disabled={!name.trim() || (amount.trim() !== "" && amt === null)}>Save</button>
+      {value && value.basis !== "paid" && <small className="muted price-note">Counted at {money(value.cents, true)} ({BASIS_LABEL[value.basis]}) unless you type what you paid.</small>}
+      <button type="submit" className="primary sm" disabled={!name.trim() || (amount.trim() !== "" && amt === null) || badPrice}>Save</button>
       <button type="button" className="ghost sm" onClick={onCancel}>Cancel</button>
     </form>
   );

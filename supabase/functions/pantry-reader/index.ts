@@ -3,7 +3,7 @@
 // From the app (the person's own session):
 //   POST { action: "receipt", household_id, text }                       a pasted e-receipt or order email
 //   POST { action: "receipt", household_id, file: base64, media_type }   a receipt photo, screenshot or PDF
-//     -> { is_receipt, store, purchased_on, items: [{ wrote, name, quantity, category, shelf_life_days, brand }] }
+//     -> { is_receipt, store, purchased_on, items: [{ wrote, name, quantity, category, shelf_life_days, brand, price }] }
 //   POST { action: "voice", household_id, text, page: "pantry" | "list" }  what the phone's dictation heard
 //     -> { items: [{ name, quantity, to: "pantry" | "list" }] }
 //
@@ -44,7 +44,7 @@ const RECEIPT_SCHEMA = {
       type: "array",
       items: {
         type: "object", additionalProperties: false,
-        required: ["wrote", "name", "quantity", "category", "shelf_life_days", "brand"],
+        required: ["wrote", "name", "quantity", "category", "shelf_life_days", "brand", "price"],
         properties: {
           wrote: { type: "string" },
           name: { type: "string" },
@@ -52,6 +52,7 @@ const RECEIPT_SCHEMA = {
           category: { type: "string", enum: CATEGORIES },
           shelf_life_days: { type: "integer" },
           brand: { type: "string" },
+          price: { type: "number" },
         },
       },
     },
@@ -80,7 +81,8 @@ const RECEIPT_RULES = `Read this grocery receipt, order confirmation or delivery
 - "quantity": how much in US store units that fit the item ("2 lb", "1 dozen", "1 gallon", "3", "1 bunch", "1 bag", "2 cans"), from the count or weight shown; "" if unclear.
 - "category": the closest of the allowed categories.
 - "shelf_life_days": typical days it keeps from purchase when stored the usual way (fridge for perishables). Be cautious for fresh meat and fish.
-- "brand": the brand if printed and obvious (e.g. "365", "Kirkland Signature", "Chobani"), else "".`;
+- "brand": the brand if printed and obvious (e.g. "365", "Kirkland Signature", "Chobani"), else "".
+- "price": what was paid for that line in US dollars, after any discount or coupon printed right under it (e.g. 3.49). 0 if no price is shown.`;
 
 async function ask(content: Anthropic.ContentBlockParam[], system: string, schema: object) {
   const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
