@@ -115,3 +115,4 @@ h2.cm-step { font-family: var(--font-display); font-weight: 700; }
 .cook-mode-row { align-items: center; margin-top: var(--space-sm); }
 @media (min-width: 40rem) { .cm-timer { grid-template-columns: 1fr auto auto; } .cm-timer > .row { grid-column: auto; } }
 @media (min-width: 60rem) { .cm-timers { padding-inline: max(var(--space-md), calc((100% - 46rem) / 2)); } }
+.cm-note { margin: 0; color: var(--color-muted); }

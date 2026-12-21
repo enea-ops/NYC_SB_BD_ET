@@ -1,3 +1,6 @@
+import { supabase } from "./supabase";
+import { pushState } from "./alerts";
+
 // Cook mode helpers: finding timers in step text, matching ingredients to a step, and the alarm.
 
 export interface CookStep { text: string; timer?: number | null }  // timer: minutes the author set on the step
@@ -136,3 +139,29 @@ export function notifyDone(title: string, body: string) {
   if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then((r) => { if (r) return r.showNotification(title, opts); new Notification(title, opts); }).catch(() => {});
   else try { new Notification(title, opts); } catch { /* ignore */ }
 }
+
+// ---- Timers on the server ----
+// On a device with phone alerts on, each running timer is also saved on the server, which pushes
+// "<label> timer is done" to your phones when it ends, even with the app closed. Best effort:
+// a failed call just means the timer only rings in the app.
+export interface ServerTimer { sid: string; endsAt: number; label: string; step: number; upTo: number | null }
+
+export async function serverTimersAvailable(): Promise<boolean> {
+  try { return (await pushState()) === "on"; } catch { return false; }
+}
+
+export async function saveServerTimer(t: ServerTimer, recipeTitle: string) {
+  await supabase.rpc("set_cook_timer", {
+    p_id: t.sid, p_fire_at: new Date(t.endsAt).toISOString(), p_label: t.label.slice(0, 60),
+    p_recipe_title: recipeTitle.slice(0, 200), p_step: t.step + 1, p_up_to_seconds: t.upTo,
+  }).then(({ error }) => { if (error) console.warn("timer not saved for phone alerts", error.message); });
+}
+
+export async function clearServerTimers(sids: string[]) {
+  if (!sids.length) return;
+  await supabase.from("cook_timers").delete().in("id", sids).then(() => {}, () => {});
+}
+
+export const newTimerId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID()
+    : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16));

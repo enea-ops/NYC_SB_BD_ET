@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useWakeLock, wakeLockSupported } from "../wakeLock";
-import { stepTimers, stepIngredients, fmtClock, fmtDuration, primeAudio, chime, notifyDone, type CookStep, type CookIngredient, type StepTimer } from "../cookMode";
+import { stepTimers, stepIngredients, fmtClock, fmtDuration, primeAudio, chime, notifyDone, newTimerId,
+  serverTimersAvailable, saveServerTimer, clearServerTimers, type CookStep, type CookIngredient, type StepTimer } from "../cookMode";
 
 const TRICK = "Picky-eater trick: ";
 const SIZES = ["Large", "Larger", "Largest"] as const;
 const SIZE_KEY = "tote.cookmode.size";
 
 interface Running {
-  id: number; step: number; label: string; upTo: number | null; total: number;
+  id: number; sid: string;   // sid: the server copy that alerts your phone (when alerts are on)
+  step: number; label: string; upTo: number | null; total: number;
   endsAt: number;            // when it rings (ms), while running
   left: number | null;       // seconds left, while paused
   done: boolean; heard: boolean;  // rang; someone tapped Stop
@@ -30,7 +32,7 @@ function loadSaved(key?: string): Saved | null {
   try {
     const v = JSON.parse(localStorage.getItem(SAVE_PREFIX + key) ?? "null") as Saved | null;
     if (!v || Date.now() - v.savedAt > MAX_AGE) return null;
-    return { ...v, timers: v.timers.filter((t) => !t.heard) };
+    return { ...v, timers: v.timers.filter((t) => !t.heard).map((t) => ({ ...t, sid: t.sid ?? newTimerId() })) };
   } catch { return null; }
 }
 
@@ -65,6 +67,13 @@ export default function CookMode({ title, steps, ingredients, servingsNote, save
 
   useWakeLock(true);
 
+  // Phone alerts on this device: timers also go to the server, which pushes when each one ends.
+  const [remote, setRemote] = useState<boolean | null>(null);
+  useEffect(() => { serverTimersAvailable().then(setRemote); }, []);
+  const remoteOn = remote === true;
+  const sync = (t: Running) => { if (remoteOn) saveServerTimer({ sid: t.sid, endsAt: t.endsAt, label: t.label, step: t.step, upTo: t.upTo }, title); };
+  const unsync = (ts: Running[]) => { if (remoteOn) clearServerTimers(ts.map((t) => t.sid)); };
+
   // Lock the page behind, focus the dialog, and give focus back on the way out.
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -84,7 +93,7 @@ export default function CookMode({ title, steps, ingredients, servingsNote, save
   }, [saveKey, at, timers]);
 
   // Leaving on purpose (Exit, Close, Mark it cooked) drops saved timers.
-  const leave = () => { if (saveKey) localStorage.removeItem(SAVE_PREFIX + saveKey); onClose(); };
+  const leave = () => { if (saveKey) localStorage.removeItem(SAVE_PREFIX + saveKey); unsync(timers.filter((t) => !t.heard && !t.done)); onClose(); };
 
   // Tick while anything is counting down or ringing.
   const active = timers.some((t) => !t.heard);
@@ -96,11 +105,13 @@ export default function CookMode({ title, steps, ingredients, servingsNote, save
 
   // Ring timers that reached zero, once, then again every few seconds until someone taps Stop (for up to a minute).
   useEffect(() => {
-    const due = timers.filter((t) => !t.done && t.left == null && t.endsAt <= now);
+    const due = timers.filter((t) => !t.done && !t.heard && t.left == null && t.endsAt <= now);
     if (due.length) {
       setTimers((ts) => ts.map((t) => due.some((d) => d.id === t.id) ? { ...t, done: true } : t));
       chime();
-      for (const d of due) notifyDone(`${d.label} timer is done`, `${title}, step ${d.step + 1}${d.upTo ? `. Check it; it can take up to ${fmtDuration(d.upTo)}.` : ""}`);
+      // Watching the screen: the phone alert would only repeat what's showing, so cancel it.
+      if (document.visibilityState === "visible") unsync(due);
+      else if (!remoteOn) for (const d of due) notifyDone(`${d.label} timer is done`, `${title}, step ${d.step + 1}${d.upTo ? `. Check it; it can take up to ${fmtDuration(d.upTo)}.` : ""}`);
     }
   }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
   const ringing = timers.filter((t) => t.done && !t.heard);
@@ -142,16 +153,26 @@ export default function CookMode({ title, steps, ingredients, servingsNote, save
   function start(t: StepTimer, step: number) {
     primeAudio();
     setNow(Date.now());
-    setTimers((ts) => [...ts, { id: nextId++, step, label: t.label, upTo: t.upTo, total: t.seconds, endsAt: Date.now() + t.seconds * 1000, left: null, done: false, heard: false }]);
+    const run: Running = { id: nextId++, sid: newTimerId(), step, label: t.label, upTo: t.upTo, total: t.seconds, endsAt: Date.now() + t.seconds * 1000, left: null, done: false, heard: false };
+    setTimers((ts) => [...ts, run]);
+    sync(run);
   }
   const patch = (id: number, p: Partial<Running> | ((t: Running) => Partial<Running>)) =>
     setTimers((ts) => ts.map((t) => (t.id === id ? { ...t, ...(typeof p === "function" ? p(t) : p) } : t)));
-  const pause = (t: Running) => patch(t.id, { left: Math.max(0, (t.endsAt - Date.now()) / 1000) });
-  const resume = (t: Running) => patch(t.id, (x) => ({ endsAt: Date.now() + (x.left ?? 0) * 1000, left: null }));
-  const addMinute = (t: Running) => { setNow(Date.now()); patch(t.id, (x) => x.done
-    ? { done: false, heard: false, endsAt: Date.now() + 60_000, total: x.total + 60 }
-    : x.left != null ? { left: x.left + 60, total: x.total + 60 } : { endsAt: x.endsAt + 60_000, total: x.total + 60 }); };
-  const stop = (t: Running) => patch(t.id, { heard: true });
+  const pause = (t: Running) => { patch(t.id, { left: Math.max(0, (t.endsAt - Date.now()) / 1000) }); unsync([t]); };
+  const resume = (t: Running) => {
+    const endsAt = Date.now() + (t.left ?? 0) * 1000;
+    patch(t.id, { endsAt, left: null }); sync({ ...t, endsAt });
+  };
+  const addMinute = (t: Running) => {
+    setNow(Date.now());
+    const next: Partial<Running> = t.done ? { done: false, heard: false, endsAt: Date.now() + 60_000, total: t.total + 60 }
+      : t.left != null ? { left: t.left + 60, total: t.total + 60 } : { endsAt: t.endsAt + 60_000, total: t.total + 60 };
+    patch(t.id, next);
+    if (t.left == null) sync({ ...t, ...next } as Running);
+  };
+  // Stop (a ringing timer) or Cancel (a running one) removes it.
+  const stop = (t: Running) => { setTimers((ts) => ts.filter((x) => x.id !== t.id)); if (!t.done) unsync([t]); };
 
   function startCustom(e: React.FormEvent) {
     e.preventDefault();
@@ -263,6 +284,10 @@ export default function CookMode({ title, steps, ingredients, servingsNote, save
 
       {running.length > 0 && (
         <div className="cm-timers" aria-label="Timers">
+          {remote === false && (
+            <p className="cm-note small">Timers ring only while cook mode is open. <a href="#/alerts">Turn on phone alerts</a> to hear them with the app closed.</p>
+          )}
+          {remoteOn && <p className="cm-note small">Your phone gets an alert when a timer ends, even with the app closed.</p>}
           {running.map((t) => {
             const left = t.left ?? (t.endsAt - now) / 1000;
             return (

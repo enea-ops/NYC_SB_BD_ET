@@ -4,6 +4,7 @@
 //   1. By the database (pg_net), with the x-alerts-secret header:
 //        POST { action: "push", id }   send one notification to that person's phones
 //        POST { action: "digest" }     send today's email digests
+//        POST { action: "timers", ids } cook mode timers that just ran out
 //   2. By the app, with the person's own session:
 //        POST { action: "vapid" }      the public key a browser needs to subscribe (made on first use)
 //        POST { action: "test" }       send a test alert to all of my phones
@@ -115,14 +116,15 @@ export function words(n: Omit<Payload, "subscriptions" | "id" | "user_id">): { t
   }
 }
 
-async function sendTo(subs: Payload["subscriptions"], msg: { title: string; body: string; url: string; tag?: string }) {
+type PushMsg = { title: string; body: string; url: string; tag?: string; urgent?: boolean };
+async function sendTo(subs: Payload["subscriptions"], msg: PushMsg, opts: { ttl?: number; urgency?: webpush.Urgency } = {}) {
   const { server } = await pushServer();
   let sent = 0;
   for (const s of subs) {
     try {
       const sub = server.subscribe({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } });
       // iPhones drop subscriptions that receive pushes without showing anything, so every push is visible.
-      await sub.pushTextMessage(JSON.stringify(msg), { ttl: 60 * 60 * 12, urgency: webpush.Urgency.Normal });
+      await sub.pushTextMessage(JSON.stringify(msg), { ttl: opts.ttl ?? 60 * 60 * 12, urgency: opts.urgency ?? webpush.Urgency.Normal });
       await admin.rpc("alerts_push_result", { p_sub: s.id, p_ok: true });
       sent++;
     } catch (e) {
@@ -141,6 +143,25 @@ async function pushOne(id: number) {
   if (!p || !p.subscriptions.length) return 0;
   const w = words(p);
   return await sendTo(p.subscriptions, { ...w, tag: `${p.type}-${p.id}` });
+}
+
+// Cook mode timers: high urgency so a sleeping phone wakes for it, and no use once it's 10 minutes late.
+interface TimerPayload { id: string; label: string; recipe_title: string | null; step: number | null; up_to_seconds: number | null; subscriptions: Payload["subscriptions"] }
+const mins = (s: number) => s < 60 ? `${s} sec` : s % 3600 === 0 ? `${s / 3600} hr` : s >= 3600 ? `${Math.floor(s / 3600)} hr ${Math.round((s % 3600) / 60)} min` : `${Math.round(s / 60)} min`;
+export function timerWords(t: Omit<TimerPayload, "subscriptions" | "id">): PushMsg {
+  const where = [t.recipe_title, t.step ? `step ${t.step}` : null].filter(Boolean).join(", ");
+  const check = t.up_to_seconds ? `Check it; it can take up to ${mins(t.up_to_seconds)}.` : "Time to check it.";
+  return { title: `${t.label} timer is done`, body: where ? `${where}. ${check}` : check, url: `${APP_URL}#/recipes`, urgent: true };
+}
+async function pushTimers(ids: string[]) {
+  const { data, error } = await admin.rpc("alerts_timer_payloads", { p_ids: ids });
+  if (error) throw error;
+  let sent = 0;
+  for (const t of (data ?? []) as TimerPayload[]) {
+    if (!t.subscriptions.length) continue;
+    sent += await sendTo(t.subscriptions, { ...timerWords(t), tag: `cook-timer-${t.id}` }, { ttl: 600, urgency: webpush.Urgency.High });
+  }
+  return sent;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -284,6 +305,8 @@ Deno.serve(async (req) => {
       if (!safeEqual(secret, c.alerts_secret ?? "")) return json({ error: "Not allowed" }, 403);
       if (body.action === "push" && Number.isInteger(body.id)) return json({ sent: await pushOne(body.id) });
       if (body.action === "digest") return json(await digests());
+      if (body.action === "timers" && Array.isArray(body.ids) && body.ids.length <= 500
+          && body.ids.every((i: unknown) => typeof i === "string" && /^[0-9a-f-]{36}$/i.test(i))) return json({ sent: await pushTimers(body.ids) });
       return json({ error: "Unknown action" }, 400);
     }
 
