@@ -116,3 +116,24 @@ h2.cm-step { font-family: var(--font-display); font-weight: 700; }
 @media (min-width: 40rem) { .cm-timer { grid-template-columns: 1fr auto auto; } .cm-timer > .row { grid-column: auto; } }
 @media (min-width: 60rem) { .cm-timers { padding-inline: max(var(--space-md), calc((100% - 46rem) / 2)); } }
 .cm-note { margin: 0; color: var(--color-muted); }
+
+/* ---- First run: tick what you have, see three dinners ---- */
+.first-run { width: min(880px, 100%); }
+.first-run .lead { margin: 0; }
+.first-run-receipt { width: 100%; }
+.first-run-chips button.chip, .first-run-chips span.chip { min-height: 40px; }
+.first-run-bar { position: sticky; bottom: calc(-1 * var(--space-lg)); align-items: center; margin-inline: calc(-1 * var(--space-lg)); margin-bottom: calc(-1 * var(--space-lg)); padding: var(--space-sm) var(--space-lg); background: var(--surface); box-shadow: 0 -1px 0 var(--color-rule); }
+.first-run-count { margin-right: auto; }
+.first-run-dinners { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-sm); }
+.first-run-dinner .row button { flex: 1 1 auto; }
+@media (max-width: 640px) { .first-run-dinners { grid-template-columns: minmax(0, 1fr); } }
+.first-run-dinner { display: flex; flex-direction: column; gap: var(--space-2xs); padding: var(--space-md); border-radius: var(--radius-input); background: var(--color-paper); box-shadow: 0 0 0 1px var(--color-rule); }
+.first-run-dinner h2 { margin: 0; font-family: var(--font-display); font-size: var(--text-md); }
+.first-run-dinner p { margin: 0; }
+.first-run-dinner .row { margin-top: auto; padding-top: var(--space-xs); }
+.first-run-have b { color: var(--color-accent-deep); }
+.first-run-recipe { font-size: var(--text-sm); }
+@media (max-width: 560px) {
+  .first-run-bar { margin-inline: calc(-1 * var(--space-md)); padding-inline: var(--space-md); }
+}
+@media (max-width: 45rem) { button.scan-tile.first-run-receipt { flex-direction: row; align-items: center; } }
