@@ -67,6 +67,8 @@ import { recipes as wiki12 } from "./recipes_wikibooks12.mjs";
 import { recipes as wiki13 } from "./recipes_wikibooks13.mjs";
 import { recipes as wiki14 } from "./recipes_wikibooks14.mjs";
 import { recipes as wiki15 } from "./recipes_wikibooks15.mjs";
+import { recipes as wiki16 } from "./recipes_wikibooks16.mjs";
+import { recipes as wiki17 } from "./recipes_wikibooks17.mjs";
 import { produce as seasonalProduce, peakSeason, REGION as SEASON_REGION, SOURCE as SEASON_SOURCE } from "./seasonal.mjs";
 import { ingredients as ingredientsTJ, products as tjProducts, recipes as tjRecipes, tjTips, MARKET as TJ_MARKET } from "./storehacks_tj.mjs";
 import { ingredients as drinkItems, aliases as drinkAliases, existingKinds, recipes as drinks } from "./recipes_drinks.mjs";
@@ -216,6 +218,7 @@ const WIKI_BATCHES = [
   { batch: 17, day: "20270112", parts: 4, items: wikiItems4, recipes: [...wiki4, ...wiki5, ...wiki6, ...wiki7] },
   { batch: 18, day: "20270113", parts: 4, items: wikiItems9, recipes: [...wiki8, ...wiki9, ...wiki10, ...wiki11] },
   { batch: 19, day: "20270114", parts: 5, items: [], recipes: [...wiki12, ...wiki13, ...wiki14, ...wiki15] },
+  { batch: 20, day: "20270115", parts: 2, items: [], recipes: [...wiki16, ...wiki17] },
 ];
 const wikiItems = WIKI_BATCHES.flatMap((b) => b.items);
 const wikiRecipes = WIKI_BATCHES.flatMap((b) => b.recipes);
