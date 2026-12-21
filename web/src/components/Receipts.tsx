@@ -6,12 +6,14 @@ import ItemSearch from "./ItemSearch";
 import { formatAmount, formatQty, parseAmount, profileFor } from "../storeUnits";
 import { shrinkPhoto } from "./Scan";
 import { receiptAddress } from "../alerts";
+import { toCents } from "../savings";
+import { PriceInput } from "./Savings";
 
 // Receipts: paste an order email, upload a receipt photo, screenshot or PDF, or forward e-receipts to the
 // household's own address. Each one is read by the pantry-reader Edge Function and checked by a person
 // before anything goes in the pantry. Corrections teach it what each store's receipts call things.
 
-export interface ReadItem { wrote: string; name: string; quantity: string; category: string; shelf_life_days: number; brand: string }
+export interface ReadItem { wrote: string; name: string; quantity: string; category: string; shelf_life_days: number; brand: string; price?: number }
 export interface ReadReceipt { is_receipt: boolean; store: string; purchased_on: string; items: ReadItem[] }
 interface InboxRow {
   id: string; store: string | null; sender: string | null; subject: string | null; purchased_on: string | null;
@@ -134,10 +136,11 @@ function ForwardAddress({ ctx }: { ctx: Ctx }) {
   );
 }
 
-interface Row { wrote: string; name: string; amount: string; unit: string | null; brand: string; shelf_life_days: number; keep: boolean }
+interface Row { wrote: string; name: string; amount: string; unit: string | null; brand: string; shelf_life_days: number; price: string; keep: boolean }
 const toRows = (items: ReadItem[]): Row[] => items.map((i) => {
   const q = splitQty(i.quantity);
-  return { wrote: i.wrote, name: i.name, amount: q.amount ? formatAmount(q.amount) : "", unit: q.unit, brand: i.brand, shelf_life_days: i.shelf_life_days, keep: true };
+  return { wrote: i.wrote, name: i.name, amount: q.amount ? formatAmount(q.amount) : "", unit: q.unit, brand: i.brand, shelf_life_days: i.shelf_life_days,
+    price: i.price && i.price > 0 ? i.price.toFixed(2) : "", keep: true };
 });
 
 /** Check what a receipt said, fix anything, then add it all to the pantry. */
@@ -156,7 +159,7 @@ export function ReceiptReview({ ctx, receipt, inboxId, onDone, onCancel }: {
       const ing = findItem(ctx, r.name);
       const amt = parseAmount(r.amount);
       return { name: r.name.trim().toLowerCase(), quantity: amt ? formatQty(amt, r.unit ?? profileFor(ing).units[0]) : "",
-        wrote: r.wrote, brand: r.brand, shelf_life_days: r.shelf_life_days || null };
+        wrote: r.wrote, brand: r.brand, shelf_life_days: r.shelf_life_days || null, price_cents: toCents(r.price) };
     });
     const { data, error } = await supabase.rpc("add_receipt_items", { p_household: ctx.householdId, p_store: store, p_items: items, p_inbox: inboxId ?? null });
     setBusy(false);
@@ -169,7 +172,7 @@ export function ReceiptReview({ ctx, receipt, inboxId, onDone, onCancel }: {
     <div className="panel receipts">
       <div className="panel-head">
         <h2>Check this receipt</h2>
-        <small>Fix any names or amounts and untick anything that didn't come home. Your fixes are remembered for this store.</small>
+        <small>Fix any names, amounts or prices and untick anything that didn't come home. Your fixes are remembered for this store, and prices count toward the food you use up.</small>
       </div>
       <label className="field">Store<input value={store} onChange={(e) => setStore(e.target.value)} placeholder="e.g. Trader Joe's" maxLength={60} /></label>
       {receipt.purchased_on && <p className="hint">Bought {dateLabel(receipt.purchased_on)}. Use-by dates count from today; tap a date in the pantry to fix one.</p>}
@@ -181,6 +184,7 @@ export function ReceiptReview({ ctx, receipt, inboxId, onDone, onCancel }: {
               <input type="checkbox" aria-label={`Add ${r.name}`} checked={r.keep} onChange={() => setRow(i, { keep: !r.keep })} />
               <ItemSearch items={ctx} label={`Item ${i + 1}`} value={r.name} onChange={(v) => setRow(i, { name: v })} />
               <QtyPick ing={ing} amount={r.amount} unit={r.unit} onAmount={(v) => setRow(i, { amount: v })} onUnit={(v) => setRow(i, { unit: v })} />
+              <PriceInput value={r.price} label={`Price of ${r.name || `item ${i + 1}`}`} onChange={(v) => setRow(i, { price: v })} />
               <button type="button" className="ghost sm" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Remove ${r.name}`}>Remove</button>
             </div>
             {(r.wrote && r.wrote.toLowerCase() !== r.name.toLowerCase()) || r.brand
@@ -190,7 +194,7 @@ export function ReceiptReview({ ctx, receipt, inboxId, onDone, onCancel }: {
         );
       })}
       <div className="row gap">
-        <button type="button" className="sm" onClick={() => setRows([...rows, { wrote: "", name: "", amount: "", unit: null, brand: "", shelf_life_days: 0, keep: true }])}>Add a missed item</button>
+        <button type="button" className="sm" onClick={() => setRows([...rows, { wrote: "", name: "", amount: "", unit: null, brand: "", shelf_life_days: 0, price: "", keep: true }])}>Add a missed item</button>
       </div>
       <div className="row gap">
         <button type="button" className="primary" disabled={busy || !keep.length} onClick={add}>{busy ? "Adding…" : `Add ${keep.length} to pantry`}</button>
