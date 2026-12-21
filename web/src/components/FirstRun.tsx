@@ -6,6 +6,7 @@ import { FIRST_RUN_ITEMS, pickDinners, type DinnerPick } from "../firstRun";
 import type { CookingProfile } from "../profile";
 import { NeedsPicker } from "./Needs";
 import { readPhoto } from "./Scan";
+import { track } from "../analytics";
 
 // The first thing a new person sees: tick what's in the kitchen (or snap a grocery receipt),
 // then three dinners they can make tonight. Everything else in setup can wait until after that.
@@ -31,6 +32,9 @@ export default function FirstRun({ ctx, save, onDone }: {
   const [diets, setDiets] = useState(ctx.cooking.diets);
   const fileRef = useRef<HTMLInputElement>(null);
   const known = useMemo(() => new Set(ctx.catalog.map((i) => i.name.toLowerCase())), [ctx.catalog]);
+  // Time from opening to seeing dinners: the number this screen is meant to keep under a minute.
+  const started = useRef(Date.now());
+  useEffect(() => { track("first_run_step", { step: stage }); }, [stage]);
   const items = FIRST_RUN_ITEMS.filter((i) => !known.size || known.has(i.name));
 
   // Someone joining a household that already has a pantry sees those items as ticked
@@ -46,6 +50,7 @@ export default function FirstRun({ ctx, save, onDone }: {
     try {
       const out = await readPhoto<{ items: { name: string; quantity: string; shelf_life_days: number }[] }>(ctx, file, "scan");
       const got = out.items.filter((i) => i.name.trim()).map((i) => ({ name: i.name.trim().toLowerCase(), quantity: i.quantity?.trim() || null, shelf_life_days: i.shelf_life_days || null }));
+      track("first_run_receipt", { items: got.length });
       if (!got.length) { ctx.toast("Couldn’t find groceries in that photo. Try again with the whole receipt in frame, or tick what you have."); return; }
       const seen = new Set(fromReceipt.map((r) => r.name));
       setFromReceipt([...fromReceipt, ...got.filter((g) => !seen.has(g.name))]);
@@ -62,10 +67,11 @@ export default function FirstRun({ ctx, save, onDone }: {
       }),
       supabase.from("pantry_items").select("ingredients(name)").eq("household_id", ctx.householdId),
     ]);
-    if (error) { ctx.toast(errMsg(error)); setPicks([]); return; }
+    if (error) { ctx.toast(errMsg(error)); setPicks([]); return []; }
     const names = (pantry ?? []).map((r) => (r.ingredients as unknown as { name: string }).name);
-    setPicks(pickDinners((data ?? []) as RecipeMatch[], names));
-    setPage(0);
+    const found = pickDinners((data ?? []) as RecipeMatch[], names);
+    setPicks(found); setPage(0);
+    return found;
   }
 
   // Everything ticked goes in the pantry at once, then the dinners appear.
@@ -80,20 +86,29 @@ export default function FirstRun({ ctx, save, onDone }: {
     if (failed?.error) ctx.toast(errMsg(failed.error));
     setBusy("Finding dinners…");
     setStage("dinners");
-    await findDinners();
+    const found = await findDinners();
     setBusy(null);
+    // setup_done keeps the sign-up funnel's "Finished setup" step counting new people
+    track("first_run_dinners", {
+      ticked: todo.length, from_receipt: fromReceipt.filter((r) => picked.has(r.name)).length,
+      seconds: Math.round((Date.now() - started.current) / 1000),
+      dinners: Math.min(3, found.length), ready: found.slice(0, 3).filter((p) => p.need.length === 0).length,
+    });
+    track("setup_done", { via: "first_run" });
     // They've had the payoff: don't show the first run again on the next visit.
     save({ pantry_setup_done_at: new Date().toISOString(), tour_done_at: new Date().toISOString() });
     ctx.refresh();
   }
 
   async function skip() {
+    track("setup_skipped", { via: "first_run", step: 0 });
     await save({ pantry_setup_done_at: new Date().toISOString(), tour_done_at: new Date().toISOString() });
     onDone("recipes");
   }
 
   async function needsChanged(a: string[], d: string[]) {
     setAllergens(a); setDiets(d);
+    track("first_run_needs", { allergens: a.length, diets: d.length });
     save({ avoid_allergens: a, diets: d });
     await findDinners(a, d);
   }
@@ -168,7 +183,7 @@ export default function FirstRun({ ctx, save, onDone }: {
             </div>
 
             <div className="row gap wrap">
-              {more && <button type="button" className="sm" onClick={() => setPage(page + 1)}>Show me three others</button>}
+              {more && <button type="button" className="sm" onClick={() => { track("first_run_more", { page: page + 1 }); setPage(page + 1); }}>Show me three others</button>}
               {page > 0 && !more && <button type="button" className="sm" onClick={() => setPage(0)}>Back to the first three</button>}
               <button type="button" className="sm ghost" aria-expanded={needsOpen} onClick={() => setNeedsOpen(!needsOpen)}>
                 {allergens.length + diets.length ? "Allergies and diet: on" : "Allergies or a diet?"}
@@ -204,6 +219,7 @@ function DinnerCard({ ctx, p }: { ctx: Ctx; p: DinnerPick<RecipeMatch> }) {
       household_id: ctx.householdId, day: isoDate(new Date()), meal_type: "dinner", audience: "adults", recipe_id: r.id,
     });
     if (error) return ctx.toast(errMsg(error));
+    track("first_run_tonight", { to_buy: need.length });
     setPlanned(true); ctx.toast(`${r.title} is on tonight’s meal plan`);
   }
 
@@ -212,6 +228,7 @@ function DinnerCard({ ctx, p }: { ctx: Ctx; p: DinnerPick<RecipeMatch> }) {
       const { error } = await supabase.rpc("add_to_list", { p_household: ctx.householdId, p_name: n, p_quantity: null, p_for_recipe: r.title, p_aisle: null });
       if (error) return ctx.toast(errMsg(error));
     }
+    track("first_run_list", { items: need.length });
     setListed(true); ctx.toast(`Added ${need.join(" and ")} to your market list`);
   }
 
