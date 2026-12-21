@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import type { HouseholdSummary } from "../household";
 
-export type AccountSection = "profile" | "cooking" | "alerts" | "account";
+export type AccountSection = "profile" | "cooking" | "alerts" | "account" | "insights";
 
 export interface Me { email: string | null; handle: string | null; name: string | null }
 

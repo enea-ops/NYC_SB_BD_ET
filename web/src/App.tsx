@@ -27,6 +27,7 @@ import HouseSwitch from "./components/HouseSwitch";
 import { ScanMenu, type ScanRequest } from "./components/Scan";
 import HomeScreenTip from "./components/HomeScreenTip";
 import { refreshPush } from "./alerts";
+import { track, noteShownMessage, installedApp } from "./analytics";
 import type { HouseholdSummary, Person } from "./household";
 import { useCookingProfile, DEFAULT_PROFILE, type CookingProfile } from "./profile";
 
@@ -145,6 +146,18 @@ export default function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  // Usage stats: one "app_opened" per load once we know whether someone is signed in
+  // (a new day of these is how "came back" is counted), and a page_view per section change.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!ready || opened.current) return;
+    opened.current = true;
+    track("app_opened", { signed_in: !!session, installed: installedApp(), invite: !!inviteToken });
+  }, [ready, session, inviteToken]);
+  useEffect(() => {
+    if (session && !recovering) track("page_view", tab === "recipes" ? { view: recipeView } : {}, tab);
+  }, [tab, recipeView, session?.user.id, recovering]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Phones can drop a push subscription after a while: re-save it on each open while signed in.
   useEffect(() => { if (session) refreshPush(); }, [session?.user.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -220,6 +233,7 @@ export default function App() {
 
   const toast = useCallback((m: string) => {
     setToastMsg(m);
+    noteShownMessage(m);   // an error someone saw is reported, so it can be fixed
     window.clearTimeout((toast as unknown as { t?: number }).t);
     (toast as unknown as { t?: number }).t = window.setTimeout(() => setToastMsg(null), /error|not |could|declined|please|failed/i.test(m) ? 8000 : 3200);
   }, []);
@@ -350,6 +364,7 @@ export default function App() {
           <div className="brand"><span className="wordmark">Tote &amp; Table</span><span className="tag">Shop smarter, waste less</span></div>
           <div className="topbar-right">
             <ScanMenu onPick={(r) => {
+              track("scan_opened", { kind: r.kind, from: "topbar" });
               setScanReq(r);
               if (r.kind === "recipe") { setRecipeView("mine"); goTab("recipes"); } else goTab(r.kind === "list" ? "list" : "pantry");
             }} />
@@ -405,7 +420,7 @@ export default function App() {
         {tab === "events" && <Events ctx={ctx} openEvent={openEvent} />}
         {tab === "home" && <Household ctx={ctx} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
         {tab === "account" && (
-          <Account ctx={ctx} section={accountSection} setSection={setAccountSection} onSaved={() => setMeTick((n) => n + 1)}
+          <Account ctx={ctx} admin={admin} section={accountSection} setSection={setAccountSection} onSaved={() => setMeTick((n) => n + 1)}
             onSetup={() => setSetupOpen(true)} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
         )}
       </main>

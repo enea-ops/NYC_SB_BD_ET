@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Ctx } from "../App";
 import { supabase, errMsg } from "../supabase";
+import { track } from "../analytics";
 import { SKILL_TIERS, TIER_INFO, type Skill } from "../cooking";
 import type { CookingProfile } from "../profile";
 import { NeedsPicker } from "./Needs";
@@ -27,6 +28,8 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
   ctx: Ctx; profile: CookingProfile; save: (p: Partial<CookingProfile>) => Promise<unknown>; onDone: (tour: boolean) => void;
 }) {
   const [step, setStep] = useState(0);
+  // Setup funnel: which screen people reach, and whether they finish or skip.
+  useEffect(() => { track("setup_step", { step }); }, [step]);
   const [skill, setSkill] = useState<Skill>(profile.skill_level);
   const [tips, setTips] = useState(profile.show_tips);
   const [servings, setServings] = useState(profile.servings);
@@ -40,6 +43,7 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
     setStep(step + 1);
   }
   async function skipAll() {
+    track("setup_skipped", { step });
     await save({ tour_done_at: new Date().toISOString(), pantry_setup_done_at: new Date().toISOString() });
     onDone(false);
   }
@@ -97,6 +101,7 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
 
         {step === 3 && (
           <StaplesPicker ctx={ctx} onDone={async () => {
+            track("setup_done");
             await save({ pantry_setup_done_at: new Date().toISOString() });
             onDone(true);
           }} back={() => setStep(2)} />
