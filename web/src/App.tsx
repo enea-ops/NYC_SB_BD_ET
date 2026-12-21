@@ -18,6 +18,7 @@ import EatingOut from "./components/EatingOut";
 import type { OutDraft } from "./eatingOut";
 import Notifications from "./components/Notifications";
 import Onboarding from "./components/Onboarding";
+import FirstRun from "./components/FirstRun";
 import Tour from "./components/Tour";
 import ProfileMenu, { type AccountSection, type Me } from "./components/ProfileMenu";
 import Account from "./components/Account";
@@ -117,7 +118,8 @@ export default function App() {
   // True after someone opens a password reset link: they choose a new password before anything else.
   const { profile, save: saveCooking } = useCookingProfile(session?.user.id);
   const [tourStep, setTourStep] = useState<number | null>(null);
-  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState<false | "full" | "quick">(false);
+  const [firstRun, setFirstRun] = useState(false);
   const [cookFor, setCookFor] = useState<CookFor | null>(null);
   const [outDraft, setOutDraft] = useState<OutDraft | null>(null);
   const clearOutDraft = useCallback(() => setOutDraft(null), []);
@@ -273,8 +275,9 @@ export default function App() {
     document.querySelector(".tabs .active")?.scrollIntoView({ inline: "center", block: "nearest" });
   }, [tab]);
 
-  // First visit (no cooking profile yet): open setup. It stays open while the answers are saved.
-  useEffect(() => { if (profile === null) setSetupOpen(true); }, [profile]);
+  // First visit (no cooking profile yet): the 60-second first run, ticked items to three dinners.
+  // The longer setup (cooking level, table, allergies) is offered after it, and from your profile.
+  useEffect(() => { if (profile === null) setFirstRun(true); }, [profile]);
 
   const [scanReq, setScanReq] = useState<ScanRequest | null>(null);
   // Shared to the app from another app's Share sheet (Android home-screen app): a link to a recipe
@@ -301,7 +304,7 @@ export default function App() {
 
   const cooking = profile ?? DEFAULT_PROFILE;
   // Anyone can reopen setup from their profile page.
-  const showSetup = setupOpen;
+  const showSetup = !!setupOpen || firstRun;
   const hasNeeds = cooking.avoid_allergens.length + cooking.diets.length > 0;
   const ctx: Ctx = {
     householdId, version, refresh: () => setVersion((v) => v + 1), toast, catalog, aliases, guides, go: setTab,
@@ -406,11 +409,18 @@ export default function App() {
         {tab === "home" && <Household ctx={ctx} onAccount={() => { setAccountSection("cooking"); goTab("account"); }} />}
         {tab === "account" && (
           <Account ctx={ctx} section={accountSection} setSection={setAccountSection} onSaved={() => setMeTick((n) => n + 1)}
-            onSetup={() => setSetupOpen(true)} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
+            onSetup={() => setSetupOpen("full")} onPublic={(h) => { goTab("social"); setOpenHandle(h); }} />
         )}
       </main>
-      {showSetup && profile !== undefined && (
-        <Onboarding ctx={ctx} profile={cooking} save={saveCooking} onDone={(tour) => {
+      {firstRun && householdId && (
+        <FirstRun ctx={ctx} save={saveCooking} onDone={(to) => {
+          setFirstRun(false);
+          if (to === "setup") setSetupOpen("quick");
+          else { setRecipeView("library"); goTab("recipes"); }
+        }} />
+      )}
+      {setupOpen && !firstRun && profile !== undefined && (
+        <Onboarding ctx={ctx} profile={cooking} save={saveCooking} quick={setupOpen === "quick"} onDone={(tour) => {
           setSetupOpen(false);
           if (tour) setTourStep(0);
         }} />

@@ -23,10 +23,11 @@ export const STAPLES: [string, string[]][] = [
 
 const STEPS = ["Welcome", "Your cooking", "Your table", "Your pantry"] as const;
 
-export default function Onboarding({ ctx, profile, save, onDone }: {
-  ctx: Ctx; profile: CookingProfile; save: (p: Partial<CookingProfile>) => Promise<unknown>; onDone: (tour: boolean) => void;
+// quick: opened after the first run, which already stocked the pantry. Just cooking level and the table.
+export default function Onboarding({ ctx, profile, save, onDone, quick = false }: {
+  ctx: Ctx; profile: CookingProfile; save: (p: Partial<CookingProfile>) => Promise<unknown>; onDone: (tour: boolean) => void; quick?: boolean;
 }) {
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(quick ? 1 : 0);
   const [skill, setSkill] = useState<Skill>(profile.skill_level);
   const [tips, setTips] = useState(profile.show_tips);
   const [servings, setServings] = useState(profile.servings);
@@ -37,6 +38,7 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
   async function next() {
     if (step === 1) await save({ skill_level: skill, show_tips: tips });
     if (step === 2) await save({ servings, avoid_allergens: allergens, diets, share_needs: share });
+    if (quick && step === 2) { onDone(false); return; }
     setStep(step + 1);
   }
   async function skipAll() {
@@ -48,7 +50,7 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
     <div className="onboard-backdrop" role="dialog" aria-modal="true" aria-labelledby="onboard-title">
       <div className="onboard panel">
         <ol className="onboard-steps" aria-label="Setup steps">
-          {STEPS.map((s, i) => <li key={s} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>{s}</li>)}
+          {STEPS.map((s, i) => (quick && (i === 0 || i === 3)) ? null : <li key={s} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>{s}</li>)}
         </ol>
 
         {step === 0 && (
@@ -75,7 +77,7 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
             <p className="muted">Recipes are labeled with the same four levels. You can change this any time under Cooking and diet, in the round button next to the bell.</p>
             <SkillPicker value={skill} onChange={setSkill} />
             <label className="check-row plain"><input type="checkbox" checked={tips} onChange={(e) => setTips(e.target.checked)} /> Show tips from the next levels up while I cook</label>
-            <StepNav back={() => setStep(0)} next={next} />
+            <StepNav back={quick ? () => onDone(false) : () => setStep(0)} backLabel={quick ? "Later" : "Back"} next={next} />
           </div>
         )}
 
@@ -91,7 +93,7 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
             <NeedsPicker allergens={allergens} diets={diets} onChange={(a, d) => { setAllergens(a); setDiets(d); }} />
             <label className="check-row plain"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /> Let my household and events I join plan around my needs</label>
             <p className="muted small">They see one combined list for the whole table, never which need is yours. In a very small group, people may be able to guess. Household members without an account, like kids, can be added under Household in the round button next to the bell.</p>
-            <StepNav back={() => setStep(1)} next={next} />
+            <StepNav back={() => setStep(1)} next={next} nextLabel={quick ? "Done" : "Next"} />
           </div>
         )}
 
@@ -106,11 +108,11 @@ export default function Onboarding({ ctx, profile, save, onDone }: {
   );
 }
 
-function StepNav({ back, next }: { back: () => void; next: () => void }) {
+function StepNav({ back, next, backLabel = "Back", nextLabel = "Next" }: { back: () => void; next: () => void; backLabel?: string; nextLabel?: string }) {
   return (
     <div className="row gap onboard-nav">
-      <button type="button" className="ghost" onClick={back}>Back</button>
-      <button type="button" className="primary" onClick={next}>Next</button>
+      <button type="button" className="ghost" onClick={back}>{backLabel}</button>
+      <button type="button" className="primary" onClick={next}>{nextLabel}</button>
     </div>
   );
 }
