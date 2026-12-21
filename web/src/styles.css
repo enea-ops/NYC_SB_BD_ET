@@ -1167,4 +1167,20 @@ button.scan-btn { display: inline-flex; align-items: center; gap: var(--space-2x
 @media (max-width: 45rem) {
   .public-head.with-photo, .public-body { grid-template-columns: minmax(0, 1fr); }
   .public-head .page-figure { display: none; }
+
+/* Use it up week (meal plan) */
+.use-it-up-btn { border-color: var(--color-accent-deep); color: var(--color-accent-deep); }
+.use-it-up { display: flex; flex-direction: column; gap: var(--space-sm); margin: var(--space-sm) 0; box-shadow: inset 0 0 0 1.5px var(--color-accent-soft); }
+.use-it-up-lede { margin: 0; }
+.use-it-up-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.use-it-up-list li { display: grid; grid-template-columns: 7.5rem 1fr; gap: var(--space-sm); padding: var(--space-xs) 0; border-top: 1px solid var(--color-rule); }
+.use-it-up-list li:first-child { border-top: none; }
+.use-it-up-list .when { color: var(--color-muted); font-size: 0.85em; padding-top: 2px; }
+.use-it-up-list .what { display: flex; flex-direction: column; gap: 2px; }
+.use-it-up-list small { color: var(--color-ink-2); }
+.use-it-up-list em { font-style: normal; color: var(--color-muted); }
+.use-it-up-list em.soon { color: var(--color-accent-deep); font-weight: 600; }
+.place-head > .row { margin-left: auto; }
+@media (max-width: 560px) {
+  .use-it-up-list li { grid-template-columns: 1fr; gap: 0; }
 }
