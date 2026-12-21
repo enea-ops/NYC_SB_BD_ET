@@ -52,6 +52,9 @@ import { ingredients as ingredientsParty, recipes as party } from "./recipes_par
 import { recipes as picky } from "./recipes_picky.mjs";
 import { recipes as nhlbiDinners } from "./recipes_nhlbi_dinners.mjs";
 import { ingredients as ingredientsOpen, recipes as openRecipes } from "./recipes_open.mjs";
+import { ingredients as wikiItems1, recipes as wiki1 } from "./recipes_wikibooks1.mjs";
+import { ingredients as wikiItems2, recipes as wiki2 } from "./recipes_wikibooks2.mjs";
+import { recipes as wiki3 } from "./recipes_wikibooks3.mjs";
 import { produce as seasonalProduce, peakSeason, REGION as SEASON_REGION, SOURCE as SEASON_SOURCE } from "./seasonal.mjs";
 import { ingredients as ingredientsTJ, products as tjProducts, recipes as tjRecipes, tjTips, MARKET as TJ_MARKET } from "./storehacks_tj.mjs";
 import { ingredients as drinkItems, aliases as drinkAliases, existingKinds, recipes as drinks } from "./recipes_drinks.mjs";
@@ -192,8 +195,13 @@ const recipes5 = [...nhlbiRecipes, ...more4, ...more5, ...more6];
 // batch 7: two more NHLBI cookbooks + inspired-by originals (same checks)
 const recipes7 = [...nhlbiLatino, ...nhlbiHome, ...inspired];
 const INF_TEX = ["puree", "mashed", "lumpy", "finger_food"];
-// batch 15: new items first, so the shared recipe checks below know them
+// batch 8 and 15: new items first, so the shared recipe checks below know them
+for (const i of ingredientsTJ) checkItem(i);
 for (const i of ingredientsOpen) checkItem(i);
+// batch 16: Wikibooks Cookbook, same order
+const wikiItems = [...wikiItems1, ...wikiItems2];
+const wikiRecipes = [...wiki1, ...wiki2, ...wiki3];
+for (const i of wikiItems) checkItem(i);
 // batch 11: new board items, then party recipes (same checks)
 for (const i of ingredientsParty) checkItem(i);
 for (const r of party) {
@@ -206,7 +214,7 @@ for (const r of picky) {
   if (!r.aud.some((a) => ["toddler_12_24", "preschool_2_5", "child_6_12"].includes(a))) errors.push(`${r.t}: picky batch recipe needs a kid age`);
   if (!r.steps.at(-1).startsWith("Picky-eater trick: ")) errors.push(`${r.t}: last step must be the picky-eater trick`);
 }
-for (const r of [...recipes5, ...recipes7, ...weeknight, ...more7, ...party, ...picky, ...nhlbiDinners, ...openRecipes]) {
+for (const r of [...recipes5, ...recipes7, ...weeknight, ...more7, ...party, ...picky, ...nhlbiDinners, ...openRecipes, ...wikiRecipes]) {
   for (const [k, list] of Object.entries(SLUGS))
     for (const v of r[k] ?? []) if (!list.split(" ").includes(v)) errors.push(`${r.t}: unknown ${k} "${v}"`);
   if (!CUISINES.includes(r.cu)) errors.push(`${r.t}: unknown cuisine "${r.cu}"`);
@@ -230,7 +238,6 @@ for (const r of [...recipes5, ...recipes7, ...weeknight, ...more7, ...party, ...
 }
 // batch 8: Trader Joe's finds (new items, product finder, more shortcut meals)
 const SECTIONS = "frozen fresh_prepared bakery cheese dairy_eggs dips_sauces produce meat_seafood_plant pantry snacks_sweets beverages".split(" ");
-for (const i of ingredientsTJ) checkItem(i);
 const productNames = new Set();
 const aliasTaken = new Set([...Object.keys(aliases), ...Object.keys(aliases4)]);
 const productAliases = {};
@@ -381,6 +388,17 @@ for (const r of openRecipes) {
   if (!r.source_author || !r.source_url?.startsWith("https://") || !r.modified || !r.attribution?.includes(r.source_author))
     errors.push(`${r.t}: batch 15 recipes need an author, URL, credit line and modified flag`);
   if (r.cat.includes("drink") !== (r.k !== undefined) || (r.k && DRINK_KINDS[r.k] !== false)) errors.push(`${r.t}: batch 15 drinks need an alcohol-free drink kind`);
+}
+// batch 16: Wikibooks recipes stay share-alike, so the credit line has to say so; no page is used twice
+const wikiPages = new Set();
+for (const r of wikiRecipes) {
+  if (r.source_id !== "wikibooks-cookbook" || !r.modified || !r.attribution.includes("CC BY-SA 4.0") || !r.source_url.startsWith("https://en.wikibooks.org/wiki/Cookbook:"))
+    errors.push(`${r.t}: batch 16 recipes come from wiki() with a page, credit line and modified flag`);
+  if (wikiPages.has(r.source_url)) errors.push(`${r.t}: Wikibooks page used twice: ${r.source_url}`);
+  wikiPages.add(r.source_url);
+  if (r.cat.includes("drink") !== (r.k !== undefined) || (r.k && DRINK_KINDS[r.k] !== false)) errors.push(`${r.t}: batch 16 drinks need an alcohol-free drink kind`);
+  const kcal = r.n[1] * 4 + r.n[2] * 4 + r.n[3] * 9;
+  if (Math.abs(kcal - r.n[0]) > Math.max(10, r.n[0] * 0.13)) errors.push(`${r.t}: calories ${r.n[0]} don't match the macros (${Math.round(kcal)})`);
 }
 if (errors.length) {
   console.error(errors.join("\n"));
@@ -1081,3 +1099,27 @@ const PARTS15 = ["20270110000001_recipe_library_batch15_1", "20270110000002_reci
   });
 }
 console.log(`Batch 15: ${openRecipes.length} openly licensed recipes (${openRecipes.filter((r) => r.source_id === "foodista").length} Foodista), ${ingredientsOpen.length} new items.`);
+
+// ---- batch 16: Wikibooks Cookbook (CC BY-SA 4.0), source row already added with the first sources ----
+const PARTS16 = [1, 2, 3, 4].map((i) => `2027011100000${i}_recipe_library_batch16_${i}`);
+{
+  const header16 = (i, n) => [
+    `-- Recipe library seed, batch 16 (recipes, part ${i} of ${n}). GENERATED by supabase/library/build.mjs from recipes_wikibooks*.mjs.`,
+    "-- Do not edit by hand: change the .mjs file and rebuild. Recipes are upserted by title, so re-running is safe.",
+    "-- Adapted from the Wikibooks Cookbook, credited per recipe; these versions are CC BY-SA 4.0. Nutrition and cost are per-serving estimates.",
+    "",
+  ];
+  const lines = wikiRecipes.map(recipeLine);
+  const per = Math.ceil(lines.length / PARTS16.length);
+  const kinds = wikiRecipes.filter((r) => r.k);
+  PARTS16.forEach((name, i) => {
+    const chunk = lines.slice(i * per, (i + 1) * per);
+    const last = i === PARTS16.length - 1;
+    writeFileSync(`${outDir}${name}.sql`, [...header16(i + 1, PARTS16.length),
+      ...(i === 0 ? ["-- New items", ...itemsSQL(wikiItems)] : []), ...chunk,
+      ...(last ? ["", "update public.recipes r set drink_kind = v.kind from (values",
+        kinds.map((r) => `  (${q(r.t)}, ${q(r.k)})`).join(",\n"),
+        ") v(title, kind) where r.household_id is null and r.title = v.title;", ...tail, ...drinkTail] : [""])].join("\n"));
+  });
+}
+console.log(`Batch 16: ${wikiRecipes.length} Wikibooks recipes, ${wikiItems.length} new items.`);
