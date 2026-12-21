@@ -6,6 +6,7 @@ import { useTaxonomy, SKILLS, SKILL_LABEL, SKILL_HINT, TEXTURE_LABEL, fmtMinutes
 import { UNITS, UNIT_GROUP_LABEL, defaultUnit, formatQuantity, parseQuantity } from "../units";
 import { HACK_CATEGORY, useHackLookups, type HackPayload } from "../hacks";
 import type { ImportDraft, RecipeSource } from "./ImportRecipe";
+import PantryCheck from "./PantryCheck";
 
 // The recipe shape the database reads and writes (private.recipe_payload / private.write_recipe).
 export interface RecipePayload {
@@ -109,6 +110,9 @@ export default function RecipeEditor({ ctx, recipeId, onDone, startAsHack = fals
   const autoDiets = useMemo(() => tax?.diets.filter((d) => d.derived).map((d) => d.label) ?? [], [tax]);
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  // For "you already have 7 of 10" on an import: recomputed as names are fixed below.
+  const checkKey = ings.map((r) => `${r.name.trim().toLowerCase()}|${r.optional ? 1 : 0}`).join("\n");
+  const checkNames = useMemo(() => ings.map((r) => ({ name: r.name, optional: r.optional })), [checkKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const setIng = (key: number, patch: Partial<IngRow>) => setIngs((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const setStep = (key: number, patch: Partial<StepRow>) => setSteps((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const move = <T,>(list: T[], i: number, d: number) => { const c = [...list]; const [x] = c.splice(i, 1); c.splice(i + d, 0, x); return c; };
@@ -183,6 +187,7 @@ export default function RecipeEditor({ ctx, recipeId, onDone, startAsHack = fals
       {source
         ? <p className="hint">{draft ? "Here's what we read. Check the amounts and steps against the original, fix anything that's off, then save. " : ""}Imported recipes are only visible to your household and keep a credit to where they came from.</p>
         : <p className="hint">Saved recipes are only visible to your household. You can share them with your followers or submit them to the main catalog afterwards.</p>}
+      {draft && <PantryCheck ctx={ctx} ingredients={checkNames} />}
       {draft && draft.warnings.length > 0 && (
         <div className="note import-warnings" role="status"><b>Worth checking</b><ul>{draft.warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>
       )}

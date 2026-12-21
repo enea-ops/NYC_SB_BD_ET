@@ -1106,3 +1106,14 @@ button.scan-btn { display: inline-flex; align-items: center; gap: var(--space-2x
 .cook-photo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper); box-shadow: inset 0 0 0 1px var(--color-rule); }
 .cook-photo > .grow { flex: 1 1 100%; }
 .photo-actions { margin-bottom: var(--space-xs); }
+
+/* "You already have 7 of 10 ingredients" on an imported recipe */
+.pantry-check { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-card, 14px); background: color-mix(in oklab, var(--color-accent) 7%, var(--surface)); border: 1px solid color-mix(in oklab, var(--color-accent) 25%, var(--color-rule)); }
+.pantry-check-head { margin: 0; font-size: 1.15rem; }
+.pantry-check .bar { height: 12px; }
+.pantry-check-items { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pantry-check-items li { padding: 3px 10px; border-radius: var(--radius-pill); font-size: 0.9rem; border: 1px dashed var(--color-rule); color: var(--color-ink-2); }
+.pantry-check-items li.have { background: var(--color-accent); border: 1px solid var(--color-accent); color: var(--surface); }
+.pantry-check-items li.list { background: var(--color-accent-soft); border: 1px solid var(--color-accent-soft); color: var(--color-ink); }
+.pantry-check .hint { margin: 0; }
+.pantry-check > .row > button { align-self: flex-start; }
