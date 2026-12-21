@@ -38,14 +38,14 @@ export default function MyRecipes({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanRe
   const [importing, setImporting] = useState(false);
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const [start, setStart] = useState<ImportStart | null>(null);
-  const [cook, setCook] = useState<{ title: string; p: RecipePayload } | null>(null);
+  const [cook, setCook] = useState<{ id: number; title: string; p: RecipePayload } | null>(null);
 
   async function cookMode(r: Mine) {
     const { data, error } = await supabase.rpc("get_recipe_for_edit", { p_id: r.id });
     if (error) return ctx.toast(errMsg(error));
     const p = data as RecipePayload;
     if (!p?.steps?.length) return ctx.toast("Add some steps to this recipe to cook from it.");
-    setCook({ title: p.title || r.title, p });
+    setCook({ id: r.id, title: p.title || r.title, p });
   }
   // "Snap a cookbook page" in the Scan menu, or a link shared to the app: open the import with it.
   useEffect(() => {
@@ -143,7 +143,7 @@ export default function MyRecipes({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanRe
         ))}
       </ul>
       {cook && (
-        <CookMode title={cook.title} steps={cook.p.steps}
+        <CookMode title={cook.title} steps={cook.p.steps} saveKey={`recipe-${cook.id}`}
           ingredients={cook.p.ingredients.map((i) => ({ name: i.name, quantity: i.quantity, note: i.note, optional: i.optional }))}
           servingsNote={cook.p.servings ? `Serves ${cook.p.servings}` : undefined}
           onClose={() => setCook(null)} />

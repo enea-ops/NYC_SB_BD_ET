@@ -19,19 +19,43 @@ let nextId = 1;
 // Full-screen, one step at a time, big text, timers pulled from the steps, and the screen kept on.
 // Step "0" is a gather screen with every ingredient (tick them off as they come out);
 // the last screen is "That's it", which can hand over to Cooked it.
-export default function CookMode({ title, steps, ingredients, servingsNote, onClose, onCooked }: {
+// Timers and the current step are saved on the device under saveKey, so a reload, a closed
+// tab or a phone that unloads the app in the background picks up where it left off, and any
+// timer that ran out meanwhile rings straight away. Leaving cook mode on purpose clears them.
+const SAVE_PREFIX = "tote.cookmode.run.";
+const MAX_AGE = 12 * 3600_000;
+interface Saved { at: number; timers: Running[]; savedAt: number }
+function loadSaved(key?: string): Saved | null {
+  if (!key) return null;
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVE_PREFIX + key) ?? "null") as Saved | null;
+    if (!v || Date.now() - v.savedAt > MAX_AGE) return null;
+    return { ...v, timers: v.timers.filter((t) => !t.heard) };
+  } catch { return null; }
+}
+
+// A run with timers saved for this key (show a "back to cook mode" button after a reload).
+export const hasSavedRun = (key: string) => (loadSaved(key)?.timers.length ?? 0) > 0;
+
+export default function CookMode({ title, steps, ingredients, servingsNote, saveKey, onClose, onCooked }: {
   title: string; steps: CookStep[]; ingredients: CookIngredient[];
+  saveKey?: string;                    // e.g. "recipe-101": keeps timers across reloads
   servingsNote?: string;               // e.g. "Amounts for 4 people"
   onClose: () => void;
   onCooked?: () => void;               // offer "Mark it cooked" on the last screen
 }) {
   const gather = ingredients.length > 0;
   const first = gather ? -1 : 0;
-  const [at, setAt] = useState(first);  // -1 gather, 0..n-1 steps, n finished
+  const [saved] = useState(() => loadSaved(saveKey));
+  const [at, setAt] = useState(saved ? Math.max(first, Math.min(steps.length, saved.at)) : first);  // -1 gather, 0..n-1 steps, n finished
   const [size, setSize] = useState(() => Math.min(2, Math.max(0, Number(localStorage.getItem(SIZE_KEY) ?? 0) || 0)));
   const [got, setGot] = useState<Set<number>>(new Set());
   const [showIng, setShowIng] = useState(false);
-  const [timers, setTimers] = useState<Running[]>([]);
+  const [timers, setTimers] = useState<Running[]>(() => {
+    const ts = saved?.timers ?? [];
+    for (const t of ts) nextId = Math.max(nextId, t.id + 1);
+    return ts;
+  });
   const [now, setNow] = useState(Date.now());
   const [leaving, setLeaving] = useState(false);
   const [custom, setCustom] = useState(false);
@@ -51,6 +75,16 @@ export default function CookMode({ title, steps, ingredients, servingsNote, onCl
   }, []);
 
   useEffect(() => { localStorage.setItem(SIZE_KEY, String(size)); }, [size]);
+
+  useEffect(() => {
+    if (!saveKey) return;
+    const live = timers.filter((t) => !t.heard);
+    if (live.length) localStorage.setItem(SAVE_PREFIX + saveKey, JSON.stringify({ at, timers: live, savedAt: Date.now() } satisfies Saved));
+    else localStorage.removeItem(SAVE_PREFIX + saveKey);
+  }, [saveKey, at, timers]);
+
+  // Leaving on purpose (Exit, Close, Mark it cooked) drops saved timers.
+  const leave = () => { if (saveKey) localStorage.removeItem(SAVE_PREFIX + saveKey); onClose(); };
 
   // Tick while anything is counting down or ringing.
   const active = timers.some((t) => !t.heard);
@@ -85,7 +119,7 @@ export default function CookMode({ title, steps, ingredients, servingsNote, onCl
 
   function exit() {
     if (running.some((t) => !t.done) && !leaving) { setLeaving(true); return; }
-    onClose();
+    leave();
   }
 
   function onKey(e: React.KeyboardEvent) {
@@ -169,7 +203,7 @@ export default function CookMode({ title, steps, ingredients, servingsNote, onCl
       {leaving && (
         <div className="cm-leave" role="alert">
           <span className="grow">A timer is still running. It stops if you leave cook mode.</span>
-          <button type="button" className="sm primary" onClick={onClose}>Leave anyway</button>
+          <button type="button" className="sm primary" onClick={leave}>Leave anyway</button>
           <button type="button" className="sm ghost" onClick={() => setLeaving(false)}>Stay</button>
         </div>
       )}
@@ -220,8 +254,8 @@ export default function CookMode({ title, steps, ingredients, servingsNote, onCl
             <h2 className="cm-step">That's it. Enjoy.</h2>
             {onCooked && <p className="muted">Mark it cooked to take what you used out of the pantry.</p>}
             <div className="row gap wrap">
-              {onCooked && <button type="button" className="primary" onClick={onCooked}>Mark it cooked</button>}
-              <button type="button" className={onCooked ? "" : "primary"} onClick={onClose}>Close cook mode</button>
+              {onCooked && <button type="button" className="primary" onClick={() => { if (saveKey) localStorage.removeItem(SAVE_PREFIX + saveKey); onCooked?.(); }}>Mark it cooked</button>}
+              <button type="button" className={onCooked ? "" : "primary"} onClick={leave}>Close cook mode</button>
             </div>
           </section>
         )}
@@ -255,7 +289,7 @@ export default function CookMode({ title, steps, ingredients, servingsNote, onCl
         <button type="button" className="cm-back" disabled={at <= first} onClick={back}>Back</button>
         {at < last
           ? <button type="button" className="primary cm-next" onClick={next}>{at < 0 ? "Start cooking" : at === last - 1 ? "Finish" : "Next step"}</button>
-          : <button type="button" className="primary cm-next" onClick={onClose}>Close</button>}
+          : <button type="button" className="primary cm-next" onClick={leave}>Close</button>}
       </footer>
       <p className="sr-only">{SIZES[size]} text. Use the arrow keys or swipe to move between steps.</p>
     </div>,

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Ctx } from "../App";
 import { supabase, errMsg, AUDIENCE_LABEL, type RecipeMatch, type Audience } from "../supabase";
 import { labelOf, SKILL_LABEL, COST_LABEL, TEXTURE_LABEL, type Taxonomy } from "../library";
@@ -7,7 +7,7 @@ import { Stepper } from "./Onboarding";
 import { HACK_CATEGORY } from "../hacks";
 import { useSeasonal, seasonState, STATE_LABEL, STATE_HINT } from "../seasonal";
 import { DrinkPairings } from "./DrinkPairings";
-import CookMode from "./CookMode";
+import CookMode, { hasSavedRun } from "./CookMode";
 import { usePhoto, addRecipePhoto, removeRecipePhoto } from "../photos";
 
 // recipe_matches plus sugar, which the Recipes tab reads from recipe_library
@@ -46,6 +46,8 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [cooking, setCooking] = useState(false);
+  // Timers left running in cook mode before a reload or the phone closing the app
+  const resumable = useMemo(() => hasSavedRun(`recipe-${r.id}`), [r.id, cooking]);
 
   async function toggle() {
     setOpen(!open);
@@ -219,7 +221,8 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
         <button type="button" className="sm" onClick={plan}>{planned ? "Plan again" : "Plan"}</button>
         {planned && <button type="button" className="sm link" onClick={() => ctx.go("plan")}>Open meal plan</button>}
         <button type="button" className="sm ghost" aria-expanded={open} onClick={toggle}>{open ? "Close recipe" : "Recipe"}</button>
-        <button type="button" className="sm ghost" onClick={cookMode} title="Big text, one step at a time, timers, screen stays on">Cook mode</button>
+        <button type="button" className={`sm ${resumable && !cooking ? "primary" : "ghost"}`} onClick={cookMode} title="Big text, one step at a time, timers, screen stays on">
+          {resumable && !cooking ? "Back to cook mode (timer running)" : "Cook mode"}</button>
         {hideable && <button type="button" className="sm ghost" title="Take this recipe off your list" onClick={hide}>Hide</button>}
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={photoPicked} />
@@ -251,7 +254,7 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
         </div>
       )}
       {cooking && detail && (
-        <CookMode title={r.title} steps={detail.steps}
+        <CookMode title={r.title} steps={detail.steps} saveKey={`recipe-${r.id}`}
           ingredients={detail.ingredients.map((i) => ({ name: i.ingredients.name, quantity: scaleQuantity(i.quantity, factor), note: i.note, optional: i.optional }))}
           servingsNote={`Amounts for ${forPeople} ${forPeople === 1 ? "person" : "people"}`}
           onClose={() => setCooking(false)}
