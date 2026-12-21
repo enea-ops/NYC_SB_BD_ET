@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useWakeLock } from "../wakeLock";
 import type { Ctx } from "../App";
 
 import Figure, { PageHead } from "./Figure";
@@ -97,15 +98,7 @@ export default function MarketList({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanR
   }, [scanReq?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the screen on while walking the store.
-  useEffect(() => {
-    if (mode !== "store" || !("wakeLock" in navigator)) return;
-    let lock: { release: () => Promise<void> } | null = null;
-    const nav = navigator as Navigator & { wakeLock: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
-    const grab = () => { if (document.visibilityState === "visible") nav.wakeLock.request("screen").then((l) => { lock = l; }).catch(() => {}); };
-    grab();
-    document.addEventListener("visibilitychange", grab);
-    return () => { document.removeEventListener("visibilitychange", grab); lock?.release().catch(() => {}); };
-  }, [mode]);
+  useWakeLock(mode === "store");
 
   // An empty list opens Quick start the first time.
   useEffect(() => { if (loaded && items.length === 0) setPanel((p) => p ?? "quick"); }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -7,13 +7,14 @@ import { Stepper } from "./Onboarding";
 import { HACK_CATEGORY } from "../hacks";
 import { useSeasonal, seasonState, STATE_LABEL, STATE_HINT } from "../seasonal";
 import { DrinkPairings } from "./DrinkPairings";
+import CookMode from "./CookMode";
 import { usePhoto, addRecipePhoto, removeRecipePhoto } from "../photos";
 
 // recipe_matches plus sugar, which the Recipes tab reads from recipe_library
 export type CardRecipe = RecipeMatch & { sugar_g?: number | null };
 
 interface Detail {
-  steps: string[];
+  steps: { text: string; timer: number | null }[];
   ingredients: { quantity: string | null; note: string | null; optional: boolean; ingredients: { name: string; emoji: string } }[];
   storage: string | null; allergy_note: string | null; source_url: string | null;
 }
@@ -44,20 +45,37 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const [cooking, setCooking] = useState(false);
+
   async function toggle() {
     setOpen(!open);
-    if (!detail) {
-      const [{ data: rec }, { data: steps }, { data: ing }] = await Promise.all([
-        supabase.from("recipes").select("steps, storage_notes, allergy_note, source_url").eq("id", r.id).single(),
-        supabase.from("recipe_steps").select("instruction").eq("recipe_id", r.id).order("position"),
-        supabase.from("recipe_ingredients").select("quantity, note, optional, ingredients(name, emoji)").eq("recipe_id", r.id).order("position"),
-      ]);
-      setDetail({
-        steps: steps?.length ? steps.map((s) => s.instruction as string) : (rec?.steps ?? []),
-        ingredients: (ing ?? []) as unknown as Detail["ingredients"],
-        storage: rec?.storage_notes ?? null, allergy_note: rec?.allergy_note ?? null, source_url: rec?.source_url ?? null,
-      });
-    }
+    await loadDetail();
+  }
+
+  // Cook mode needs the steps and ingredients, which load the first time the recipe opens.
+  async function cookMode() {
+    const d = await loadDetail();
+    if (!d) return;
+    if (!d.steps.length) return ctx.toast("This recipe has no steps to cook from.");
+    setCooking(true);
+  }
+
+  async function loadDetail(): Promise<Detail | null> {
+    if (detail) return detail;
+    const [{ data: rec }, { data: steps }, { data: ing }] = await Promise.all([
+      supabase.from("recipes").select("steps, storage_notes, allergy_note, source_url").eq("id", r.id).single(),
+      supabase.from("recipe_steps").select("instruction, timer_minutes").eq("recipe_id", r.id).order("position"),
+      supabase.from("recipe_ingredients").select("quantity, note, optional, ingredients(name, emoji)").eq("recipe_id", r.id).order("position"),
+    ]);
+    if (!rec && !steps?.length) { ctx.toast("Couldn't load this recipe. Try again."); return null; }
+    const d: Detail = {
+      steps: steps?.length ? steps.map((s) => ({ text: s.instruction as string, timer: (s.timer_minutes as number | null) ?? null }))
+        : ((rec?.steps ?? []) as string[]).map((t) => ({ text: t, timer: null })),
+      ingredients: (ing ?? []) as unknown as Detail["ingredients"],
+      storage: rec?.storage_notes ?? null, allergy_note: rec?.allergy_note ?? null, source_url: rec?.source_url ?? null,
+    };
+    setDetail(d);
+    return d;
   }
 
   async function addMissing() {
@@ -201,6 +219,7 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
         <button type="button" className="sm" onClick={plan}>{planned ? "Plan again" : "Plan"}</button>
         {planned && <button type="button" className="sm link" onClick={() => ctx.go("plan")}>Open meal plan</button>}
         <button type="button" className="sm ghost" aria-expanded={open} onClick={toggle}>{open ? "Close recipe" : "Recipe"}</button>
+        <button type="button" className="sm ghost" onClick={cookMode} title="Big text, one step at a time, timers, screen stays on">Cook mode</button>
         {hideable && <button type="button" className="sm ghost" title="Take this recipe off your list" onClick={hide}>Hide</button>}
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={photoPicked} />
@@ -230,6 +249,13 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
             <button type="button" className="sm ghost" onClick={() => { setCookRows(null); setCookPhoto(null); }}>Cancel</button>
           </div>
         </div>
+      )}
+      {cooking && detail && (
+        <CookMode title={r.title} steps={detail.steps}
+          ingredients={detail.ingredients.map((i) => ({ name: i.ingredients.name, quantity: scaleQuantity(i.quantity, factor), note: i.note, optional: i.optional }))}
+          servingsNote={`Amounts for ${forPeople} ${forPeople === 1 ? "person" : "people"}`}
+          onClose={() => setCooking(false)}
+          onCooked={r.ready_now ? () => { setCooking(false); if (!cookRows) startCook(); } : undefined} />
       )}
       {open && detail && (
         <div className="detail">
@@ -278,7 +304,13 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
               {!seasonal.get(i.ingredients.name)?.basic && <SeasonTag state={seasonState(seasonal.get(i.ingredients.name))} />}</li>
           ))}</ul>
           {factor !== 1 && <p className="muted small">Amounts like "to taste" aren't scaled. Cooking times stay about the same; larger batches may need a bigger pan or a few extra minutes.</p>}
-          <ol>{detail.steps.map((s, i) => s.startsWith(TRICK)
+          {detail.steps.length > 0 && (
+            <div className="row gap cook-mode-row">
+              <button type="button" className="sm primary" onClick={() => setCooking(true)}>Start cook mode</button>
+              <span className="muted small">Big text, one step at a time, timers, and the screen stays on.</span>
+            </div>
+          )}
+          <ol>{detail.steps.map(({ text: s }, i) => s.startsWith(TRICK)
             ? <li key={i} className="picky-trick"><b>Picky-eater trick:</b> {s.slice(TRICK.length)}</li>
             : <li key={i}>{s}</li>)}</ol>
           {tips.length > 0 && (
