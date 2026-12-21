@@ -10,6 +10,7 @@ import { ChefPanel } from "./AIChef";
 import { StorageNote, STORE_ORDER, guideFor } from "./Storage";
 import { formatAmount, formatQty, parseAmount, profileFor, shownQty } from "../storeUnits";
 import { supabase, errMsg, isoDate, ING_COLS, STORE_IN_LABEL, type Ingredient, type PantryItem, type StoreIn } from "../supabase";
+import { USE_IT_UP_FLAG } from "../useItUp";
 import { basisOf, bySoonest, isSoon, shortDate, useBy, SOON_DAYS, type ExpiryBasis } from "../expiry";
 import { useItemPrefs, type Prefs } from "../itemPrefs";
 import { PrefEditor, PrefLine } from "./ItemPrefs";
@@ -287,7 +288,10 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
           <div className="place-head">
             <h2>Use soon</h2>
             <small>Due in the next {SOON_DAYS} days, counted from when you added them. Cook these first, freeze them, or tap the date to fix it.</small>
-            <button type="button" className="primary sm" onClick={() => ctx.go("recipes")}>Recipes that use them</button>
+            <span className="row gap wrap">
+              <button type="button" className="primary sm" onClick={() => { sessionStorage.setItem(USE_IT_UP_FLAG, "1"); ctx.go("plan"); }}>Plan a Use it up week</button>
+              <button type="button" className="sm" onClick={() => ctx.go("recipes")}>Recipes that use them</button>
+            </span>
           </div>
           <div className="shelf">
             {soon.map((i) => (
