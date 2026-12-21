@@ -21,13 +21,14 @@ function reasonOf(m: string) {
     : /email/i.test(m) ? "bad_email" : /password/i.test(m) ? "weak_password" : "other";
 }
 
-export default function Auth({ invite, onBack }: { invite?: string | null; onBack?: () => void } = {}) {
+// saving: the title of a public recipe or event page someone pressed "Save to Tote and Table" on.
+export default function Auth({ invite, saving, onBack }: { invite?: string | null; saving?: string | null; onBack?: () => void } = {}) {
   const [email, setEmail] = useState(lastEmail);
   const [password, setPassword] = useState("");
   // Sign in is the default. Only someone arriving from an event invite who has never signed in
   // on this device starts on Create an account, since they're most likely new.
   // "check" = signed up (or tried to sign in) but the email isn't confirmed yet.
-  const [mode, setMode] = useState<"in" | "up" | "forgot" | "check">(() => (invite && !lastEmail() ? "up" : "in"));
+  const [mode, setMode] = useState<"in" | "up" | "forgot" | "check">(() => ((invite || saving) && !lastEmail() ? "up" : "in"));
   // An expired or already-used email link comes back with the reason in the URL hash.
   const [msg, setMsg] = useState<string | null>(() => {
     const h = new URLSearchParams(window.location.hash.slice(1));
@@ -53,7 +54,7 @@ export default function Auth({ invite, onBack }: { invite?: string | null; onBac
   const go = (m: typeof mode) => { setMode(m); setMsg(null); };
   // Sign-up funnel: which screen of the sign-in page people reach.
   useEffect(() => {
-    track(mode === "in" ? "auth_viewed" : mode === "up" ? "signup_viewed" : mode === "forgot" ? "reset_viewed" : "signup_check_email", { invite: !!invite });
+    track(mode === "in" ? "auth_viewed" : mode === "up" ? "signup_viewed" : mode === "forgot" ? "reset_viewed" : "signup_check_email", { invite: !!invite, public_page: !!saving });
   }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   const captchaToken = captchaOn ? captcha ?? undefined : undefined;
   const needCaptcha = () => {
@@ -138,6 +139,7 @@ export default function Auth({ invite, onBack }: { invite?: string | null; onBac
         </div>
       ) : (
       <form className="auth-card" onSubmit={submit}>
+        {saving && <p className="note invite-note">Create a free account (or sign in) to save <b>{saving}</b> to Tote and Table. {onBack && <button type="button" className="link" onClick={onBack}>Back to the page</button>}</p>}
         {invite && <p className="note invite-note">Join to add <b>{invite}</b> to your events. Your answer and dishes come with you. {onBack && <button type="button" className="link" onClick={onBack}>Back to the invite</button>}</p>}
         <h2>{mode === "up" ? "Create your kitchen" : mode === "in" ? "Welcome back" : "Reset your password"}</h2>
         {mode === "forgot" && <p className="hint">Enter the email you signed up with and we’ll send you a link to choose a new password.</p>}

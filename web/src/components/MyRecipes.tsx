@@ -8,6 +8,7 @@ import RecipePreview from "./RecipePreview";
 import ImportRecipe, { type ImportDraft, type ImportStart } from "./ImportRecipe";
 import type { ScanRequest } from "./Scan";
 import Who from "./Who";
+import ShareLink from "./ShareLink";
 import CookMode from "./CookMode";
 
 interface Mine {
@@ -129,6 +130,7 @@ export default function MyRecipes({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanRe
                 ? <button type="button" className="sm ghost" onClick={() => setPanel({ id: r.id, kind: "own" })}>It's my own recipe</button>
                 : <>
                   <button type="button" className="sm" onClick={() => setPanel({ id: r.id, kind: "share" })}>Share with followers</button>
+                  <ShareLink ctx={ctx} target={{ kind: "recipe", recipeId: r.id, title: r.title }} />
                   {r.submission_status === "pending"
                     ? <button type="button" className="sm ghost" onClick={() => withdraw(r.submission_id!)}>Withdraw from review</button>
                     : r.source !== "ai" && <button type="button" className="sm" onClick={() => setPanel({ id: r.id, kind: "submit" })}>{r.catalog_recipe_id ? "Submit an update" : "Submit to catalog"}</button>}

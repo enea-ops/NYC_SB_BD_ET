@@ -9,6 +9,7 @@ import { useSeasonal, seasonState, STATE_LABEL, STATE_HINT } from "../seasonal";
 import { DrinkPairings } from "./DrinkPairings";
 import CookMode, { hasSavedRun } from "./CookMode";
 import { usePhoto, addRecipePhoto, removeRecipePhoto } from "../photos";
+import ShareLink from "./ShareLink";
 
 // recipe_matches plus sugar, which the Recipes tab reads from recipe_library
 export type CardRecipe = RecipeMatch & { sugar_g?: number | null };
@@ -224,6 +225,7 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
         <button type="button" className={`sm ${resumable && !cooking ? "primary" : "ghost"}`} onClick={cookMode} title="Big text, one step at a time, timers, screen stays on">
           {resumable && !cooking ? "Back to cook mode (timer running)" : "Cook mode"}</button>
         {hideable && <button type="button" className="sm ghost" title="Take this recipe off your list" onClick={hide}>Hide</button>}
+        <ShareLink ctx={ctx} target={{ kind: "recipe", recipeId: r.id, title: r.title }} />
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={photoPicked} />
       {cookRows && (
