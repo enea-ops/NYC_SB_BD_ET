@@ -8,6 +8,13 @@
 //                                              otherwise the page text, then tidies it with Claude
 //   { action: "pdf", file_name, pdf_base64 } -> Claude reads the PDF
 //   { action: "text", text, url? }          -> Claude reads recipe text the person pasted
+//   { action: "photos", photos: [{ media_type, data }], book?, author? }
+//                                            -> Claude reads photos of cookbook or magazine pages,
+//                                              recipe cards or screenshots, in order
+//
+// A link to a YouTube, TikTok, Instagram, Facebook or Pinterest post goes through readSocial: the
+// recipe is taken from the caption or video description, else the creator's site linked from it,
+// else (YouTube) the video's captions. It is credited to the creator.
 //
 // Many recipe sites turn away requests from cloud servers. When a site refuses us, Claude's own
 // web fetch tool (run by Anthropic) reads the page instead, and if that fails too the person is
@@ -17,6 +24,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
+import {
+  type Platform, type SocialPost, captionText, creditFor, looksLikeRecipe, parseInstagramMeta, parseOgPost, parseYouTubePage,
+  pickTrack, recipeLinks, socialPlatform, youtubeId,
+} from "./social.ts";
 
 // Copying a recipe is simple transcription, so the small, cheap model does it. If Haiku errors or
 // declines, the same request is retried once on Opus (with Opus's own refusal fallbacks).
@@ -24,6 +35,9 @@ const MODEL = "claude-haiku-5-5";
 const BACKUP_MODEL = "claude-opus-5-5";
 const MAX_PAGE_BYTES = 4 * 1024 * 1024;   // HTML we read from a site
 const MAX_PDF_BYTES = 8 * 1024 * 1024;    // PDF upload or PDF link
+const MAX_PHOTOS = 8;                     // cookbook pages or screenshots in one import
+const MAX_PHOTO_BYTES = 3_700_000;        // each photo, under Claude's 5 MB per image once base64
+const MAX_PHOTOS_BYTES = 16 * 1024 * 1024; // all photos together
 const MAX_TEXT_CHARS = 60_000;            // page text sent to the model when there's no recipe data
 const FETCH_TIMEOUT_MS = 12_000;
 
@@ -35,7 +49,10 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-class UserError extends Error {}
+// A problem the person can fix. `next` points the app at the import tab that will work instead.
+class UserError extends Error {
+  constructor(message: string, public next?: "text" | "photos") { super(message); }
+}
 // The site answered but wouldn't give us the page (bot wall, sign-in, rate limit) or we couldn't connect.
 class BlockedError extends Error {}
 const MAX_PASTE_CHARS = 40_000;
@@ -111,9 +128,15 @@ async function readCapped(res: Response, max: number): Promise<Uint8Array> {
   return out;
 }
 
-async function fetchPage(raw: string) {
+const BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+// Social sites hand their link previews (title, caption, creator) to the crawler that makes chat
+// and social link cards, and often only to it.
+const PREVIEW_UA = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
+
+// GET a public link, following redirects (each one re-checked). Returns the final response, unread.
+async function safeGet(raw: string, opts: { ua?: string; accept?: string } = {}) {
   let url = await checkUrl(raw);
-  for (let hop = 0; hop < 5; hop++) {
+  for (let hop = 0; hop < 6; hop++) {
     let res: Response;
     try {
       res = await fetch(url, {
@@ -121,11 +144,10 @@ async function fetchPage(raw: string) {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         headers: {
           // A person asked for this one page, so read it the way their browser would.
-          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf;q=0.9,*/*;q=0.8",
+          "User-Agent": opts.ua ?? BROWSER_UA,
+          "Accept": opts.accept ?? "text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf;q=0.9,*/*;q=0.8",
           "Accept-Language": "en-US,en;q=0.9",
-          "Upgrade-Insecure-Requests": "1",
-          "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none", "Sec-Fetch-User": "?1",
+          ...(opts.ua ? {} : { "Upgrade-Insecure-Requests": "1", "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none", "Sec-Fetch-User": "?1" }),
         },
       });
     } catch {
@@ -140,22 +162,51 @@ async function fetchPage(raw: string) {
       await res.body?.cancel();
       throw new BlockedError(String(res.status));
     }
-    if (!res.ok) { await res.body?.cancel(); throw new UserError(`That website answered with an error (${res.status}). Check the link`); }
-    const type = (res.headers.get("content-type") ?? "").toLowerCase();
-    if (type.includes("application/pdf")) return { url, kind: "pdf" as const, bytes: await readCapped(res, MAX_PDF_BYTES) };
-    if (type && !type.includes("html") && !type.includes("xml") && !type.startsWith("text/")) {
-      await res.body?.cancel();
-      throw new UserError("That link isn't a web page or a PDF");
-    }
-    const bytes = await readCapped(res, MAX_PAGE_BYTES);
-    const html = new TextDecoder().decode(bytes);
-    // Bot walls often answer 200 with a challenge page instead of the recipe.
-    if (!jsonLdRecipe(html) && /cf-browser-verification|challenge-platform|captcha|access denied|are you a robot|enable javascript and cookies/i.test(html.slice(0, 20000))) {
-      throw new BlockedError("challenge");
-    }
-    return { url, kind: "html" as const, html };
+    return { url, res };
   }
   throw new UserError("That link redirects too many times");
+}
+
+async function fetchPage(raw: string, opts: { ua?: string } = {}) {
+  const { url, res } = await safeGet(raw, opts);
+  if (!res.ok) { await res.body?.cancel(); throw new UserError(`That website answered with an error (${res.status}). Check the link`); }
+  const type = (res.headers.get("content-type") ?? "").toLowerCase();
+  if (type.includes("application/pdf")) return { url, kind: "pdf" as const, bytes: await readCapped(res, MAX_PDF_BYTES) };
+  if (type && !type.includes("html") && !type.includes("xml") && !type.startsWith("text/")) {
+    await res.body?.cancel();
+    throw new UserError("That link isn't a web page or a PDF");
+  }
+  const bytes = await readCapped(res, MAX_PAGE_BYTES);
+  const html = new TextDecoder().decode(bytes);
+  // Bot walls often answer 200 with a challenge page instead of the recipe.
+  if (!jsonLdRecipe(html) && /cf-browser-verification|challenge-platform|captcha|access denied|are you a robot|enable javascript and cookies/i.test(html.slice(0, 20000))) {
+    throw new BlockedError("challenge");
+  }
+  return { url, kind: "html" as const, html };
+}
+
+// Small helpers for the social readers: never throw, just return null when a platform says no.
+async function getText(raw: string, opts: { ua?: string; accept?: string } = {}): Promise<{ url: URL; text: string } | null> {
+  try {
+    const { url, res } = await safeGet(raw, opts);
+    if (!res.ok) { await res.body?.cancel(); return null; }
+    return { url, text: new TextDecoder().decode(await readCapped(res, MAX_PAGE_BYTES)) };
+  } catch (e) {
+    console.log("social read failed", raw.slice(0, 80), e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+async function getJson(raw: string): Promise<any> {
+  const r = await getText(raw, { accept: "application/json" });
+  try { return r ? JSON.parse(r.text) : null; } catch { return null; }
+}
+// Where a short link (vm.tiktok.com, pin.it, fb.watch) ends up, without reading the page.
+async function finalUrl(raw: string): Promise<URL> {
+  try {
+    const { url, res } = await safeGet(raw, { ua: PREVIEW_UA });
+    await res.body?.cancel();
+    return url;
+  } catch { return new URL(raw); }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -421,6 +472,153 @@ function bytesToBase64(bytes: Uint8Array) {
 }
 const isPdf = (b: Uint8Array) => b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46; // %PDF
 
+// ---------------------------------------------------------------------------------------------
+// Social media posts
+// ---------------------------------------------------------------------------------------------
+type Social = SocialPost & { links: string[]; tracks: { baseUrl: string; languageCode: string; kind?: string }[] };
+
+async function readSocial(platform: Platform, u: URL): Promise<Social> {
+  const post: Social = { platform, url: u.toString(), title: null, caption: "", creator: null, handle: null, links: [], tracks: [] };
+  if (platform === "YouTube") {
+    const id = youtubeId(u);
+    if (!id) throw new UserError("Paste the link to one YouTube video, not a channel or playlist");
+    post.url = `https://www.youtube.com/watch?v=${id}`;
+    const page = await getText(`${post.url}&hl=en`);
+    const yt = page ? parseYouTubePage(page.text) : null;
+    if (yt) Object.assign(post, { title: yt.title, caption: yt.caption, creator: yt.creator, tracks: yt.tracks });
+    else {
+      const o = await getJson(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(post.url)}`);
+      if (o) Object.assign(post, { title: o.title ?? null, creator: o.author_name ?? null });
+    }
+  } else if (platform === "TikTok") {
+    let url = u;
+    if (/^(vm|vt)\./i.test(u.hostname) || /^\/t\//.test(u.pathname)) url = await finalUrl(u.toString());
+    url.search = "";
+    post.url = url.toString();
+    const o = await getJson(`https://www.tiktok.com/oembed?url=${encodeURIComponent(post.url)}`);
+    if (o) {
+      Object.assign(post, { caption: o.title ?? "", creator: o.author_name ?? null, handle: o.author_unique_id ?? url.pathname.match(/@([^/]+)/)?.[1] ?? null });
+    } else {
+      const page = await getText(post.url, { ua: PREVIEW_UA });
+      if (page) { const og = parseOgPost(page.text); post.caption = og.caption; }
+      post.handle = url.pathname.match(/@([^/]+)/)?.[1] ?? null;
+    }
+  } else if (platform === "Instagram") {
+    u.search = ""; u.hash = "";
+    post.url = u.toString();
+    for (const ua of [PREVIEW_UA, undefined]) {
+      const page = await getText(post.url, { ua });
+      const ig = page ? parseInstagramMeta(page.text) : null;
+      if (ig?.caption) { Object.assign(post, ig); break; }
+    }
+  } else {
+    // Facebook and Pinterest: the link preview's description, and for a pin the site it was saved from.
+    const url = /^(pin\.it|fb\.watch)$/i.test(u.hostname.replace(/^www\./, "")) ? await finalUrl(u.toString()) : u;
+    post.url = url.toString();
+    const page = await getText(post.url, { ua: PREVIEW_UA });
+    if (page) {
+      const og = parseOgPost(page.text);
+      post.title = og.title; post.caption = og.caption;
+      if (og.seeAlso) post.links.push(og.seeAlso);
+    }
+  }
+  post.caption = post.caption.slice(0, MAX_PASTE_CHARS);
+  post.links = [...new Set([...post.links, ...recipeLinks(post.caption)])].slice(0, 3);
+  return post;
+}
+
+// A YouTube video's spoken words, when it has a caption track we can read. "" otherwise.
+async function youtubeTranscript(post: Social): Promise<string> {
+  const t = pickTrack(post.tracks);
+  if (!t) return "";
+  const r = await getText(t.baseUrl.includes("fmt=") ? t.baseUrl : `${t.baseUrl}&fmt=json3`, { accept: "*/*" });
+  return r ? captionText(r.text).slice(0, MAX_TEXT_CHARS) : "";
+}
+
+const SOCIAL_NOTE = "This is a social media post. Captions often list ingredients without amounts, skip steps, or mix in a story: " +
+  "copy what is there, never fill gaps from your own knowledge, and add a warning for each thing that is missing (amounts, times, a step). " +
+  "Ignore hashtags, emojis, discount codes, music credits and requests to like or follow.";
+
+async function importSocial(platform: Platform, u: URL, schema: object, hasAI: boolean) {
+  if (!hasAI) throw new UserError("Reading social media posts needs the AI, which isn't set up yet");
+  const post = await readSocial(platform, u);
+  const credit = creditFor(post);
+  const who = post.handle ? `@${post.handle}` : post.creator ?? "the creator";
+  const intro = `${platform} post by ${who}${post.title ? `, titled "${post.title}"` : ""} (${post.url}).`;
+  const fromCaption = async () => {
+    const d = await askClaude([{ type: "text", text: `${intro} ${SOCIAL_NOTE}\n\n${platform === "YouTube" ? "Video description" : "Caption"}:\n${post.caption}` }], schema);
+    return d?.found && d.ingredients?.length && d.steps?.length ? d : null;
+  };
+  const done = (draft: any, source: { url: string; name: string | null; author: string | null }, warnings: string[]) =>
+    ({ draft, source, warnings, method: "social" as const });
+
+  // 1. The recipe is written out in the caption or description.
+  if (looksLikeRecipe(post.caption)) {
+    const d = await fromCaption();
+    if (d) return done(d, { url: post.url, name: credit.name, author: d.author || credit.author }, []);
+  }
+  // 2. The caption links to the full recipe on the creator's own site.
+  for (const link of post.links.slice(0, 2)) {
+    try {
+      const page = await fetchPage(link);
+      if (page.kind !== "html") continue;
+      const ld = jsonLdRecipe(page.html);
+      if (!ld) continue;
+      const c = compactRecipe(ld);
+      let d: any;
+      try { d = await askClaude([{ type: "text", text: `Recipe data from ${page.url.hostname} (schema.org JSON-LD):\n${JSON.stringify(c)}` }], schema); }
+      catch (e) { console.error("AI tidy failed, using the page data as is", e); d = mapWithoutAI(c); }
+      if (!d?.found || !d.ingredients?.length) continue;
+      const site = meta(page.html, "og:site_name") || page.url.hostname.replace(/^www\./, "");
+      return done(d, { url: page.url.toString(), name: site, author: d.author || c.author || credit.author },
+        [`The full recipe was on ${site}, linked from the ${platform} post.`]);
+    } catch (e) {
+      console.log("linked recipe page unreadable", link.slice(0, 80), e instanceof Error ? e.message : e);
+    }
+  }
+  // 3. A YouTube video that says the recipe out loud.
+  if (platform === "YouTube") {
+    const spoken = await youtubeTranscript(post);
+    if (spoken.length > 200) {
+      const d = await askClaude([{ type: "text", text: `${intro} ${SOCIAL_NOTE} The recipe is spoken in the video, so here are its description and its captions (what is said, with no punctuation and possible mistakes). Amounts said out loud count.\n\nDescription:\n${post.caption}\n\nCaptions:\n${spoken}` }], schema);
+      if (d?.found && d.ingredients?.length && d.steps?.length) {
+        return done(d, { url: post.url, name: credit.name, author: d.author || credit.author },
+          ["Read from what's said in the video, so check the amounts and steps against it."]);
+      }
+    }
+  }
+  // 4. A short caption that might still hold a simple recipe.
+  if (post.caption.length > 60 && !looksLikeRecipe(post.caption)) {
+    const d = await fromCaption();
+    if (d) return done(d, { url: post.url, name: credit.name, author: d.author || credit.author }, []);
+  }
+  if (!post.caption && !post.title) {
+    throw new UserError(`${platform} didn't let us read that post. Open it in the app, copy the caption, and use "Paste". If the recipe is only in the video, take screenshots and use "Photos"`,
+      platform === "Instagram" || platform === "Facebook" ? "text" : "photos");
+  }
+  throw new UserError(`That ${platform} post doesn't have the recipe written in its ${platform === "YouTube" ? "description" : "caption"}${post.links.length ? " or the link in it" : ""}. If the recipe is shown in the video, take screenshots of it and use "Photos", or type it into "Paste"`, "photos");
+}
+
+// Photos: "image/jpeg" etc. as base64, checked for type and size.
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+function checkPhotos(raw: unknown): { media_type: string; data: string }[] {
+  const list = Array.isArray(raw) ? raw : [];
+  if (list.length === 0) throw new UserError("Add a photo of the recipe");
+  if (list.length > MAX_PHOTOS) throw new UserError(`That's a lot of pages. Import up to ${MAX_PHOTOS} photos at a time`);
+  let total = 0;
+  return list.map((p: any) => {
+    const media_type = String(p?.media_type ?? "");
+    const data = String(p?.data ?? "");
+    if (!PHOTO_TYPES.includes(media_type)) throw new UserError("Photos need to be JPEG, PNG or WebP");
+    const bytes = Math.floor(data.length * 3 / 4);
+    if (!data || !/^[A-Za-z0-9+/]+=*$/.test(data.slice(-200))) throw new UserError("We couldn't read one of the photos");
+    if (bytes > MAX_PHOTO_BYTES) throw new UserError("One of the photos is too big. Try a smaller one");
+    total += bytes;
+    if (total > MAX_PHOTOS_BYTES) throw new UserError("Those photos are too big together. Try fewer pages");
+    return { media_type, data };
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -437,7 +635,7 @@ Deno.serve(async (req) => {
     const warnings: string[] = [];
     let draft: any;
     let source = { url: null as string | null, name: null as string | null, author: null as string | null };
-    let method: "recipe-data" | "page-text" | "pdf" = "page-text";
+    let method: "recipe-data" | "page-text" | "pdf" | "social" | "photos" = "page-text";
 
     const readPdf = async (bytes: Uint8Array, label: string) => {
       if (!isPdf(bytes)) throw new UserError("That file isn't a PDF");
@@ -448,7 +646,15 @@ Deno.serve(async (req) => {
       ], schema);
     };
 
-    if (body.action === "url") {
+    const social = body.action === "url" ? (() => {
+      try { return socialPlatform(new URL(String(body.url ?? "").trim())); } catch { return null; }
+    })() : null;
+
+    if (social) {
+      const u = await checkUrl(String(body.url ?? ""));
+      const r = await importSocial(social, u, schema, hasAI);
+      draft = r.draft; source = r.source; method = r.method; warnings.push(...r.warnings);
+    } else if (body.action === "url") {
       let page: Awaited<ReturnType<typeof fetchPage>> | null = null;
       try {
         page = await fetchPage(String(body.url ?? ""));
@@ -463,7 +669,7 @@ Deno.serve(async (req) => {
         source.name = new URL(url).hostname.replace(/^www\./, "");
         const text = hasAI ? await readViaWebFetch(url).catch((e) => { console.error("web fetch failed", e); return ""; }) : "";
         if (!text) {
-          throw new UserError("That website doesn't let apps read its pages. Copy the recipe from the page and use \"Paste the recipe\", or save the page as a PDF and import that");
+          throw new UserError("That website doesn't let apps read its pages. Copy the recipe from the page and use \"Paste\", or save the page as a PDF and import that");
         }
         method = "page-text";
         draft = await askClaude([{ type: "text", text: `Recipe from ${url}, as read from the page:\n\n${text}` }], schema);
@@ -507,8 +713,9 @@ Deno.serve(async (req) => {
       if (!hasAI) throw new UserError("Reading pasted text needs the AI, which isn't set up yet");
       if (body.url) source.url = (await checkUrlShape(String(body.url))).toString();
       method = "page-text";
-      draft = await askClaude([{ type: "text", text: `Recipe text the person pasted${source.url ? ` (copied from ${source.url})` : ""}:\n\n${text}` }], schema);
-      source.name = draft.source_name || (source.url ? new URL(source.url).hostname.replace(/^www\./, "") : null);
+      const pastedFrom = source.url ? socialPlatform(new URL(source.url)) : null;
+      draft = await askClaude([{ type: "text", text: `Recipe text the person pasted${source.url ? ` (copied from ${source.url})` : ""}. If it's a social media caption: ${SOCIAL_NOTE}\n\n${text}` }], schema);
+      source.name = pastedFrom ?? (draft.source_name || (source.url ? new URL(source.url).hostname.replace(/^www\./, "") : null));
     } else if (body.action === "pdf") {
       const b64 = String(body.pdf_base64 ?? "");
       if (!b64) throw new UserError("Pick a PDF to import");
@@ -519,6 +726,23 @@ Deno.serve(async (req) => {
       method = "pdf";
       draft = await readPdf(bytes, fileName);
       source.name = draft.source_name || fileName;
+    } else if (body.action === "photos") {
+      const photos = checkPhotos(body.photos);
+      if (!hasAI) throw new UserError("Reading photos needs the AI, which isn't set up yet");
+      const book = typeof body.book === "string" ? body.book.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+      const bookAuthor = typeof body.author === "string" ? body.author.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+      method = "photos";
+      draft = await askClaude([
+        ...photos.map((p) => ({ type: "image", source: { type: "base64", media_type: p.media_type, data: p.data } }) as any),
+        { type: "text", text: `${photos.length === 1 ? "This photo shows" : `These ${photos.length} photos, in order, show`} a recipe: pages of a cookbook or magazine, a recipe card (maybe handwritten), or screenshots of a post or video. ` +
+          "Copy the recipe into the form, reading across all the photos (a recipe often runs onto the next page). " +
+          "Pages can be curved, at an angle or partly in shadow: read carefully, and add a warning for any word or amount you can't make out instead of guessing. " +
+          "If the photos show more than one recipe, take the one with the most of it shown and add a warning naming the others. " +
+          "source_name: the book or magazine title if a page shows it (a running header or footer), else null. author: the recipe's or book's author if shown, else null." +
+          (book ? ` The person says it's from "${book}"${bookAuthor ? ` by ${bookAuthor}` : ""}.` : bookAuthor ? ` The person says it's by ${bookAuthor}.` : "") },
+      ], schema);
+      source.name = book || draft.source_name || null;
+      source.author = bookAuthor || null;
     } else {
       return json({ error: "Unknown action" }, 400);
     }
@@ -526,13 +750,15 @@ Deno.serve(async (req) => {
     if (!draft?.found || !(draft.ingredients?.length) || !(draft.steps?.length)) {
       throw new UserError(method === "pdf"
         ? "We couldn't find a recipe in that PDF. If it's a scan or photo, the text may be too hard to read"
-        : "We couldn't find a recipe on that page. If the recipe is there, copy it and use \"Paste the recipe\", or save the page as a PDF");
+        : method === "photos"
+        ? "We couldn't read a recipe in those photos. Try again in good light, straight on, with the whole page in the frame"
+        : "We couldn't find a recipe on that page. If the recipe is there, copy it and use \"Paste\", or save the page as a PDF");
     }
-    source.author = draft.author ? String(draft.author).slice(0, 120) : null;
+    if (!source.author) source.author = draft.author ? String(draft.author).slice(0, 120) : null;
     source.name = source.name ? String(source.name).slice(0, 120) : null;
     return json({ recipe: toPayload(draft), source, method, warnings: [...warnings, ...(draft.warnings ?? [])].slice(0, 6) });
   } catch (e) {
-    if (e instanceof UserError) return json({ error: e.message }, 422);
+    if (e instanceof UserError) return json({ error: e.message, ...(e.next ? { next: e.next } : {}) }, 422);
     console.error(e);
     return json({ error: "Import failed. Try again, or import the recipe as a PDF." }, 500);
   }

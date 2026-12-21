@@ -4,13 +4,14 @@ import { supabase, errMsg } from "../supabase";
 import ItemSearch from "./ItemSearch";
 
 // Big camera tiles at the top of Pantry and Market list, so scanning is the first thing you see.
-export interface ScanTile { id: string; label: string; sub: string; icon: "barcode" | "camera" | "list" | "mic" | "receipt"; on?: boolean; busy?: string | null; onClick: () => void }
+export interface ScanTile { id: string; label: string; sub: string; icon: "barcode" | "camera" | "list" | "mic" | "receipt" | "book"; on?: boolean; busy?: string | null; onClick: () => void }
 
 const ICONS: Record<ScanTile["icon"], string> = {
   barcode: "M4 7V5h3 M17 5h3v2 M20 17v2h-3 M7 19H4v-2 M7.5 8.5v7 M10 8.5v7 M12.5 8.5v7 M14.5 8.5v7 M16.5 8.5v7",
   camera: "M3.5 8h4l1.5-2.5h6L16.5 8h4v11h-17z M12 16.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5z",
   list: "M6 3.5h12v17H6z M9 8h6 M9 11.5h6 M9 15h4 M3.5 17.5l2 2 3.5-4",
   mic: "M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z M6 11.5a6 6 0 0 0 12 0 M12 17.5v3 M9 20.5h6",
+  book: "M4 5.5c2.5-1 5.5-1 8 .5 2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z M12 6v13.5 M7 9h2.5 M7 12h2.5 M14.5 9H17 M14.5 12H17",
   receipt: "M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z M9 7.5h6 M9 11h6 M9 14.5h3.5",
 };
 
@@ -29,13 +30,14 @@ export function ScanTiles({ tiles }: { tiles: ScanTile[] }) {
 
 // The camera button in the top bar, on every page. Picks what to scan, then opens it on Pantry or Market list.
 // Photos are picked here, inside the tap, because phones only open the camera from a tap.
-export interface ScanRequest { kind: "barcode" | "photo" | "list" | "voice"; file?: File; at: number }
+export interface ScanRequest { kind: "barcode" | "photo" | "list" | "voice" | "recipe"; file?: File; files?: File[]; link?: string; at: number }
 
 export function ScanMenu({ onPick }: { onPick: (r: ScanRequest) => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLInputElement>(null);
+  const recipeRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
@@ -73,7 +75,16 @@ export function ScanMenu({ onPick }: { onPick: (r: ScanRequest) => void }) {
             <span><b>Scan a shopping list</b><small>Paper, fridge note or a screenshot</small></span>
           </button>
           <input ref={photoRef} type="file" accept="image/*" capture="environment" hidden onChange={filed("photo")} />
+          <button type="button" role="menuitem" onClick={() => recipeRef.current?.click()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.book} /></svg>
+            <span><b>Snap a cookbook page</b><small>Save the recipe to My recipes</small></span>
+          </button>
           <input ref={listRef} type="file" accept="image/*" hidden onChange={filed("list")} />
+          <input ref={recipeRef} type="file" accept="image/*" multiple hidden onChange={(e) => {
+            const files = Array.from(e.target.files ?? []); e.target.value = "";
+            setOpen(false);
+            if (files.length) onPick({ kind: "recipe", files, at: Date.now() });
+          }} />
         </div>
       )}
     </div>

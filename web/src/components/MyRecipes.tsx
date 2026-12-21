@@ -5,7 +5,8 @@ import { SKILL_LABEL, fmtMinutes, useTaxonomy } from "../library";
 import { tagify } from "../social";
 import RecipeEditor, { type RecipePayload } from "./RecipeEditor";
 import RecipePreview from "./RecipePreview";
-import ImportRecipe, { type ImportDraft } from "./ImportRecipe";
+import ImportRecipe, { type ImportDraft, type ImportStart } from "./ImportRecipe";
+import type { ScanRequest } from "./Scan";
 import Who from "./Who";
 
 interface Mine {
@@ -28,13 +29,21 @@ const STATUS: Record<string, string> = {
   pending: "Waiting for review", approved: "In the catalog", rejected: "Not accepted", withdrawn: "Withdrawn",
 };
 
-export default function MyRecipes({ ctx }: { ctx: Ctx }) {
+export default function MyRecipes({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanRequest | null }) {
   const tax = useTaxonomy();
   const [rows, setRows] = useState<Mine[] | null>(null);
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const [panel, setPanel] = useState<{ id: number; kind: "share" | "submit" | "view" | "own" } | null>(null);
   const [importing, setImporting] = useState(false);
   const [draft, setDraft] = useState<ImportDraft | null>(null);
+  const [start, setStart] = useState<ImportStart | null>(null);
+  // "Snap a cookbook page" in the Scan menu, or a link shared to the app: open the import with it.
+  useEffect(() => {
+    if (!scanReq || scanReq.kind !== "recipe" || Date.now() - scanReq.at > 5000) return;
+    setDraft(null); setEditing(null);
+    setStart(scanReq.link ? { from: "url", url: scanReq.link } : { from: "photos", files: scanReq.files ?? (scanReq.file ? [scanReq.file] : []) });
+    setImporting(true);
+  }, [scanReq?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(() => {
     supabase.rpc("my_recipes", { p_household: ctx.householdId }).then(({ data, error }) => {
@@ -45,10 +54,10 @@ export default function MyRecipes({ ctx }: { ctx: Ctx }) {
   useEffect(() => { load(); }, [load, ctx.version]);
 
   if (draft) {
-    return <RecipeEditor ctx={ctx} recipeId={null} draft={draft} onDone={() => { setDraft(null); setImporting(false); load(); }} />;
+    return <RecipeEditor ctx={ctx} recipeId={null} draft={draft} onDone={() => { setDraft(null); setImporting(false); setStart(null); load(); }} />;
   }
   if (importing) {
-    return <ImportRecipe onDraft={setDraft} onCancel={() => setImporting(false)} />;
+    return <ImportRecipe key={start ? JSON.stringify([start.from, scanReq?.at]) : "new"} start={start} onDraft={setDraft} onCancel={() => { setImporting(false); setStart(null); }} />;
   }
   if (editing !== null) {
     return <RecipeEditor ctx={ctx} recipeId={editing === "new" ? null : editing} onDone={() => { setEditing(null); load(); }} />;
@@ -71,7 +80,7 @@ export default function MyRecipes({ ctx }: { ctx: Ctx }) {
       <div className="section">
         <h2>Your household's recipes</h2>
         <div className="row gap wrap">
-          <button type="button" onClick={() => setImporting(true)}>Import from a website or PDF</button>
+          <button type="button" onClick={() => { setStart(null); setImporting(true); }}>Import: link, photo or PDF</button>
           <button type="button" className="primary" onClick={() => setEditing("new")}>Write a recipe</button>
         </div>
       </div>

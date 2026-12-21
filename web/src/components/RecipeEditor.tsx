@@ -37,7 +37,7 @@ const stepRow = (text = "", timer = ""): StepRow => ({ key: seq++, text, timer }
 const n = (v: string) => (v.trim() === "" ? null : Number(v));
 const s = (v: number | null | undefined) => (v == null ? "" : String(v));
 
-// draft: a recipe read from a website or PDF (ImportRecipe). It is saved as an imported recipe,
+// draft: a recipe read from a website, social post, photos or a PDF (ImportRecipe). It is saved as an imported recipe,
 // private to the household, with its source credited.
 export default function RecipeEditor({ ctx, recipeId, onDone, startAsHack = false, draft = null }: { ctx: Ctx; recipeId: number | null; onDone: (savedId: number | null) => void; startAsHack?: boolean; draft?: ImportDraft | null }) {
   const tax = useTaxonomy();

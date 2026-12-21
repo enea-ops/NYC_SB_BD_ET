@@ -277,6 +277,16 @@ export default function App() {
   useEffect(() => { if (profile === null) setSetupOpen(true); }, [profile]);
 
   const [scanReq, setScanReq] = useState<ScanRequest | null>(null);
+  // Shared to the app from another app's Share sheet (Android home-screen app): a link to a recipe
+  // or post arrives as ?share_url / ?share_text. Open it in My recipes > Import.
+  useEffect(() => {
+    if (!householdId) return;
+    const q = new URLSearchParams(window.location.search);
+    const shared = [q.get("share_url"), q.get("share_text"), q.get("share_title")].join(" ").match(/https?:\/\/\S+/)?.[0];
+    if (!q.has("share_url") && !q.has("share_text")) return;
+    history.replaceState(null, "", window.location.pathname + "#/recipes");
+    if (shared) { setScanReq({ kind: "recipe", link: shared, at: Date.now() }); setRecipeView("mine"); setTab("recipes"); }
+  }, [householdId]);
   const goTab = useCallback((t: string) => { setTab(t as Tab); setOpenHandle(null); setOpenEvent(null); }, []);
 
   if (!ready) return <div className="splash"><Illustration name="market" className="splash-ill" />Tote &amp; Table</div>;
@@ -339,7 +349,10 @@ export default function App() {
         <div className="topbar-inner container">
           <div className="brand"><span className="wordmark">Tote &amp; Table</span><span className="tag">Shop smarter, waste less</span></div>
           <div className="topbar-right">
-            <ScanMenu onPick={(r) => { setScanReq(r); goTab(r.kind === "list" ? "list" : "pantry"); }} />
+            <ScanMenu onPick={(r) => {
+              setScanReq(r);
+              if (r.kind === "recipe") { setRecipeView("mine"); goTab("recipes"); } else goTab(r.kind === "list" ? "list" : "pantry");
+            }} />
             <HouseSwitch houses={households} live={live} onSwitch={(id) => ctx.switchHousehold(id)} onManage={() => goTab("home")} />
             <Notifications onOpen={(t) => {
               if (t.page) goTab(t.page);
@@ -384,7 +397,7 @@ export default function App() {
         {!showSetup && tourStep === null && <HomeScreenTip toast={ctx.toast} onSettings={() => { setAccountSection("alerts"); goTab("account"); }} />}
         {tab === "pantry" && <Pantry ctx={ctx} scanReq={scanReq} />}
         {tab === "list" && <MarketList ctx={ctx} scanReq={scanReq} />}
-        {tab === "recipes" && <RecipeHub ctx={ctx} view={recipeView} admin={admin} drinkFocus={drinkFocus} />}
+        {tab === "recipes" && <RecipeHub ctx={ctx} view={recipeView} admin={admin} drinkFocus={drinkFocus} scanReq={scanReq} />}
         {tab === "plan" && <MealPlan ctx={ctx} />}
         {tab === "out" && <EatingOut ctx={ctx} draft={outDraft} onDraftUsed={clearOutDraft} />}
         {tab === "chef" && <AIChef ctx={ctx} />}
