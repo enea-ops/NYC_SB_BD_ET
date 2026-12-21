@@ -1,0 +1,433 @@
+// Recipes adapted from openly licensed sites that allow commercial use (batch 15).
+//  1. Foodista (https://www.foodista.com). Its Terms of Use make its content available under Creative Commons
+//     Attribution (CC BY 4.0): credit Foodista and say what changed. Only recipes with a named author are used, and
+//     none that say they were adapted from a published cookbook or chef.
+//  2. Opensource.com, "9 tasty recipes to share, modify, and remix" (2015), CC BY-SA 4.0. Share-alike: our versions of
+//     these recipes are under CC BY-SA 4.0 too.
+// Ingredients and amounts follow the source, converted to US measures and mapped to the Tote & Table catalog. Directions
+// are rewritten in our own words, with food-safety temperatures added, so every recipe is marked modified. Titles are
+// changed where the library already had a similar one. No photos are used. Nutrition and cost are our estimates; a few
+// amounts or times the source left out are ours too.
+// Not used, because their licenses forbid commercial use: OpenStove (CC BY-NC-SA 4.0), Make Better Food (CC BY-NC-SA 3.0)
+// and RecipeDB (CC BY-NC-SA 3.0).
+
+const AD = "adult_18_64", OL = "older_65", TE = "teen_13_17", CH = "child_6_12", PS = "preschool_2_5";
+const FAMILY = [PS, CH, TE, AD, OL, "family_friendly"];
+const KIDS_UP = [CH, TE, AD, OL, "family_friendly"];
+const GROWN = [TE, AD, OL];
+const COLLECTED = "2026-12-21";
+
+const foodista = (title, author, path) => ({
+  source_id: "foodista", source_url: `https://www.foodista.com/recipe/${path}`, modified: true, collected_on: COLLECTED,
+  source_author: author, attribution: `Adapted from "${title}" by ${author} on Foodista. Changed from the original.`,
+});
+const opensource = (title, author, anchor) => ({
+  source_id: "opensource-com", source_url: `https://opensource.com/life/15/11/open-recipe-collection-2015#${anchor}`,
+  modified: true, collected_on: COLLECTED, source_author: author,
+  attribution: `Adapted from "${title}" by ${author} on Opensource.com. Changed from the original; this version is CC BY-SA 4.0 too.`,
+});
+
+// Items the catalog didn't have yet
+export const ingredients = [
+  { name: "dried jujubes", category: "fruit", aisle: "international", guide: "dried_fruit", shelf: 365, per: false,
+    attrs: { inf: 12, note: "Sticky dried fruit is a choking risk; remove the pit and chop finely." } },
+  { name: "goji berries", category: "fruit", aisle: "bulk", guide: "dried_fruit", shelf: 365, per: false,
+    attrs: { inf: 12, note: "Small dried fruit is a choking risk; soak and chop." } },
+  { name: "char siu sauce", category: "pantry", aisle: "international", guide: "condiments_fridge", shelf: 180, per: false,
+    attrs: { c: ["soy", "wheat"], m: ["sesame"], sugar: true, inf: 24, note: "Salty and sweetened." } },
+];
+
+export const recipes = [
+  // ------------------------------------------------------------------ South Asia
+  {
+    t: "Dal Makhani", d: "Whole black lentils and kidney beans cooked until creamy, finished with butter, cream and yogurt.", ...foodista("Dal Makhani (Creamy Lentil Curry)", "Mythreyi Dilip", "JZ6X7SP8/dal-makhani-creamy-lentil-curry"),
+    cat: ["dinner", "batch_freezer"], aud: GROWN, cu: "indian", sk: "easy",
+    prep: 15, cook: 45, act: 25, on: true, sv: 4, cost: 1.1, m: ["pressure_cooker", "stovetop"], eq: ["pressure_cooker", "skillet"], fz: true, ma: true, kd: 4,
+    ing: [["urad dal", "1/2 cup", "whole black"], ["kidney beans", "1/4 cup", "dried"], ["onion", "1", "finely chopped"], ["tomatoes", "1", "finely chopped"], ["ginger", "1 tbsp", "minced"], ["garlic", "1 clove", "minced"], ["serrano peppers", "1", "chopped"], ["cumin seeds", "2 tsp"], ["turmeric", "1/4 tsp"], ["kashmiri chili powder", "2 tsp"], ["garam masala", "1 tsp"], ["ground coriander", "1 tsp"], ["salt", "3/4 tsp"], ["butter", "3 tbsp"], ["heavy cream", "1/4 cup"], ["plain yogurt", "1 tbsp"], ["cilantro", "2 tbsp", "chopped"]],
+    steps: ["Soak the dal and the kidney beans in separate bowls of water overnight, then drain and rinse.", "Boil the kidney beans hard in fresh water for 10 minutes and drain. Raw kidney beans can make you sick, so don't skip this.", "Put the dal, beans, onion, tomato, ginger, garlic, chile, ground spices, salt and 3 cups water in a pressure cooker. Cook at high pressure 30 minutes, until everything mashes easily.", "Melt the butter in a wide pan and let the cumin seeds crackle in it. Add the dal and simmer 10 minutes, stirring often so it doesn't catch.", "Take it off the heat, stir in the cream and yogurt, and finish with cilantro."],
+    n: [300, 11, 31, 15, 8, 4, 540],
+  },
+  {
+    t: "Hyderabadi Chicken Dum Biryani", d: "Yogurt and herb marinated chicken steamed under a lid of saffron basmati rice.", ...foodista("Hyderabadi Chicken Dum Biryani", "Asiya Subani", "2XTZ6QDG/hyderabadi-chicken-dum-biryani-recipe"),
+    cat: ["dinner", "special_occasion"], aud: GROWN, cu: "indian", sk: "advanced",
+    prep: 45, cook: 65, rest: 60, act: 70, sv: 8, cost: 2.9, m: ["stovetop", "one_pot"], eq: ["dutch_oven", "stockpot", "blender"], kd: 3, occ: ["holiday"],
+    ing: [["bone-in chicken thighs", "3 lb"], ["basmati rice", "5 cups"], ["plain yogurt", "2 cups"], ["onion", "4", "sliced thin and fried golden"], ["vegetable oil", "1/4 cup"], ["serrano peppers", "4", "or to taste"], ["cilantro", "1 bunch"], ["mint", "1 bunch"], ["ginger", "1 tbsp", "grated"], ["garlic", "4 cloves", "grated"], ["turmeric", "1 tsp"], ["kashmiri chili powder", "2 tbsp"], ["garam masala", "1 tsp"], ["caraway seeds", "2 tsp"], ["whole cloves", "6"], ["cinnamon sticks", "3"], ["cardamom", "6 pods"], ["black peppercorns", "6"], ["lemon", "2"], ["saffron", "1 pinch"], ["milk", "1/4 cup", "warm"], ["ghee", "1 tbsp"], ["salt", "1 tbsp", "divided"]],
+    steps: ["Fry the onions in the oil until deep golden, 15 to 20 minutes. Lift them out and keep the oil.", "Blend most of the cilantro and mint with the chiles. Mix with the yogurt, ginger, garlic, turmeric, chili powder, garam masala, half the whole spices, 2 tsp salt, the juice of 1 lemon, two thirds of the fried onions and 2 tbsp of the oil. Coat the chicken and chill 1 hour.", "Rinse the rice and soak it 30 minutes. Steep the saffron in the warm milk.", "Boil the drained rice in plenty of salted water with the rest of the whole spices for 6 minutes, until about three quarters done. Drain.", "Spread the chicken and its marinade in a heavy oiled pot and pile the rice on top. Scatter over the remaining herbs and onions, the juice of the other lemon, the saffron milk and the ghee.", "Cover with foil and a tight lid. Cook 5 minutes over medium heat, then 45 minutes on the lowest heat, until the chicken reaches 165°F (74°C).", "Rest 10 minutes and scoop from the side so each plate gets rice and chicken."],
+    n: [770, 36, 102, 23, 4, 8, 960],
+  },
+  {
+    t: "Moong Dal Vada Fritters", d: "Crisp fritters of soaked moong dal with green chile, ginger and fennel seed.", ...foodista("Moong Dal Vada", "Usha Chowdhary Gupta", "2XWS6LKG/moong-dal-vada"),
+    cat: ["snack", "appetizer"], aud: GROWN, cu: "indian", sk: "intermediate",
+    prep: 20, cook: 20, rest: 240, act: 40, sv: 4, cost: 0.6, m: ["stovetop"], eq: ["food_processor", "skillet", "mixing_bowl"], kd: 2,
+    ing: [["moong dal", "1 cup", "split yellow"], ["urad dal", "1 tbsp"], ["serrano peppers", "1", "chopped"], ["ginger", "1 tbsp", "grated"], ["fennel seeds", "1 tsp"], ["chili powder", "1/2 tsp"], ["salt", "3/4 tsp"], ["baking soda", "1 pinch"], ["neutral oil", "1 cup", "for shallow frying"]],
+    steps: ["Soak both dals together in plenty of water for 4 to 5 hours, or overnight in the fridge. Drain very well.", "Pulse to a thick, slightly coarse paste, adding water only a spoonful at a time if the blade sticks.", "Stir in the chile, ginger, fennel, chili powder, salt and baking soda.", "Heat 1/2 inch of oil to 350°F (175°C). With wet hands, shape heaped tablespoons into flat patties and slide them in.", "Fry in batches 3 to 4 minutes a side, until deep golden and cooked in the middle. Drain and serve hot with green chutney."],
+    n: [270, 13, 33, 10, 8, 3, 460],
+  },
+  // ------------------------------------------------------------------ East and Southeast Asia
+  {
+    t: "Singapore-Style Tofu Vermicelli", d: "Thin rice noodles tossed with golden tofu, crisp vegetables, curry powder and lime.", ...foodista("Singapore Style Vermicelli", "Susan Keefe", "JZ5KXQFM/singapore-style-vermicelli"),
+    cat: ["dinner", "lunch"], aud: GROWN, cu: "chinese", sk: "easy",
+    prep: 20, cook: 15, sv: 4, cost: 1.9, m: ["stovetop"], eq: ["wok", "knife_board", "mixing_bowl"], kd: 3, diets: ["flexitarian"],
+    ing: [["rice vermicelli", "8 oz"], ["extra firm tofu", "7 oz", "cut in matchsticks"], ["red bell pepper", "1/2", "cut in matchsticks"], ["celery", "2 stalks", "sliced"], ["carrots", "2", "cut in matchsticks"], ["jalapeno", "1", "seeded and sliced"], ["garlic", "2 cloves", "minced"], ["ginger", "2 tbsp", "minced"], ["lemongrass", "3 tbsp", "very finely minced"], ["peanut oil", "3 tbsp"], ["sesame oil", "2 tbsp"], ["curry powder", "2 tbsp"], ["lime", "2", "juiced"], ["soy sauce", "2 tbsp"], ["hoisin sauce", "1 tbsp"]],
+    steps: ["Soak the noodles in boiling water until just tender, about 5 minutes. Drain and toss with the sesame oil.", "Stir the curry powder, lime juice, soy sauce and hoisin together.", "Heat the peanut oil in a wok over medium-high heat. Fry the tofu about 3 minutes until golden, then lift it out.", "Add the lemongrass, ginger and garlic and stir 30 seconds. Add the jalapeño, pepper, carrot and celery and stir-fry 4 to 5 minutes.", "Return the tofu, add the noodles and sauce, and toss until everything is coated and hot."],
+    n: [450, 10, 56, 21, 4, 6, 640],
+  },
+  {
+    t: "Turmeric Coconut Chicken, Rendang Style", d: "Chicken simmered with fresh turmeric and chiles until the coconut milk cooks down to a thick, golden sauce.", ...foodista("Indonesian Flavors: Chicken Rendang", "Feral Cooks", "RN3LZSFV/indonesian-flavors-chicken-rendang"),
+    cat: ["dinner"], aud: GROWN, cu: "global", sk: "easy",
+    prep: 15, cook: 60, act: 25, sv: 4, cost: 2.4, m: ["stovetop", "one_pot"], eq: ["wok", "knife_board"], fz: true, ma: true, kd: 4,
+    ing: [["chicken thighs", "1 3/4 lb", "boneless, cut in chunks"], ["coconut milk", "1 can"], ["fresh turmeric", "3 inch piece", "peeled"], ["thai chilies", "4", "fewer for less heat"], ["neutral oil", "1 tbsp"], ["salt", "1 tsp"]],
+    steps: ["Pound or blend the turmeric, chiles and salt with 1 tbsp water to a rough paste. Fresh turmeric stains, so mind your clothes.", "Fry the paste in the oil over medium-high heat for 2 minutes, until fragrant.", "Stir in the chicken, then the coconut milk. Bring to a bare simmer.", "Cook uncovered 45 minutes to 1 hour, stirring now and then, until the sauce is thick and clings to the chicken, which should be at least 165°F (74°C).", "Serve with rice."],
+    n: [480, 36, 7, 35, 2, 1, 760],
+  },
+  {
+    t: "Char Siu Roast Pork", d: "Hong Kong style roast pork strips, marinated, basted and glazed with honey until the edges char.", ...foodista("HK Style BBQ Pork", "yin", "ZK5BRNNG/hk-style-bbq-pork"),
+    cat: ["dinner"], aud: KIDS_UP, cu: "chinese", sk: "intermediate",
+    prep: 10, cook: 35, rest: 125, act: 20, sv: 3, cost: 2.9, m: ["roasted", "oven_baked"], eq: ["sheet_pan", "mixing_bowl"], fz: true, ma: true, kd: 4,
+    ing: [["pork shoulder", "1 lb", "cut in long 2-inch strips"], ["char siu sauce", "6 tbsp"], ["honey", "1 tbsp"]],
+    steps: ["Pat the pork dry and coat it all over in the char siu sauce. Cover and chill at least 2 hours, or overnight.", "Heat the oven to 450°F (230°C) and line a sheet pan with foil. Lay the pork on a rack over the pan and keep the marinade.", "Roast 10 minutes, turn and brush with marinade. Lower the oven to 400°F (200°C) and roast 15 to 20 minutes more, turning and brushing once. Throw away any marinade that's left.", "Brush with the honey and broil 2 to 4 minutes, watching closely, until the edges char. The center should read at least 145°F (63°C).", "Rest 5 minutes and slice thin. Serve with rice or noodles."],
+    n: [400, 28, 24, 21, 0, 21, 980],
+  },
+  {
+    t: "Pancit Canton", d: "Filipino stir-fried noodles with chicken, shiitake, snow peas and carrots.", ...foodista("Pancit Canton (Fried Noodles)", "Kiel", "2X7HGD38/pancit-canton-fried-noodles"),
+    cat: ["dinner"], aud: KIDS_UP, cu: "global", sk: "easy",
+    prep: 25, cook: 20, sv: 4, cost: 2.6, m: ["stovetop"], eq: ["wok", "knife_board"], kd: 3, occ: ["birthday"],
+    ing: [["lo mein noodles", "8 oz", "or dried pancit canton"], ["chicken legs", "2", "cooked, meat pulled off the bone"], ["shiitake mushrooms", "7", "sliced"], ["carrots", "4", "cut in thin strips"], ["snow peas", "8 oz", "sliced"], ["red onion", "2 small", "chopped"], ["garlic", "4 cloves", "chopped"], ["peanut oil", "1 tbsp"], ["low-sodium chicken broth", "3 cups"], ["soy sauce", "2 tbsp"], ["white pepper", "1/4 tsp"], ["scallions", "2", "sliced"], ["lemon", "1", "in wedges", true]],
+    steps: ["Heat the oil in a wok over medium-high heat. Cook the garlic and onion 1 minute.", "Add the mushrooms, carrots and snow peas and stir-fry 3 to 4 minutes. Stir in the chicken, soy sauce and white pepper, then scoop everything onto a plate.", "Bring the broth to a boil in the wok. Add the noodles and toss gently until they soften and drink up most of the broth, 4 to 6 minutes.", "Return the chicken and vegetables, toss until hot, and top with scallions. Squeeze over lemon if you like."],
+    n: [420, 28, 60, 8, 6, 10, 820],
+  },
+  {
+    t: "Watercress Soup with Red Dates & Goji", d: "A clear Chinese home soup of chicken, watercress, sweet red dates and goji berries.", ...foodista("Watercress Soup (Chinese)", "Lookytasty", "3L8MX5WS/watercress-soup-chinese"),
+    cat: ["soup_stew", "lunch"], aud: KIDS_UP, cu: "chinese", sk: "beginner",
+    prep: 10, cook: 85, act: 15, sv: 4, cost: 1.7, m: ["stovetop", "one_pot"], eq: ["stockpot"], kd: 3, diets: ["reduced_sodium"],
+    ing: [["bone-in chicken thighs", "2"], ["watercress", "1 bunch"], ["baby carrots", "1 cup", "chopped"], ["dried jujubes", "1/2 cup", "pitted"], ["goji berries", "1 tbsp"], ["salt", "1/2 tsp"]],
+    steps: ["Boil the chicken in a pot of water for 2 minutes, then drain and rinse. This keeps the soup clear.", "Bring 5 cups fresh water to a boil. Add the chicken, carrots and red dates, return to a boil, then simmer on low for 1 hour.", "Add the watercress and goji berries and simmer 20 minutes more.", "Pull the meat off the bones, return it to the pot and season with the salt."],
+    n: [190, 14, 15, 8, 2, 10, 380],
+  },
+  {
+    t: "Asam Pedas Sour & Spicy Fish", d: "Malaysian fish stew with a tamarind, turmeric, lemongrass and chile broth, plus tender okra.", ...foodista("Assam Fish (Garoupa)", "Melissa", "3LV6ZMVB/assam-fish-garoupa-asam-pedas-ikan-siakap"),
+    cat: ["dinner", "soup_stew"], aud: [AD, OL], cu: "global", sk: "intermediate",
+    prep: 20, cook: 30, sv: 6, cost: 3.6, m: ["stovetop", "one_pot"], eq: ["stockpot", "blender"], kd: 2,
+    ing: [["sea bass", "2 lb", "or grouper, in large pieces"], ["okra", "7", "halved"], ["garlic", "4 cloves"], ["lemongrass", "1 stalk", "tender part"], ["galangal", "1 1/2 inch piece"], ["ginger", "2 inch piece"], ["fresh turmeric", "2 inch piece"], ["fresno chilies", "2"], ["sambal oelek", "3 tbsp"], ["shrimp paste", "1 tsp"], ["tamarind paste", "2 tbsp"], ["fenugreek", "1 tsp"], ["neutral oil", "3 tbsp"], ["sugar", "1 tsp"], ["salt", "1/2 tsp"]],
+    steps: ["Blend the garlic, lemongrass, galangal, ginger, turmeric and fresh chiles to a paste with a splash of water.", "Fry the paste in the oil over medium heat for 5 minutes, until it smells sweet and the oil separates.", "Stir in the sambal, shrimp paste, tamarind and 4 cups water. Bring to a boil and simmer 10 minutes.", "Slip in the fish and fenugreek and simmer gently 5 to 8 minutes. Add the okra and cook 3 minutes more, until the fish flakes and reaches 145°F (63°C).", "Taste, then balance with the sugar and salt. Serve with rice."],
+    n: [250, 30, 9, 10, 2, 5, 640],
+  },
+  {
+    t: "Spicy Coconut Soup with Bok Choy & Mushrooms", d: "Shiitakes and baby bok choy in a light turmeric coconut broth, ready in half an hour.", ...foodista("Spicy Coconut Soup with Bok Choy and Mushrooms", "Coco Treasure", "RMVXPFNJ/spicy-coconut-soup-with-bok-choy-and-mushrooms"),
+    cat: ["soup_stew", "lunch"], aud: GROWN, cu: "thai", sk: "beginner",
+    prep: 10, cook: 15, sv: 2, cost: 2.8, m: ["stovetop", "one_pot"], eq: ["saucepan", "knife_board"], kd: 2, diets: ["flexitarian"],
+    ing: [["shiitake mushrooms", "10 oz", "thinly sliced"], ["bok choy, baby", "5 heads", "thinly sliced"], ["coconut oil", "1 tbsp"], ["ginger", "1 tbsp", "minced, divided"], ["turmeric", "1/2 tsp"], ["paprika", "1 tsp"], ["chili flakes", "1/2 tsp"], ["vegetable stock", "2 1/2 cups"], ["coconut milk", "1/2 cup"], ["salt", "1/2 tsp"]],
+    steps: ["Warm the coconut oil in a pot over medium heat and cook half the ginger 30 seconds.", "Add the mushrooms and cook until they soften and brown a little, 5 minutes. Stir in the turmeric, paprika and chili flakes.", "Pour in the stock, bring to a boil and add the rest of the ginger.", "Turn the heat low, stir in the coconut milk and heat through. Season with the salt.", "Off the heat, stir in the bok choy and let it wilt for a minute."],
+    n: [270, 8, 17, 20, 6, 7, 1080],
+  },
+  {
+    t: "Korean-Style Grilled Short Ribs", d: "Beef short ribs soaked in soy, garlic, ginger and toasted sesame, then grilled until crisp at the edges.", ...foodista("Korean Barbequed Short Ribs", "Sheri Wetherell", "ZLGBVZHG/korean-barbequed-short-ribs"),
+    cat: ["dinner", "special_occasion"], aud: GROWN, cu: "korean", sk: "easy",
+    prep: 20, cook: 20, rest: 240, act: 35, sv: 6, cost: 6.5, m: ["grilled"], eq: ["mixing_bowl", "skillet"], ma: true, kd: 3, sea: ["summer"], occ: ["game_day"],
+    ing: [["beef short ribs", "5 lb", "cut across the bone, or in 2-inch pieces"], ["low-sodium soy sauce", "1 cup"], ["brown sugar", "3 tbsp"], ["mirin", "2 tbsp"], ["garlic", "4 cloves", "crushed"], ["ginger", "2 tsp", "minced"], ["gochugaru", "2 tbsp"], ["sesame seeds", "1 tbsp"]],
+    steps: ["Toast the sesame seeds in a dry pan until golden, then crush them.", "Stir the seeds with everything except the ribs until the sugar dissolves.", "Put the ribs in a bag or dish, pour over the marinade and chill at least 4 hours, turning once.", "Heat a grill to medium-high. Shake off the marinade and throw it away.", "Grill 15 to 20 minutes, turning, until browned and crisp and at least 145°F (63°C) inside. Thin cross-cut ribs need only 3 to 4 minutes a side."],
+    n: [560, 44, 8, 38, 1, 6, 780],
+  },
+  // ------------------------------------------------------------------ Europe
+  {
+    t: "Chicken Paprikash with Nokedli", d: "Hungarian chicken in a smooth paprika and sour cream sauce over little pan-crisped dumplings.", ...foodista("Healthy Chicken Paprikas and Nokedli", "Eva Taylor", "ZKDQKWRH/healthy-chicken-paprikas-and-nokedli"),
+    cat: ["dinner"], aud: FAMILY, cu: "global", sk: "advanced",
+    prep: 30, cook: 45, sv: 6, cost: 2.7, m: ["stovetop"], eq: ["skillet", "stockpot", "blender", "mixing_bowl"], kd: 3, sea: ["autumn", "winter"],
+    ing: [["chicken breast", "2 1/4 lb", "cut in chunks"], ["sweet onion", "1 large", "finely chopped"], ["olive oil", "3 tsp", "divided"], ["low-sodium chicken broth", "1/2 cup"], ["tomatoes", "1 cup", "chopped"], ["paprika", "2 tbsp", "sweet Hungarian"], ["green bell pepper", "1", "thinly sliced"], ["sour cream", "1/2 cup", "low-fat"], ["flour", "2 cups", "plus 1 tsp for the sauce"], ["eggs", "1"], ["egg whites", "1/2 cup"], ["butter", "2 tbsp"], ["salt", "1 tsp"], ["black pepper", "1/2 tsp"]],
+    steps: ["Soften the onion in 1 tsp oil. Add the broth and tomatoes, cook 5 minutes, then take off the heat and stir in the paprika. Blend smooth.", "Brown the chicken in 1 tsp oil. Pour over the sauce, add the salt and pepper and simmer about 12 minutes, until the chicken reaches 165°F (74°C). Add the green pepper for the last 3 minutes.", "For the nokedli, beat the egg, egg whites, 2 cups flour and enough water (about 1/2 cup) to make a thick, sticky batter.", "Push the batter through a wide-holed colander or spaetzle maker into boiling water. When the dumplings float, give them 1 more minute, then drain.", "Fry the dumplings in the butter and the last tsp of oil until golden in spots.", "Stir 1 tsp flour into the sour cream, mix it into the sauce and warm through without boiling. Serve over the nokedli."],
+    n: [480, 47, 41, 13, 3, 5, 600],
+  },
+  {
+    t: "Carrot & Bacon Stoemp", d: "A rustic Belgian mash of potatoes, carrots and golden onion, folded with crisp smoked bacon.", ...foodista("Purple Carrot Stoemp With Onion & Smoked Bacon", "Sophie32", "2WFLS4S7/purple-carrot-stoemp-with-onion-smoked-bacon"),
+    cat: ["dinner", "side"], aud: FAMILY, cu: "global", sk: "beginner",
+    prep: 15, cook: 30, sv: 4, cost: 1.8, m: ["boiled", "stovetop"], eq: ["stockpot", "skillet"], kd: 3, sea: ["autumn", "winter"],
+    ing: [["potatoes", "1 2/3 lb", "peeled and quartered"], ["rainbow carrots", "1 lb", "sliced, purple if you find them"], ["bacon", "7 oz", "smoked, cut in 1-inch pieces"], ["white onion", "1 large", "cut in wedges"], ["bay leaves", "4"], ["butter", "2 tbsp"], ["black pepper", "1/2 tsp"], ["sea salt", "1/4 tsp"]],
+    steps: ["Boil the potatoes until tender, about 20 minutes. Drain and keep warm.", "Meanwhile boil the carrots with the bay leaves 10 to 15 minutes, until just tender. Drain and throw out the bay leaves.", "Cook the bacon in a hot pan until crisp, then drain on paper towels.", "Melt the butter in a clean pan and fry the onion until golden. Add the pepper.", "Mash the potatoes with the onion and salt, then fold in the bacon and carrots."],
+    n: [430, 13, 49, 21, 7, 9, 640],
+  },
+  {
+    t: "Soupe au Pistou", d: "Provençal vegetable and white bean soup with a spoonful of garlicky basil paste stirred in at the table.", ...foodista("Pistou Soup", "Rosemary Mullally", "W2YXPTY8/pistou-soup"),
+    cat: ["soup_stew", "lunch", "dinner"], aud: FAMILY, cu: "french", sk: "easy",
+    prep: 20, cook: 25, sv: 4, cost: 1.8, m: ["stovetop", "one_pot"], eq: ["stockpot", "knife_board", "food_processor"], kd: 4, sea: ["summer"], diets: ["mediterranean", "flexitarian"],
+    ing: [["onion", "1", "finely chopped"], ["garlic", "3 cloves", "divided"], ["leeks", "2", "sliced"], ["carrots", "2", "sliced"], ["potatoes", "2", "diced"], ["zucchini", "1", "diced"], ["green beans", "2 oz", "cut short"], ["cannellini beans", "1 can", "drained and rinsed"], ["diced tomatoes", "1 can"], ["vegetable stock", "2 1/2 cups"], ["spinach", "1 handful", "", true], ["basil", "1 bunch"], ["olive oil", "1/4 cup", "divided"], ["salt", "1/4 tsp"]],
+    steps: ["Soften the onion and 1 chopped garlic clove in 1 tbsp oil. Add the tomatoes, leeks, carrots, potatoes and stock and simmer about 15 minutes, until the potatoes are nearly done.", "Meanwhile crush the other 2 garlic cloves with the salt, then pound or blend in the basil and enough of the oil to make a loose paste. That's the pistou.", "Add the white beans, zucchini, green beans and spinach to the pot and cook 3 to 5 minutes.", "Ladle into bowls and top each with a spoonful of pistou."],
+    n: [370, 11, 53, 14, 11, 11, 780],
+  },
+  {
+    t: "Walnut Guglhupf", d: "A light Austrian ring cake with ground walnuts and cinnamon.", ...foodista("Guglhupf - A Typical Austrian Cake", "Ispahan", "W38MXW84/guglhupf-a-typical-austrian-cake"),
+    cat: ["dessert", "baking_bread"], aud: KIDS_UP, cu: "global", sk: "easy",
+    prep: 20, cook: 35, rest: 10, sv: 12, cost: 0.6, m: ["oven_baked"], eq: ["mixing_bowl", "hand_mixer", "cake_pan"], fz: true, ma: true, kd: 4, occ: ["birthday"],
+    ing: [["eggs", "4", "separated"], ["sugar", "1 1/4 cups"], ["walnuts", "1 1/4 cups", "finely ground"], ["flour", "1 cup"], ["vanilla extract", "2 tsp"], ["baking powder", "1 1/2 tsp"], ["cinnamon", "1/2 tsp"], ["sunflower oil", "1/2 cup"], ["butter", "1 tbsp", "for the pan"]],
+    steps: ["Heat the oven to 350°F (180°C). Butter and flour a bundt or guglhupf pan, getting into every ridge.", "Beat the egg yolks and sugar until thick and pale. Beat in the oil, 1/2 cup water and the vanilla.", "Stir in the walnuts, flour, baking powder and cinnamon.", "Whip the egg whites to stiff peaks and fold them in gently.", "Bake about 35 minutes, until a skewer comes out clean. Cool 10 minutes in the pan before turning out."],
+    n: [310, 5, 31, 19, 1, 21, 90],
+  },
+  {
+    t: "Lemon Posset", d: "Three ingredients: cream, sugar and lemon set into a silky pudding with no eggs or gelatin.", ...foodista("Lemon Posset", "Hayley Edwards", "3MRL5THT/lemon-posset"),
+    cat: ["dessert"], aud: KIDS_UP, cu: "british", sk: "beginner",
+    prep: 5, cook: 10, rest: 200, act: 15, sv: 6, cost: 1.1, m: ["stovetop"], eq: ["saucepan", "whisk"], ma: true, kd: 3, occ: ["date_night"],
+    ing: [["heavy cream", "2 1/2 cups"], ["sugar", "2/3 cup"], ["lemon", "2 large", "zest and juice"]],
+    steps: ["Stir the cream and sugar in a large pan over medium heat until the sugar dissolves and it comes to a boil.", "Boil 3 to 5 minutes, stirring and watching that it doesn't rise over the pan, until it coats a spoon.", "Take off the heat and cool about 10 minutes, then whisk in the lemon juice and zest.", "Pour into 6 small glasses and chill at least 3 hours, until set. Finish with a little extra zest."],
+    n: [430, 3, 27, 36, 0, 26, 30],
+  },
+  {
+    t: "British Treacle Tart", d: "A crisp sweet crust with a sticky golden syrup, lemon and breadcrumb filling.", ...foodista("British Treacle Tart", "Leah Rodrigues", "3LH62BBP/british-treacle-tart"),
+    cat: ["dessert", "baking_bread"], aud: KIDS_UP, cu: "british", sk: "intermediate",
+    prep: 30, cook: 50, rest: 120, act: 40, sv: 8, cost: 1.1, m: ["oven_baked"], eq: ["mixing_bowl", "rolling_pin", "cake_pan"], ma: true, kd: 3,
+    ing: [["flour", "1 3/4 cups"], ["powdered sugar", "1/4 cup"], ["salt", "1/2 tsp"], ["unsalted butter", "10 tbsp", "cold, cubed"], ["eggs", "5", "1 for the dough, 4 for the filling"], ["golden syrup", "3/4 cup plus 2 tbsp"], ["molasses", "1 tbsp"], ["lemon", "1", "zest and juice"], ["bread", "1 slice", "made into fresh crumbs"], ["creme fraiche", "for serving", "", true]],
+    steps: ["Rub the butter into the flour, powdered sugar and salt. Mix in 1 beaten egg to form a dough, then wrap and chill 1 hour.", "Roll to a 13-inch circle, line an 11-inch tart pan and chill 1 hour more.", "Heat the oven to 325°F (165°C). Prick the crust, line it with parchment and weights and bake about 25 minutes, until pale gold. Lift out the weights.", "Raise the oven to 350°F (175°C). Mix the golden syrup, molasses, lemon juice and zest, beat in 4 eggs and stir in the crumbs.", "Pour into the crust and bake 20 to 25 minutes, until golden and set. Cover the edge with foil if it darkens. Serve warm."],
+    n: [430, 7, 59, 18, 1, 32, 230],
+  },
+  {
+    t: "Scottish Oat Bannock", d: "A quick oat and whole wheat round, baked like a big scone and cut in wedges.", ...foodista("Scottish Bannock", "Helen Pitlick", "RP238WSG/scottish-bannock"),
+    cat: ["breakfast", "baking_bread", "snack"], aud: FAMILY, cu: "british", sk: "beginner",
+    prep: 10, cook: 25, sv: 8, cost: 0.3, m: ["oven_baked"], eq: ["mixing_bowl", "cake_pan"], fz: true, kd: 2,
+    ing: [["whole wheat flour", "1 cup"], ["flour", "1/2 cup"], ["rolled oats", "1/2 cup"], ["sugar", "2 tbsp"], ["baking powder", "2 tsp"], ["salt", "1/2 tsp"], ["butter", "2 tbsp", "melted"], ["raisins", "1/3 cup", "", true]],
+    steps: ["Heat the oven to 400°F (200°C) and grease a pie plate or cake pan.", "Stir the flours, oats, sugar, baking powder and salt together. Mix in the butter, raisins and 3/4 cup water to make a sticky dough, adding a splash more water if it looks dry.", "Pat it into the pan with floured hands.", "Bake 20 to 25 minutes, until browned and a skewer comes out clean. Cut in wedges and serve warm with butter or jam."],
+    n: [170, 4, 31, 4, 3, 7, 270],
+  },
+  {
+    t: "Baked Kohlrabi Stuffed Two Ways", d: "Tender kohlrabi cups, half filled with bacon mash and half with tomato and goat cheese.", ...foodista("Stuffed Kohlrabi, Two Ways", "Adina Beck", "RP7MDM55/stuffed-kohlrabi-two-ways"),
+    cat: ["dinner", "side"], aud: GROWN, cu: "global", sk: "intermediate",
+    prep: 30, cook: 60, sv: 4, cost: 2.8, m: ["boiled", "oven_baked"], eq: ["stockpot", "baking_dish", "skillet"], ma: true, kd: 3, sea: ["spring", "autumn"],
+    ing: [["kohlrabi", "4 medium", "peeled and halved"], ["vegetable stock", "8 cups"], ["potatoes", "9 oz", "peeled"], ["bacon", "2 oz", "chopped"], ["parmesan", "3 tbsp", "grated, divided"], ["scallions", "5 tbsp", "finely chopped, divided"], ["chives", "1 tbsp", "chopped"], ["eggs", "1", "yolk only"], ["cherry tomatoes", "1 cup", "seeded and chopped"], ["goat cheese", "2 tbsp"], ["creme fraiche", "2 tbsp"], ["black pepper", "1/2 tsp"]],
+    steps: ["Simmer the kohlrabi halves in the stock 20 to 30 minutes, until tender but still firm. Cool, then hollow out each half. Save the insides for soup.", "Boil the potatoes until soft, drain and mash. Heat the oven to 390°F (200°C).", "Crisp the bacon. Mix it into the mash with 2 tbsp scallions, 1 tbsp parmesan, the chives, egg yolk and half the pepper.", "Mix the tomatoes with the rest of the scallions, the goat cheese, crème fraîche and remaining pepper.", "Fill half the cups with each stuffing, sprinkle with the rest of the parmesan and bake about 30 minutes, until golden and hot through."],
+    n: [280, 13, 29, 13, 8, 9, 720],
+  },
+  {
+    t: "Polenta Taragna", d: "Lombardy's cornmeal and buckwheat polenta, stirred with melting cheese and sage-garlic butter.", ...foodista("Polenta Taragna", "Paolo Castagna", "W3TGK6F8/polenta-taragna"),
+    cat: ["dinner", "side"], aud: GROWN, cu: "italian", sk: "easy",
+    prep: 10, cook: 60, sv: 8, cost: 1.9, m: ["stovetop", "one_pot"], eq: ["dutch_oven", "whisk", "saucepan"], kd: 3, sea: ["winter"],
+    ing: [["cornmeal", "2 1/3 cups", "coarse yellow"], ["buckwheat flour", "2 3/4 cups"], ["fontina", "9 oz", "cubed"], ["butter", "3/4 cup"], ["sage", "10 leaves"], ["garlic", "2 cloves", "crushed"], ["salt", "2 tsp"]],
+    steps: ["Bring 8 1/2 cups water and the salt to a boil in a heavy pot. Whisk in the cornmeal and buckwheat flour in a slow stream so no lumps form.", "Turn the heat low and cook about 45 minutes, stirring often with a wooden spoon, until thick and no longer gritty.", "Add the cheese and stir over low heat until fully melted, 5 to 10 minutes.", "Warm the butter gently with the sage and garlic until it foams. Take out the garlic, stir the butter into the polenta and serve right away."],
+    n: [600, 17, 62, 31, 7, 2, 980],
+  },
+  {
+    t: "Cavatelli with Rainbow Chard", d: "Fresh pasta in a light, brothy garlic and tomato sauce with plenty of tender chard.", ...foodista("Cavatelli With Red and Green Chard", "Italy in the City", "ZK6SYPNH/cavatelli-with-red-and-green-chard"),
+    cat: ["dinner"], aud: FAMILY, cu: "italian", sk: "easy",
+    prep: 15, cook: 25, sv: 4, cost: 2.2, m: ["stovetop"], eq: ["stockpot", "skillet"], kd: 2, sea: ["summer", "autumn"], diets: ["mediterranean"],
+    ing: [["fresh pasta", "13 oz", "cavatelli"], ["swiss chard", "1 large bunch", "cut in 1/2-inch strips"], ["roma tomatoes", "3", "peeled, seeded and crushed"], ["garlic", "2 cloves", "thinly sliced"], ["olive oil", "3 tbsp"], ["low-sodium chicken broth", "1/2 cup"], ["salt", "3/4 tsp"], ["black pepper", "1/4 tsp"]],
+    steps: ["Bring a large pot of salted water to a boil. Cook the chard 4 minutes, then lift it out. Keep the water boiling.", "Warm the garlic in the oil until pale gold. Add the tomatoes and broth, cover and simmer 5 minutes.", "Stir in the chard and salt and cook 4 to 5 minutes.", "Boil the cavatelli until they float and are tender, then scoop them into the chard pan with 1/2 cup of the pasta water.", "Toss 2 to 3 minutes until the sauce is thin and glossy. Finish with the pepper."],
+    n: [400, 13, 58, 13, 5, 4, 720],
+  },
+  {
+    t: "Grape & Rosemary Focaccia", d: "An airy no-knead focaccia baked with halved grapes and fresh rosemary.", ...foodista("Grape and Rosemary Focaccia", "Sarah Alcone", "W354TMSD/grape-and-rosemary-focaccia"),
+    cat: ["baking_bread", "appetizer", "side"], aud: KIDS_UP, cu: "italian", sk: "intermediate",
+    prep: 25, cook: 28, rest: 400, act: 35, sv: 12, cost: 0.5, m: ["oven_baked"], eq: ["mixing_bowl", "sheet_pan"], fz: true, ma: true, kd: 2, sea: ["autumn"],
+    ing: [["flour", "4 1/2 cups"], ["instant yeast", "2 tsp"], ["salt", "2 tsp"], ["olive oil", "1/2 cup plus 2 tbsp", "divided"], ["red grapes", "20", "halved"], ["rosemary", "2 sprigs"], ["flaky sea salt", "1/2 tsp", "", true]],
+    steps: ["Mix the flour, yeast and salt. Stir in 2 cups room-temperature water and 6 tbsp oil until you have a wet, shaggy dough.", "Cover and let rise about 6 hours, folding the dough over itself with damp hands every hour or so. Or refrigerate it overnight.", "Oil a rimmed 11 x 17 inch sheet pan with 2 tbsp oil. Tip in the dough, drizzle with the last 2 tbsp and press it out. Rest 10 minutes and press again to fill the pan.", "Push in the grapes, cut side up, and scatter over the rosemary and flaky salt. Let rise 30 minutes while the oven heats to 475°F (245°C).", "Bake 22 to 28 minutes, until crisp and deep golden."],
+    n: [280, 5, 38, 12, 2, 2, 390],
+  },
+  {
+    t: "Pea & Smoked Ham Stew", d: "Sweet peas, potatoes and smoked ham in a light tomato broth, in one pot and 30 minutes.", ...foodista("Peas Stew", "Easy cook (Laka kuharica)", "GKHNLDCS/Peas%2Bstew"),
+    cat: ["dinner", "soup_stew"], aud: FAMILY, cu: "global", sk: "beginner",
+    prep: 10, cook: 25, sv: 4, cost: 2.3, m: ["stovetop", "one_pot"], eq: ["stockpot", "knife_board"], fz: true, ma: true, kd: 3,
+    ing: [["ham", "10 oz", "smoked, cubed"], ["olive oil", "2 tbsp"], ["onion", "1", "chopped"], ["peas", "14 oz", "fresh or frozen"], ["tomato passata", "2 cups"], ["potatoes", "14 oz", "peeled and cubed"], ["sugar", "1 tbsp"], ["black pepper", "1/4 tsp"]],
+    steps: ["Fry the ham in the oil about 5 minutes, stirring. Add the onion and cook 2 minutes more.", "Stir in the peas, passata, pepper and 2 cups water.", "Add the potatoes and sugar, cover and bring to a boil. Lower the heat and cook about 15 minutes, until the potatoes are soft. Taste before salting, since the ham is salty."],
+    n: [380, 23, 47, 12, 9, 17, 960],
+  },
+  {
+    t: "Pork Chops with Simmered Garlic Cream", d: "Seared bone-in chops with a mellow sauce of garlic cloves simmered soft in cream.", ...foodista("Pork Chops with Garlic Cream", "Giangi Townsend", "MMSZLRHM/pork-chops-with-garlic-cream"),
+    cat: ["dinner", "special_occasion"], aud: GROWN, cu: "french", sk: "intermediate",
+    prep: 15, cook: 65, sv: 4, cost: 4.2, m: ["stovetop", "oven_baked"], eq: ["saucepan", "skillet", "blender"], kd: 3, occ: ["date_night"],
+    ing: [["pork chops", "4", "bone-in, 1 inch thick"], ["garlic", "12 large cloves", "peeled"], ["unsalted butter", "1 1/2 tbsp"], ["shallots", "1 1/2 tbsp", "finely chopped"], ["white wine", "1/3 cup", "dry"], ["fresh thyme", "2 sprigs"], ["heavy cream", "1 cup"], ["buttermilk", "1/3 cup"], ["vegetable oil", "2 tbsp"], ["salt", "3/4 tsp"], ["black pepper", "1/2 tsp"]],
+    steps: ["Soften the shallots in the butter over medium-low heat, about 5 minutes. Add the wine and 1 thyme sprig and simmer until only about 2 tbsp is left.", "Stir in the cream, buttermilk and garlic. Simmer very gently 40 minutes, stirring now and then, until the garlic is soft.", "Take out the thyme, blend the sauce smooth and keep it warm.", "Heat the oven to 375°F (190°C). Season the chops and sear in the hot oil 2 minutes a side.", "Finish in the oven 5 to 8 minutes, until 145°F (63°C) inside. Rest 3 minutes, spoon over the sauce and top with thyme leaves."],
+    n: [600, 38, 8, 46, 0, 4, 580],
+  },
+  // ------------------------------------------------------------------ Turkey and the Caucasus
+  {
+    t: "Turkish Meatball Soup with Yogurt & Lemon", d: "Marble-size meatballs, carrots, potato and peas in a tangy yogurt broth (ekşili köfte).", ...foodista("Ekşili misket köfte", "ozguluntarifleri", "2XR47KNR/ek-ili-misket-k-fte"),
+    cat: ["soup_stew", "dinner"], aud: FAMILY, cu: "middle_eastern", sk: "intermediate",
+    prep: 25, cook: 30, sv: 4, cost: 2.1, m: ["stovetop", "one_pot"], eq: ["stockpot", "mixing_bowl", "whisk"], kd: 3, sea: ["winter"],
+    ing: [["ground beef", "10 oz"], ["rice", "1 tbsp"], ["onion", "1", "grated"], ["flour", "2 tbsp", "for rolling"], ["low-sodium chicken broth", "6 cups"], ["carrots", "2", "sliced"], ["potatoes", "1", "diced"], ["canned peas", "1 cup", "drained"], ["plain yogurt", "3 tbsp"], ["eggs", "1", "yolk only"], ["lemon", "1/2", "juiced"], ["black pepper", "1 tsp"], ["salt", "1 tsp"]],
+    steps: ["Knead the beef, rice, onion, pepper and salt together. Roll into marble-size balls and dust them with the flour.", "Bring the broth to a boil. Add the meatballs and carrots and simmer 10 minutes, then add the potato and cook 10 minutes more, until the meatballs are 160°F (71°C) and the rice inside is soft.", "Stir in the peas.", "Whisk the yogurt, egg yolk and lemon juice. Slowly whisk in a ladle of hot broth, then stir it all back into the pot.", "Heat gently 5 minutes without boiling hard, and serve hot."],
+    n: [330, 22, 27, 15, 4, 6, 860],
+  },
+  {
+    t: "Adzhika Herb & Pepper Relish", d: "Georgian relish of hot peppers, garlic, dill and cilantro. A spoonful wakes up eggs, meat or beans.", ...foodista("Adzhika", "Barnaby Dorfman", "JZ6SJ4R5/adzhika"),
+    cat: ["sauce_condiment"], aud: [AD, OL], cu: "global", sk: "beginner",
+    prep: 20, cook: 0, rest: 480, act: 20, sv: 40, cost: 0.2, m: ["no_cook"], eq: ["food_processor", "jar"], ma: true, kd: 7, st: "Keep refrigerated and use within a week. This version isn't tested for canning.",
+    ing: [["garlic", "8 cloves"], ["celery", "1 large stalk", "with leaves"], ["fresno chilies", "8 oz", "with seeds for full heat"], ["red bell pepper", "1 large", "cored"], ["dill", "2 cups", "coarsely chopped"], ["cilantro", "1 1/2 cups", "coarsely chopped"], ["red wine vinegar", "1/3 cup"], ["salt", "1 tsp"]],
+    steps: ["Wear gloves for the hot peppers. Pulse the garlic in a food processor until finely chopped.", "Add the celery, hot peppers and bell pepper and pulse until coarse.", "Add the dill and cilantro and pulse again, leaving some texture. Stir in the vinegar and salt.", "Cover and refrigerate overnight before using. It tastes best after 3 days. Serve 2 tbsp at a time."],
+    n: [6, 0, 1, 0, 0, 1, 60],
+  },
+  // ------------------------------------------------------------------ Americas and the Pacific
+  {
+    t: "Puerto Rican Sofrito", d: "The green cooking base for beans, rice and stews. Freeze it in cubes and you're always halfway to dinner.", ...foodista("Authentic Old World Puerto Rican Sofrito", "The Posh Latin Cook", "W3D32PHB/authentic-old-world-puerto-rican-sofrito"),
+    cat: ["sauce_condiment", "batch_freezer"], aud: KIDS_UP, cu: "caribbean", sk: "beginner",
+    prep: 20, cook: 25, sv: 24, cost: 0.4, m: ["roasted", "oven_baked"], eq: ["sheet_pan", "food_processor"], fz: true, ma: true, kd: 4, st: "Refrigerate up to 4 days, or freeze in an ice cube tray up to 3 months.",
+    ing: [["red bell pepper", "1 large"], ["yellow onion", "1 large", "peeled and quartered"], ["mini sweet peppers", "14", "or ají dulce if you can find them"], ["garlic", "1 head"], ["green olives", "1/4 cup", "pitted, with capers if you like"], ["olive oil", "1/2 cup"], ["culantro", "20 leaves", "or more cilantro"], ["cilantro", "1 bunch"], ["black pepper", "1 tbsp"], ["dried oregano", "1 tbsp"], ["ground coriander", "1 tsp"], ["lime", "1/2", "juiced"]],
+    steps: ["Heat the oven to 425°F (220°C). Roast the bell pepper, onion, sweet peppers and garlic head about 25 minutes, until soft and charred in spots. Cool.", "Seed the peppers and squeeze the garlic out of its skin.", "Blend everything about 1 minute, until even but not completely smooth.", "Use 2 tbsp to start a pot of beans, rice or stew. Freeze the rest the same day in an ice cube tray, then move the cubes to a freezer bag."],
+    n: [55, 0, 3, 5, 1, 1, 40],
+  },
+  {
+    t: "Haitian Sauce Ti-Malice", d: "A bright, very hot onion, shallot and lime sauce for griot, fritters or grilled meat.", ...foodista("Haitian Sauce Ti-Malice", "Batya", "ZLJK5LLV/haitian-sauce-ti-malice"),
+    cat: ["sauce_condiment"], aud: [AD, OL], cu: "caribbean", sk: "beginner",
+    prep: 15, cook: 5, rest: 90, act: 20, sv: 16, cost: 0.3, m: ["stovetop"], eq: ["saucepan", "knife_board"], ma: true, kd: 5,
+    ing: [["onion", "1 cup", "finely chopped"], ["shallots", "1/2 cup", "finely chopped"], ["lime", "4", "juiced"], ["olive oil", "1/4 cup"], ["scotch bonnet peppers", "2 tsp", "finely chopped"], ["garlic", "2 cloves", "finely chopped"], ["salt", "1/2 tsp"], ["black pepper", "1/4 tsp"]],
+    steps: ["Stir the onion, shallots and lime juice together and leave 1 hour.", "Wear gloves to chop the hot pepper. Tip the onion mixture into a small saucepan with everything else and bring to a boil.", "Take it straight off the heat, stir and cool. Serve cold, 2 tbsp at a time."],
+    n: [40, 0, 3, 3, 0, 1, 75],
+  },
+  {
+    t: "New Mexico Red Chile Sauce", d: "Dried red chiles, garlic and oregano blended and simmered into the sauce for enchiladas and eggs.", ...foodista("New Mexico Red Chile Sauce", "Zora", "JZN87LD6/new-mexico-red-chile-sauce"),
+    cat: ["sauce_condiment", "batch_freezer"], aud: GROWN, cu: "mexican", sk: "beginner",
+    prep: 10, cook: 20, rest: 20, sv: 8, cost: 0.4, m: ["stovetop"], eq: ["saucepan", "blender"], fz: true, ma: true, kd: 5,
+    ing: [["dried guajillo chiles", "8", "or dried New Mexico red chiles, stemmed and seeded"], ["garlic", "1 clove"], ["dried oregano", "1/2 tsp"], ["salt", "1/2 tsp"]],
+    steps: ["Rinse the chiles, cover with 2 cups hot water and soak about 20 minutes, until soft.", "Blend the chiles and their water with the garlic until very smooth. Strain if you want it silky.", "Pour into a saucepan, stir in the oregano and salt and simmer gently about 20 minutes. Use 1/4 cup per serving and freeze what's left."],
+    n: [25, 1, 5, 1, 2, 2, 150],
+  },
+  {
+    t: "Sopa de Fideos", d: "Toasted thin noodles in a blended tomato broth, with chicken if you want it heartier.", ...foodista("Sopa de Fideos con Pollo", "travelingbyfood", "RP5TQJST/sopa-de-fideos-con-pollo"),
+    cat: ["soup_stew", "lunch", "dinner"], aud: FAMILY, cu: "mexican", sk: "beginner",
+    prep: 10, cook: 35, sv: 4, cost: 1.9, m: ["stovetop"], eq: ["stockpot", "skillet", "blender"], kd: 3,
+    ing: [["angel hair pasta", "7 oz", "broken in 1-inch pieces, or fideo"], ["tomatoes", "2"], ["onion", "1 small"], ["vegetable oil", "3 tbsp"], ["low-sodium chicken broth", "8 cups"], ["chicken breast", "2", "", true], ["salt", "3/4 tsp"], ["black pepper", "1/4 tsp"], ["lime", "1", "in wedges", true]],
+    steps: ["If you're using chicken, simmer it in 3 cups of the broth 12 to 15 minutes, turning once, until it reaches 165°F (74°C). Shred it and keep the broth.", "Toast the noodles in the oil over medium-low heat, stirring, until light brown.", "Blend the tomatoes and onion with the salt and pepper.", "Put the tomato purée, noodles and all the broth in a large pot. Bring to a boil, cover and cook over medium heat 8 to 10 minutes, until the noodles are tender.", "Add the chicken, heat 1 minute and serve with lime."],
+    n: [440, 32, 44, 15, 3, 4, 640],
+  },
+  {
+    t: "Cotija Potato Cakes with Serrano Tomato Sauce", d: "Crisp Mexican potato and cheese cakes under a warm, spicy tomato sauce.", ...foodista("Potato Cakes With Spicy Tomato Sauce", "Claudia Yuskoff", "RMYCK5FL/potato-cakes-with-spicy-tomato-sauce"),
+    cat: ["dinner", "lunch"], aud: GROWN, cu: "mexican", sk: "intermediate",
+    prep: 20, cook: 35, sv: 4, cost: 1.7, m: ["stovetop"], eq: ["stockpot", "skillet", "blender", "mixing_bowl"], kd: 2, diets: ["flexitarian"],
+    ing: [["russet potatoes", "2 large", "peeled and chopped"], ["cotija", "1 cup", "crumbled"], ["eggs", "3", "beaten"], ["tomatoes", "4", "ripe"], ["serrano peppers", "1 to 2", "stemmed"], ["garlic", "1 clove"], ["salt", "1/2 tsp"], ["black pepper", "1/4 tsp"], ["vegetable oil", "1/4 cup", "for frying"], ["corn tortillas", "8", "for serving"]],
+    steps: ["Boil the potatoes until tender but not soggy. Drain very well.", "Mash with the cotija, then mix in the eggs and pepper. If the mix is loose, chill it 15 minutes.", "Simmer the tomatoes and serranos in water 10 minutes. Blend with the garlic, salt and a spoonful of the cooking water until smooth.", "Shape the potato into 8 cakes about 2 inches wide. Fry in the oil over medium-high heat 3 to 4 minutes a side, until golden and set all the way through.", "Spoon the warm sauce over the cakes and serve with tortillas."],
+    n: [560, 18, 62, 28, 8, 6, 760],
+  },
+  {
+    t: "Shrimp & Spinach Grits with Sun-Dried Tomato Pesto", d: "Southern cheese grits meet Provence: herbes de Provence, spinach and basil pesto shrimp.", ...foodista("A Southern Belle Visits Provence (Shrimp & Grits Provencal Style)", "KC Quaretti-Lee", "ZLPFJ6F6/a-southern-belle-visits-provence-shrimp-grits-provencal-style"),
+    cat: ["dinner"], aud: GROWN, cu: "american", sk: "intermediate",
+    prep: 20, cook: 25, sv: 4, cost: 4.4, m: ["stovetop"], eq: ["saucepan", "skillet", "food_processor"], kd: 2,
+    ing: [["grits", "1 1/3 cups", "quick-cooking, not instant"], ["herbes de provence", "1 tbsp"], ["onion powder", "1 tsp"], ["salt", "1 tsp", "divided"], ["shredded mozzarella", "1 cup"], ["spinach", "10 oz"], ["sweet onion", "1", "finely chopped"], ["olive oil", "3 tbsp", "divided"], ["shrimp", "1 lb", "peeled and deveined"], ["butter", "4 tbsp", "divided"], ["basil", "12 large leaves"], ["sun-dried tomatoes", "2", "packed in oil"], ["garlic", "1 clove"], ["lemon", "1/2"]],
+    steps: ["Boil 5 1/3 cups water with 3/4 tsp salt. Whisk in the grits, herbes de Provence and onion powder and simmer 15 minutes, stirring often.", "Soften the onion in 2 tbsp oil. Add the spinach, cover and cook until wilted.", "Blend the basil, sun-dried tomatoes, garlic, 1 tbsp oil and 1/4 tsp salt into a small pesto.", "Stir the mozzarella into the grits and keep warm.", "Cook the shrimp in the butter about 2 minutes a side, until pink and opaque. Toss with the pesto and a squeeze of lemon.", "Spoon the grits into bowls and top with spinach and shrimp."],
+    n: [620, 34, 53, 31, 5, 5, 1120],
+  },
+  {
+    t: "Slow Cooker French Dip Sandwiches", d: "Beef roast cooked low all day, shredded onto crusty rolls and served with its own broth for dipping.", ...foodista("Crock Pot Shredded French Dip", "Meagan Meyer", "JZSG6DMV/crock-pot-shredded-french-dip"),
+    cat: ["dinner", "lunch", "batch_freezer"], aud: KIDS_UP, cu: "american", sk: "beginner",
+    prep: 10, cook: 420, act: 25, sv: 8, cost: 4.3, m: ["slow_cooker"], eq: ["slow_cooker"], fz: true, ma: true, kd: 4, occ: ["game_day"],
+    ing: [["chuck roast", "4 lb"], ["beef broth", "4 cups", "low-sodium"], ["garlic", "7 cloves", "peeled"], ["onion", "1", "quartered"], ["italian seasoning", "1 tbsp"], ["ground mustard", "1 tbsp"], ["black pepper", "1 tbsp"], ["ciabatta", "8 rolls"]],
+    steps: ["Put the beef, broth, garlic, onion and seasonings in the slow cooker.", "Cook on low 7 to 8 hours, until the beef falls apart.", "Shred the beef on a board. Strain the broth and skim off the fat.", "Pile the beef onto split rolls and serve each with a small bowl of broth for dipping."],
+    n: [590, 50, 35, 27, 2, 2, 680],
+  },
+  {
+    t: "Heirloom Tomato & Crouton Salad", d: "Ripe tomatoes, red onion and garlicky croutons that soak up a Dijon vinaigrette.", ...foodista("Heirloom Tomato Bread Salad", "Michele Morris", "W3WMYLZZ/heirloom-tomato-bread-salad"),
+    cat: ["salad", "side", "lunch"], aud: KIDS_UP, cu: "italian", sk: "beginner",
+    prep: 15, cook: 0, rest: 20, sv: 4, cost: 3.2, m: ["no_cook"], eq: ["mixing_bowl", "jar", "knife_board"], kd: 0, sea: ["summer"], occ: ["picnic"], diets: ["mediterranean"],
+    ing: [["heirloom tomatoes", "2 lb", "cut in wedges"], ["red onion", "1", "thinly sliced"], ["croutons", "2 cups", "garlic"], ["feta", "4 oz", "crumbled", true], ["olive oil", "1/3 cup"], ["red wine vinegar", "2 tbsp"], ["dijon mustard", "1 tsp"], ["salt", "1/4 tsp"], ["black pepper", "1/4 tsp"]],
+    steps: ["Shake the oil, vinegar, mustard, salt and pepper in a small jar.", "Toss the tomatoes, onion, croutons and feta in a big bowl with as much dressing as you like.", "Leave at room temperature about 20 minutes so the croutons drink up the juices, then serve."],
+    n: [370, 8, 25, 27, 4, 9, 620],
+  },
+  {
+    t: "Soft Baked Pretzels", d: "Chewy homemade pretzels with a quick baking soda bath and coarse salt.", ...foodista("Soft N Salty Pretzels", "Katrin", "ZKPTZNSD/soft-n-salty-pretzels"),
+    cat: ["snack", "baking_bread"], aud: KIDS_UP, cu: "american", sk: "intermediate",
+    prep: 40, cook: 25, rest: 80, sv: 15, cost: 0.3, m: ["boiled", "oven_baked"], eq: ["mixing_bowl", "stockpot", "sheet_pan"], fz: true, kd: 2, occ: ["game_day"],
+    ing: [["bread flour", "4 cups"], ["yeast", "1 packet", "active dry"], ["brown sugar", "1 tsp"], ["butter", "4 tbsp", "melted"], ["corn syrup", "1 tbsp", "dark if you have it"], ["salt", "2 tsp"], ["egg whites", "1"], ["baking soda", "1/4 cup", "for the water bath"], ["kosher salt", "1 tsp", "coarse, for sprinkling"]],
+    steps: ["Stir the yeast and brown sugar into 1 1/2 cups warm water (110°F/43°C) and leave 5 minutes, until foamy.", "Mix in the flour, butter, corn syrup and salt, then knead 8 to 10 minutes until smooth. Cover and let rise about 1 hour, until doubled.", "Heat the oven to 400°F (200°C). Divide the dough in 15, roll each into a long rope and twist into a pretzel. Rest 15 minutes.", "Bring 4 cups water to a boil and add the baking soda slowly, since it foams. An adult should do this step. Poach the pretzels two at a time, 30 seconds a side.", "Set on a parchment-lined pan, brush with the egg white beaten with 1 tbsp water, and sprinkle with coarse salt.", "Bake about 15 minutes, until deep golden."],
+    n: [165, 5, 28, 4, 1, 2, 560],
+  },
+  {
+    t: "Haupia with Pineapple", d: "Hawaiian coconut pudding squares studded with fresh pineapple.", ...foodista("Haupia With Pineapple", "Helen Pitlick", "W3K3VRZ6/haupia-with-pineapple"),
+    cat: ["dessert"], aud: FAMILY, cu: "american", sk: "beginner",
+    prep: 5, cook: 10, rest: 180, act: 15, sv: 8, cost: 0.6, m: ["stovetop"], eq: ["saucepan", "whisk", "baking_dish"], ma: true, kd: 3,
+    ing: [["coconut milk", "1 1/2 cups"], ["sugar", "1/2 cup"], ["cornstarch", "3/4 cup"], ["pineapple", "1/2 cup", "finely chopped"]],
+    steps: ["Whisk the coconut milk, sugar, cornstarch and 1 1/2 cups cold water in a saucepan until smooth.", "Cook over medium heat, whisking all the time, until it thickens. Lower the heat and keep whisking until glossy and very thick, about 10 minutes in all.", "Stir in the pineapple and spread in a small flat dish.", "Chill until firm, about 3 hours, then cut into 8 squares."],
+    n: [185, 1, 26, 9, 0, 14, 10],
+  },
+  // ------------------------------------------------------------------ soups, salads and breakfast
+  {
+    t: "Kabocha & Ginger Soup", d: "Naturally sweet Japanese pumpkin blended with chicken broth and a little ginger.", ...foodista("Kabocha Pumpkin Soup", "Wokintime", "RPBBLFDS/kabocha-pumpkin-soup"),
+    cat: ["soup_stew", "lunch"], aud: FAMILY, cu: "japanese", sk: "beginner",
+    prep: 15, cook: 20, sv: 4, cost: 1.6, m: ["stovetop", "one_pot"], eq: ["stockpot", "blender"], fz: true, ma: true, kd: 4, sea: ["autumn", "winter"],
+    ing: [["kabocha squash", "1", "peeled and cut in 1-inch cubes"], ["low-sodium chicken broth", "4 cups"], ["yellow onion", "1/2", "chopped"], ["ginger", "1 slice"], ["unsalted butter", "4 tbsp"], ["salt", "3/4 tsp"]],
+    steps: ["Soften the onion in the butter for a few minutes.", "Add the kabocha, broth and ginger. Bring to a boil and cook about 12 minutes, until the squash is soft.", "Take out the ginger if you like it mild. Blend until smooth and season with the salt. Serve hot or cold."],
+    n: [230, 7, 26, 13, 4, 10, 530],
+  },
+  {
+    t: "Carrot Ginger Soup with Whipped Chive Cream", d: "Smooth carrot soup with fresh ginger and a cloud of softly whipped cream.", ...foodista("Carrot Soup With Ginger", "Sheri Wetherell", "ZK8HCJCH/carrot-soup-with-ginger"),
+    cat: ["soup_stew", "lunch", "appetizer"], aud: FAMILY, cu: "american", sk: "beginner",
+    prep: 15, cook: 30, rest: 10, sv: 4, cost: 1.4, m: ["stovetop", "one_pot"], eq: ["stockpot", "blender", "whisk"], ma: true, kd: 4, sea: ["spring", "autumn"],
+    ing: [["carrots", "1 1/2 lb", "sliced in thin rounds"], ["sweet onion", "1 medium", "sliced"], ["olive oil", "1 tbsp"], ["vegetable stock", "4 cups"], ["ginger", "1 tbsp", "grated"], ["heavy cream", "1/2 cup"], ["chives", "3 tbsp", "finely chopped"], ["salt", "1/4 tsp"], ["black pepper", "1/4 tsp"]],
+    steps: ["Soften the onion in the oil about 5 minutes without letting it brown.", "Add the carrots, stock, ginger, salt and pepper. Bring to a boil, then simmer about 20 minutes, until the carrots are soft. Cool 10 minutes.", "Blend until smooth in batches, leaving the lid vented for steam, then rewarm.", "Whip the cream to soft peaks. Top each bowl with cream and chives."],
+    n: [240, 3, 25, 15, 6, 13, 830],
+  },
+  {
+    t: "Farro Salad with Pomegranate, Radicchio & Walnuts", d: "Chewy farro with bitter radicchio, toasted walnuts, pomegranate and parmesan ribbons.", ...foodista("Fall Farro Salad with Pomegranate, Walnut & Truffles", "Ashley & Jason Bartner", "W4B5S88Y/fall-farro-salad-with-pomegranate-walnut-truffles"),
+    cat: ["salad", "side", "lunch"], aud: GROWN, cu: "italian", sk: "easy",
+    prep: 15, cook: 30, rest: 20, sv: 6, cost: 2.5, m: ["boiled"], eq: ["stockpot", "mixing_bowl"], ma: true, kd: 3, sea: ["autumn", "winter"], occ: ["thanksgiving"], diets: ["mediterranean"],
+    ing: [["farro", "8 oz"], ["radicchio", "1 small head", "thinly sliced"], ["walnuts", "4 oz", "toasted"], ["pomegranate", "1", "seeds"], ["parmesan", "1 oz", "shaved in ribbons"], ["red wine vinegar", "2 tbsp"], ["olive oil", "1/3 cup"], ["truffle oil", "1/2 tsp", "", true], ["salt", "1/2 tsp"], ["black pepper", "1/4 tsp"]],
+    steps: ["Boil the farro in plenty of water 20 to 35 minutes, until tender but chewy. Drain and cool a little.", "Toss with the radicchio, walnuts, pomegranate seeds, salt and pepper.", "Add the vinegar, then the oil, and toss again. Finish with a few drops of truffle oil if you like it, and the parmesan.", "Let it sit at least 20 minutes, then taste and adjust before serving."],
+    n: [430, 10, 39, 27, 7, 7, 280],
+  },
+  {
+    t: "Warm Citrus Couscous with Chickpeas & Pecans", d: "Couscous with orange, cumin, toasted pecans and raisins. Lunch in 15 minutes.", ...foodista("Citrusy Pecan Garbanzo Couscous: A Salad For Cold Weather", "Dan, Ginny Mahar and Kim Mack", "W3MZ2T66/citrusy-pecan-garbanzo-couscous-a-salad-for-cold-weather"),
+    cat: ["lunch", "salad", "side"], aud: [...KIDS_UP, "students"], cu: "mediterranean", sk: "beginner",
+    prep: 10, cook: 5, rest: 5, sv: 4, cost: 1.3, m: ["stovetop"], eq: ["saucepan", "mixing_bowl"], ma: true, kd: 3, sea: ["winter"], occ: ["lunchbox"], diets: ["mediterranean", "flexitarian"],
+    ing: [["couscous", "1 cup"], ["canned chickpeas", "1 can", "drained and rinsed"], ["oranges", "1", "zest and juice"], ["scallions", "2", "chopped"], ["pecans", "1/4 cup", "toasted and chopped"], ["raisins", "2 tbsp", "or dried currants"], ["olive oil", "1 tbsp"], ["rice vinegar", "1 tsp"], ["cumin", "1/2 tsp"], ["smoked paprika", "1/8 tsp"], ["salt", "1/2 tsp"]],
+    steps: ["Pour 1 cup boiling water over the couscous, cover and leave 5 minutes, then fluff.", "Meanwhile mix everything else in a bowl.", "Fold in the warm couscous, taste for salt and serve warm."],
+    n: [350, 11, 55, 10, 8, 9, 450],
+  },
+  {
+    t: "Roasted Beet & Cumin Yogurt Dip", d: "A bright pink dip of roasted beets, Greek yogurt, cumin and lemon.", ...foodista("Cumin Beet Dip", "Janie Box", "K2L6TTW4/cumin-beet-dip"),
+    cat: ["appetizer", "snack"], aud: FAMILY, cu: "middle_eastern", sk: "beginner",
+    prep: 15, cook: 60, rest: 15, act: 20, sv: 10, cost: 0.9, m: ["roasted", "oven_baked"], eq: ["sheet_pan", "food_processor"], ma: true, kd: 4,
+    ing: [["beets", "8", "scrubbed"], ["olive oil", "1/4 cup"], ["greek yogurt", "1 cup", "nonfat"], ["lemon", "1", "juiced"], ["cumin", "1/2 tsp"], ["ground coriander", "1/2 tsp"], ["salt", "1 tsp"]],
+    steps: ["Heat the oven to 375°F (190°C) and line a pan with foil.", "Rub the beets with the oil, cover with more foil and roast about 1 hour, until a knife slides in.", "Cool 15 minutes, then peel and quarter. Wear gloves to keep your hands from turning pink.", "Blend with everything else until smooth, adding the oil from the pan. Chill and serve with vegetables or toast."],
+    n: [100, 4, 9, 6, 2, 7, 300],
+  },
+  {
+    t: "Apple Banana Swiss Oatmeal", d: "Bircher-style oats soaked in yogurt and milk overnight, with fresh fruit and nuts stirred in.", ...foodista("Chilled Swiss Oatmeal", "Dixya Bhattarai", "K232GXCT/chilled-swiss-oatmeal"),
+    cat: ["breakfast"], aud: [...KIDS_UP, "busy_professionals", "cooking_for_one", "students"], cu: "global", sk: "beginner",
+    prep: 10, cook: 0, on: true, sv: 1, cost: 1.8, m: ["no_cook"], eq: ["mixing_bowl"], ma: true, kd: 2,
+    ing: [["rolled oats", "1/2 cup"], ["vanilla yogurt", "3/4 cup", "low-fat"], ["milk", "1/3 cup"], ["apples", "1 small", "chopped"], ["bananas", "1 small", "sliced"], ["dried cranberries", "2 tbsp"], ["walnuts", "1 tbsp", "chopped"]],
+    steps: ["Stir the oats, yogurt and milk together. Cover and chill overnight, or at least 30 minutes.", "In the morning stir in the apple, banana and cranberries so the fruit stays fresh. Top with the walnuts."],
+    n: [600, 18, 110, 12, 11, 66, 150],
+  },
+  // ------------------------------------------------------------------ Opensource.com community recipes (CC BY-SA)
+  {
+    t: "Eggs Benedict with Tomato on Soda Bread", d: "Poached eggs, seared tomato and a small-batch hollandaise on toasted soda bread.", ...opensource("Big Day Eggs Benedict", "Seth Kenlon", "eggs"),
+    cat: ["breakfast"], aud: [AD, "cooking_for_one"], cu: "american", sk: "advanced",
+    prep: 10, cook: 20, sv: 1, cost: 2.2, m: ["stovetop"], eq: ["saucepan", "skillet", "whisk"], kd: 0, occ: ["date_night"],
+    allergy_note: "Hollandaise and soft poached eggs are lightly cooked. Use pasteurized eggs for anyone pregnant, older or unwell.",
+    ing: [["eggs", "3", "2 whole, 1 yolk"], ["bread", "2 slices", "Irish soda bread if you have it"], ["tomatoes", "2 thick slices"], ["butter", "2 tbsp"], ["lemon", "1/2 small", "juiced"], ["parsley", "1 tbsp", "chopped"], ["salt", "1/4 tsp"], ["black pepper", "1/8 tsp"]],
+    steps: ["Bring a pan of water to a gentle simmer for the eggs, and toast the bread lightly.", "Melt the butter over low heat. Take it off, let it cool a minute, then whisk in the egg yolk, lemon juice and 1/2 tsp cold water. Return to very low heat and whisk until thick. If it starts to curdle, take it off the heat and whisk in a splash of cold water.", "Season the hollandaise and keep it warm.", "Poach the eggs until the whites are firm, 3 to 4 minutes, or longer for firm yolks. Drain.", "Sear the tomato slices in a hot skillet for a minute.", "Stack toast, tomato and egg, spoon over the hollandaise and finish with parsley."],
+    n: [580, 22, 34, 40, 3, 5, 1080],
+  },
+  {
+    t: "Four-Pepper Pineapple Salsa", d: "A big party bowl of tomato, sweet peppers, pineapple and jalapeño.", ...opensource("Shibby's Four Pepper-Pineapple Salsa", "Jason Hibbets", "salsa"),
+    cat: ["appetizer", "snack", "sauce_condiment"], aud: GROWN, cu: "mexican", sk: "beginner",
+    prep: 35, cook: 0, rest: 120, act: 35, sv: 24, cost: 0.9, m: ["no_cook"], eq: ["knife_board", "mixing_bowl"], ma: true, kd: 3, sea: ["summer"], occ: ["game_day", "picnic"],
+    ing: [["tomatoes", "12 medium", "diced"], ["green bell pepper", "1", "diced"], ["red bell pepper", "1", "diced"], ["bell pepper", "2", "yellow and orange, diced"], ["red onion", "1", "diced"], ["pineapple", "1 small", "diced"], ["garlic", "4 cloves", "chopped"], ["cilantro", "1 bunch", "chopped"], ["lime", "3", "juiced"], ["sugar", "3 tbsp"], ["jalapeno", "4 to 6", "chopped"], ["salt", "1 tsp"]],
+    steps: ["Put the tomatoes, peppers, onion, pineapple, garlic and cilantro in your biggest bowl.", "Add the lime juice, sugar and salt and mix gently.", "Wear gloves to chop the jalapeños. Stir them in a little at a time until it's as hot as you like.", "Chill 2 hours so the flavors come together. Halve everything for a smaller group."],
+    n: [45, 1, 11, 0, 2, 8, 105],
+  },
+  {
+    t: "Garlic Ginger Greens Soup", d: "A quick, brothy soup of spinach, watercress and fresh herbs, or foraged lamb's quarters if you know them.", ...opensource("Libre Lamb's Quarters Soup", "Beverly Pearl", "soup"),
+    cat: ["soup_stew", "lunch"], aud: GROWN, cu: "american", sk: "beginner",
+    prep: 15, cook: 15, sv: 4, cost: 1.8, m: ["stovetop"], eq: ["stockpot", "skillet"], kd: 2, sea: ["spring", "summer"], diets: ["flexitarian"],
+    ing: [["spinach", "4 cups", "packed, or lamb's quarters leaves"], ["watercress", "1 cup", "or purslane"], ["onion", "1", "chopped"], ["ginger", "1 tbsp", "minced"], ["garlic", "3 large cloves", "minced"], ["olive oil", "2 tbsp"], ["tamari", "2 tbsp"], ["rosemary", "1 tsp", "finely chopped"], ["basil", "1 tbsp", "chopped"], ["chives", "1/2 cup", "chopped"], ["cayenne", "1 pinch"], ["salt", "1/4 tsp"]],
+    steps: ["Cook the onion and garlic in the oil over medium heat until soft and see-through. Add the ginger and cook 2 minutes.", "Bring 4 cups water to a boil. Add the spinach and simmer about 1 minute, until tender.", "Take off the heat and stir in the onion mixture, watercress, tamari, rosemary, basil, cayenne and salt.", "Top with the chives and eat right away. Only use wild greens you can identify for certain."],
+    n: [100, 3, 7, 7, 2, 2, 690],
+  },
+  {
+    t: "Melted Pepper & Feta Pasta", d: "Red and yellow peppers cooked down slowly until silky, then tossed with crumbled sheep's feta.", ...opensource("Connetori di peperoni / Pepper Connectors Pasta", "Chris Hermansen", "pasta"),
+    cat: ["dinner"], aud: FAMILY, cu: "italian", sk: "easy",
+    prep: 20, cook: 40, sv: 4, cost: 3.1, m: ["stovetop"], eq: ["skillet", "stockpot", "knife_board"], kd: 3, sea: ["summer"], diets: ["flexitarian"],
+    ing: [["pasta", "14 oz", "a tube shape such as sedani or penne"], ["red bell pepper", "4", "peeled and cut in 3/4-inch pieces"], ["bell pepper", "4", "yellow, peeled and cut in 3/4-inch pieces"], ["onion", "1", "finely chopped"], ["garlic", "2 cloves", "chopped"], ["feta", "9 oz", "sheep's milk, crumbled"], ["butter", "1 tbsp"], ["olive oil", "2 tbsp"], ["black pepper", "1/2 tsp"], ["chives", "1 tbsp", "", true]],
+    steps: ["Cook the onion in the butter and oil over low heat until soft and see-through.", "Add the peppers and garlic and cook gently 25 to 30 minutes, stirring now and then, until everything melts together.", "Boil the pasta until al dente. Drain, keeping a cup of the water.", "Crumble the feta into the peppers, add the pasta and toss, loosening with a little pasta water.", "Season with the pepper and top with chives. Taste before salting, since feta is salty."],
+    n: [700, 24, 92, 26, 8, 16, 760],
+  },
+  {
+    t: "Green Oat & Fruit Smoothie", d: "Banana, apple, spinach, carrot and oats blended with yogurt and juice into a filling breakfast.", ...opensource("Groatuit (Green Oat Fruit) Smoothie", "Laura Hilliger", "smoothie"), k: "smoothie",
+    cat: ["drink", "breakfast"], aud: [...KIDS_UP, "busy_professionals"], cu: "global", sk: "beginner",
+    prep: 8, cook: 0, sv: 2, cost: 1.5, m: ["no_cook"], eq: ["blender"], kd: 1,
+    ing: [["bananas", "1"], ["apples", "1", "cored"], ["spinach", "1 handful"], ["carrots", "1", "chopped"], ["rolled oats", "1/2 cup"], ["vanilla yogurt", "1 cup"], ["orange juice", "1 cup", "or passion fruit juice"]],
+    steps: ["Put the oats, carrot and juice in the blender first and blend until fairly smooth.", "Add everything else and blend again. Use more yogurt for a creamier drink or more juice for a thinner one."],
+    n: [390, 11, 78, 4, 7, 46, 110],
+  },
+  {
+    t: "Sparkling Cider Vinegar Mocktail", d: "Spiced apple cider, orange and a splash of cider vinegar over ice.", ...opensource("Rikki's Rocktail", "Rikki Endsley", "rocktail"), k: "mocktail",
+    cat: ["drink"], aud: GROWN, cu: "american", sk: "beginner",
+    prep: 3, cook: 0, sv: 1, cost: 0.9, m: ["no_cook"], eq: [], kd: 0, sea: ["autumn"],
+    ing: [["sparkling water", "3/4 cup", "orange flavored"], ["apple juice", "1/4 cup", "unfiltered, sold as apple cider"], ["apple cider vinegar", "1 tbsp"], ["cinnamon", "1 pinch"], ["cinnamon sticks", "1", "", true]],
+    steps: ["Stir the cider, vinegar and cinnamon together in a glass.", "Fill with ice, top with the sparkling water and garnish with a cinnamon stick."],
+    n: [35, 0, 8, 0, 0, 7, 5],
+  },
+];

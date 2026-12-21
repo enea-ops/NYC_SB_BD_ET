@@ -10,6 +10,7 @@ import { DrinkPairings } from "./DrinkPairings";
 import CookMode, { hasSavedRun } from "./CookMode";
 import { usePhoto, addRecipePhoto, removeRecipePhoto } from "../photos";
 import ShareLink from "./ShareLink";
+import LicenseLink from "./LicenseLink";
 import { shortDate } from "../expiry";
 
 // recipe_matches plus sugar, which the Recipes tab reads from recipe_library
@@ -376,7 +377,7 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
           {detail.allergy_note && <p><b>Allergy note:</b> {detail.allergy_note}</p>}
           {r.source_name && (
             <p className="muted">Source: {detail.source_url ? <a href={detail.source_url} target="_blank" rel="noreferrer">{r.source_name}</a> : r.source_name}
-              {r.license ? ` · ${r.license}` : ""}{r.attribution ? ` · ${r.attribution}` : ""}</p>
+              {r.license && <> · <LicenseLink license={r.license} /></>}{r.attribution ? ` · ${r.attribution}` : ""}</p>
           )}
         </div>
       )}
