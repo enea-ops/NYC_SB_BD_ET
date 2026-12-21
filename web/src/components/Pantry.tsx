@@ -9,7 +9,8 @@ import { StaplesPicker } from "./Onboarding";
 import { ChefPanel } from "./AIChef";
 import { StorageNote, STORE_ORDER, guideFor } from "./Storage";
 import { formatAmount, formatQty, parseAmount, profileFor, shownQty } from "../storeUnits";
-import { supabase, errMsg, isoDate, ING_COLS, STORE_IN_LABEL, type Ingredient, type PantryItem, type StoreIn } from "../supabase";
+import { supabase, errMsg, isoDate, daysUntil, ING_COLS, STORE_IN_LABEL, type Ingredient, type PantryItem, type StoreIn } from "../supabase";
+import { USE_IT_UP_FLAG } from "../useItUp";
 import { basisOf, bySoonest, isSoon, shortDate, useBy, SOON_DAYS, type ExpiryBasis } from "../expiry";
 import { useItemPrefs, type Prefs } from "../itemPrefs";
 import { PrefEditor, PrefLine } from "./ItemPrefs";
@@ -57,6 +58,8 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
   const [products, setProducts] = useState<Map<string, ScannedProduct>>(new Map());
   const savings = useSavings(ctx.householdId, ctx.version);
   const values = useItemValues(ctx.householdId, ctx.version);
+  // Leftovers already on the meal plan: pantry item -> the first day they're planned
+  const [planned, setPlanned] = useState<Map<string, { day: string; meal: string }>>(new Map());
   const fileRef = useRef<HTMLInputElement>(null);
   const tilesRef = useRef<HTMLDivElement>(null);
 
@@ -72,7 +75,7 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
   }, [scanReq?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    supabase.from("pantry_items").select(`id, quantity, expires_on, expiry_basis, frozen_on, created_at, added_by, barcode, ingredients(${ING_COLS})`)
+    supabase.from("pantry_items").select(`id, quantity, expires_on, expiry_basis, frozen_on, leftover_of, created_at, added_by, barcode, ingredients(${ING_COLS})`)
       .eq("household_id", ctx.householdId).order("created_at", { ascending: false })
       .then(({ data }) => setItems((data ?? []) as unknown as PantryItem[]));
     supabase.from("household_staples").select("ingredient_id").eq("household_id", ctx.householdId)
@@ -84,7 +87,21 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
       .then(({ data }) => setOnList(new Set((data ?? []).map((r) => r.ingredient_id as number))));
     supabase.from("household_barcodes").select("barcode, product_name, brand, size, ingredients_text").eq("household_id", ctx.householdId)
       .then(({ data }) => setProducts(new Map((data ?? []).map((r) => [r.barcode as string, r as ScannedProduct]))));
+    supabase.from("meal_plan").select("pantry_item_id, day, meal_type").eq("household_id", ctx.householdId)
+      .not("pantry_item_id", "is", null).gte("day", isoDate(new Date())).order("day")
+      .then(({ data }) => {
+        const m = new Map<string, { day: string; meal: string }>();
+        for (const r of data ?? []) if (!m.has(r.pantry_item_id as string)) m.set(r.pantry_item_id as string, { day: r.day as string, meal: r.meal_type as string });
+        setPlanned(m);
+      });
   }, [ctx.householdId, ctx.version]);
+
+  // Leftovers: one tap puts them on tomorrow's lunch in the meal plan.
+  async function planLunch(i: PantryItem) {
+    const { error } = await supabase.rpc("plan_leftovers", { p_item: i.id });
+    if (error) return ctx.toast(errMsg(error));
+    ctx.toast(`${i.ingredients.name.replace(/^leftover /, "Leftover ")} is on tomorrow's lunch`); ctx.refresh();
+  }
 
   // Out of stock: one tap puts it (or all of them) on the market list.
   async function listRunouts(ids: number[] | null) {
@@ -300,11 +317,15 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
           <div className="place-head">
             <h2>Use soon</h2>
             <small>Due in the next {SOON_DAYS} days, counted from when you added them. Cook these first, freeze them, or tap the date to fix it.</small>
-            <button type="button" className="primary sm" onClick={() => ctx.go("recipes")}>Recipes that use them</button>
+            <span className="row gap wrap">
+              <button type="button" className="primary sm" onClick={() => { sessionStorage.setItem(USE_IT_UP_FLAG, "1"); ctx.go("plan"); }}>Plan a Use it up week</button>
+              <button type="button" className="sm" onClick={() => ctx.go("recipes")}>Recipes that use them</button>
+            </span>
           </div>
           <div className="shelf">
             {soon.map((i) => (
-              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} value={values.get(i.id)} onPrefs={reloadPrefs} onUse={use} onSave={save} onExpiry={setExpiry} />
+              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} value={values.get(i.id)} onPrefs={reloadPrefs} onUse={use} onSave={save} onExpiry={setExpiry}
+                lunch={planned.get(i.id)} onLunch={planLunch} />
             ))}
           </div>
         </div>
@@ -318,7 +339,8 @@ export default function Pantry({ ctx, scanReq }: { ctx: Ctx; scanReq?: ScanReque
           </div>
           <div className="shelf">
             {places.get(p)!.map((i) => (
-              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} value={values.get(i.id)} onPrefs={reloadPrefs} onUse={use} onSave={save} onExpiry={setExpiry} />
+              <PantryLabel key={i.id} ctx={ctx} item={i} product={i.barcode ? products.get(i.barcode) : undefined} staple={staples.has(i.ingredients.id)} prefs={prefs} value={values.get(i.id)} onPrefs={reloadPrefs} onUse={use} onSave={save} onExpiry={setExpiry}
+                lunch={planned.get(i.id)} onLunch={planLunch} />
             ))}
           </div>
         </div>
@@ -372,8 +394,9 @@ function RanOut({ runouts, onList, staples, prefs, onAdd, onDismiss, onGotMore, 
   );
 }
 
-function PantryLabel({ ctx, item: i, product, staple, prefs, value, onPrefs, onUse, onSave, onExpiry }: {
+function PantryLabel({ ctx, item: i, product, staple, prefs, value, onPrefs, onUse, onSave, onExpiry, lunch, onLunch }: {
   ctx: Ctx; item: PantryItem; product?: ScannedProduct; staple: boolean; prefs: Prefs; value?: ItemValue; onPrefs: () => void;
+  lunch?: { day: string; meal: string }; onLunch: (i: PantryItem) => Promise<void>;
   onUse: (i: PantryItem, left: string | null, how: "used" | "tossed") => Promise<void>;
   onSave: (i: PantryItem, name: string, qty: string | null, staple: boolean, cents?: number | null) => Promise<boolean>;
   onExpiry: (i: PantryItem, basis: ExpiryBasis, date?: string) => Promise<boolean>;
@@ -400,6 +423,13 @@ function PantryLabel({ ctx, item: i, product, staple, prefs, value, onPrefs, onU
             <span className="use-by-label">{due.label}</span><span className="use-by-basis">{due.basis}</span>
           </button>
           <PrefLine pref={prefs.get(i.ingredients.id)} />
+          {i.leftover_of != null && (
+            <div className="leftover-line">
+              <span className="pill leftover">Leftovers</span>
+              {lunch ? <span className="small">On the plan: {lunch.meal} {planDay(lunch.day)}</span>
+                : <button type="button" className="sm" onClick={() => onLunch(i)}>Have it for lunch tomorrow</button>}
+            </div>
+          )}
           {i.barcode && <button type="button" className="link sm scanned-link" aria-expanded={mode === "product"} onClick={() => setMode(mode === "product" ? null : "product")}>
             {mode === "product" ? "Hide product details" : `Scanned${product?.product_name ? `: ${product.product_name}` : ""}`}</button>}
         </div>
@@ -432,6 +462,14 @@ function PantryLabel({ ctx, item: i, product, staple, prefs, value, onPrefs, onU
       </div>
     </div>
   );
+}
+
+// "tomorrow", "today", or "Wed, Dec 23" for a meal plan day
+function planDay(day: string) {
+  const n = daysUntil(day);
+  if (n === 0) return "today";
+  if (n === 1) return "tomorrow";
+  return new Date(day + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
 // "How much did you use?" for items with a quantity over 1.

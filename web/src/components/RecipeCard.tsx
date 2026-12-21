@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { Ctx } from "../App";
-import { supabase, errMsg, AUDIENCE_LABEL, type RecipeMatch, type Audience } from "../supabase";
+import { supabase, errMsg, isoDate, AUDIENCE_LABEL, type RecipeMatch, type Audience } from "../supabase";
 import { labelOf, SKILL_LABEL, COST_LABEL, TEXTURE_LABEL, type Taxonomy } from "../library";
 import { scaleQuantity, timeParts, tipsFor, tierIndex, saltGrams, TIER_INFO, type Skill } from "../cooking";
 import { Stepper } from "./Onboarding";
@@ -9,6 +9,7 @@ import { useSeasonal, seasonState, STATE_LABEL, STATE_HINT } from "../seasonal";
 import { DrinkPairings } from "./DrinkPairings";
 import CookMode, { hasSavedRun } from "./CookMode";
 import { usePhoto, addRecipePhoto, removeRecipePhoto } from "../photos";
+import { shortDate } from "../expiry";
 
 // recipe_matches plus sugar, which the Recipes tab reads from recipe_library
 export type CardRecipe = RecipeMatch & { sugar_g?: number | null };
@@ -28,6 +29,8 @@ interface CookRow { id: string; name: string; quantity: string | null; staple: b
 
 // How long a cooked recipe stays off the ranked list (cook_recipe sets the same)
 export const COOKED_HIDE_DAYS = 7;
+// save_leftovers takes 1 to 24 portions
+const MAX_LEFTOVERS = 24;
 
 // extra: shown under the card head (the Quick meals view puts the store-bought details there)
 // hideable: offer "Hide" (the Recipes tab keeps hidden recipes in their own section)
@@ -40,6 +43,9 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
   const [planned, setPlanned] = useState(false);
   const [cookRows, setCookRows] = useState<CookRow[] | null>(null);
   const [saving, setSaving] = useState(false);
+  // Extra portions to keep, and whether to put them on tomorrow's lunch
+  const [leftovers, setLeftovers] = useState(0);
+  const [lunch, setLunch] = useState(true);
   const photo = usePhoto(ctx.householdId, r.id);
   const [cookPhoto, setCookPhoto] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -97,6 +103,10 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
         .eq("household_id", ctx.householdId).in("ingredient_id", [...opt.keys()]).order("created_at")
       : { data: [], error: null };
     if (e2) return ctx.toast(errMsg(e2));
+    // A first guess at what's left over: the batch made (the amounts picked, or the whole recipe) minus the
+    // household's usual servings. People fix it with the stepper.
+    const guess = Math.max(0, Math.min(MAX_LEFTOVERS, Math.round((people ?? r.servings ?? 0) - serves)));
+    setLeftovers(guess); setLunch(guess > 0);
     setCookRows(((items ?? []) as unknown as { id: string; quantity: string | null; ingredient_id: number; ingredients: { name: string; staple: boolean } }[])
       .map((p) => {
         const staple = p.ingredients.staple, optional = !!opt.get(p.ingredient_id);
@@ -113,10 +123,21 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
       .map((x) => ({ id: x.id, left: x.use === "some" ? x.left.trim() : null }));
     setSaving(true);
     const { data, error } = await supabase.rpc("cook_recipe", { p_household: ctx.householdId, p_recipe: r.id, p_used: used });
-    setSaving(false);
-    if (error) return ctx.toast(errMsg(error));
+    if (error) { setSaving(false); return ctx.toast(errMsg(error)); }
     const kept = used.length - (data as number);
-    ctx.toast(`Cooked ${r.title}. ${data ? `Used up ${data} item${data === 1 ? "" : "s"}` : "Nothing used up"}${kept ? `, updated ${kept}` : ""}. Off your list for a week.`);
+    let saved = "";
+    if (leftovers > 0) {
+      const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+      const { data: lo, error: le } = await supabase.rpc("save_leftovers", {
+        p_household: ctx.householdId, p_recipe: r.id, p_portions: leftovers, p_lunch: lunch ? isoDate(tomorrow) : null });
+      if (le) ctx.toast(`Cooked, but the leftovers didn't save: ${errMsg(le)}`);
+      else {
+        const due = (lo as { expires_on: string }).expires_on;
+        saved = ` ${leftovers} portion${leftovers === 1 ? "" : "s"} in the pantry, use by ${shortDate(due)}${lunch ? ", on tomorrow's lunch" : ""}.`;
+      }
+    }
+    setSaving(false);
+    ctx.toast(`Cooked ${r.title}. ${data ? `Used up ${data} item${data === 1 ? "" : "s"}` : "Nothing used up"}${kept ? `, updated ${kept}` : ""}.${saved} Off your list for a week.`);
     // A photo of how it turned out goes up before the card leaves the list
     if (cookPhoto) {
       try { await addRecipePhoto(ctx.householdId, r.id, cookPhoto, photo?.own ? photo.path : undefined); }
@@ -241,6 +262,13 @@ export default function RecipeCard({ r, ctx, tax, serves, extra, hideable, inSea
               {x.use === "some" && <input className="amount" aria-label={`${x.name}: amount left`} placeholder={x.quantity ? `of ${x.quantity}` : "how much"} value={x.left} maxLength={40} onChange={(e) => setRow(x.id, { left: e.target.value })} />}
             </div>
           ))}
+          <div className="cook-leftovers" role="group" aria-label="Leftovers">
+            <span className="grow"><b>Leftover portions</b> <small className="muted">Extras go in your pantry with their own use-by date. Cooked food keeps 3 to 4 days in the fridge.</small></span>
+            <Stepper value={leftovers} min={0} max={MAX_LEFTOVERS} label="leftover portions" onChange={(n) => { setLeftovers(n); if (n > 0 && leftovers === 0) setLunch(true); }} />
+            {leftovers > 0 && (
+              <label className="lunch-check"><input type="checkbox" checked={lunch} onChange={(e) => setLunch(e.target.checked)} /> Have it for lunch tomorrow</label>
+            )}
+          </div>
           <div className="cook-photo">
             <span className="grow">{cookPhoto ? <>Photo ready: <b>{cookPhoto.name}</b>. It saves when you tap Done.</> : "How did it turn out? Add a photo for your household (optional)."}</span>
             <button type="button" className="sm" onClick={() => fileRef.current?.click()}>{cookPhoto ? "Pick another" : "Add a photo"}</button>

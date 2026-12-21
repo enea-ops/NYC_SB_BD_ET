@@ -19,6 +19,7 @@ export const UNITS: Record<string, Unit> = Object.fromEntries([
   U("stick", "stick", "sticks"), U("block", "block", "blocks"), U("clove", "clove", "cloves"), U("piece", "piece", "pieces"),
   U("ear", "ear", "ears"), U("pouch", "pouch", "pouches"), U("pack", "pack", "packs"), U("bar", "bar", "bars"),
   U("packet", "packet", "packets"), U("tub", "tub", "tubs"), U("slice", "slice", "slices"),
+  U("portion", "portion", "portions"),
 ].map((u) => [u.id, u]));
 
 export interface Profile { units: string[]; amount: number }
@@ -102,6 +103,8 @@ const BY_GUIDE: Record<string, Profile> = {
 
 // Name rules beat the guide where the usual purchase is different
 const BY_NAME: [RegExp, Profile][] = [
+  // Cooked leftovers saved with "Cooked it" are counted in portions
+  [/^leftover /, P(2, "portion", "container")],
   [/^(garlic|black garlic)$/, P(1, "head", "clove", "count", "tbsp")],
   [/(whole chicken|whole turkey|cornish hen|rotisserie chicken|turkey legs)/, P(1, "count", "lb")],
   [/(lettuce|^endive$|^radicchio$|^escarole$|^cauliflower$|^broccoli$|^romanesco$)/, P(1, "head", "bag", "lb")],

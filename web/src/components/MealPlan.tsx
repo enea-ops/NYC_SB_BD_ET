@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { Ctx } from "../App";
 import Figure, { PageHead } from "./Figure";
 import Who from "./Who";
+import { SOON_DAYS } from "../expiry";
 import { supabase, errMsg, isoDate, MEALS, MEAL_LABEL, AUDIENCE_LABEL, type Audience, type Meal } from "../supabase";
 import { PLAN_OUT_LABEL, PLAN_TO_OUT, useSpots, type PlanOutKind } from "../eatingOut";
 import { planDraft } from "./EatingOut";
+import { track } from "../analytics";
+import { dueText, loadUseItUp, openSlots, planUseItUp, USE_IT_UP_FLAG, type UseItUpPlan } from "../useItUp";
 
 // A slot holds either a recipe or an eating-out block (dine out, takeout, delivery, leftovers).
 // Recipes added with "Plan" start in the tray (no day or meal yet) until they're dragged onto a slot.
@@ -40,6 +43,9 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
   const [outFor, setOutFor] = useState<{ day: string; meal: Meal } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [picked, setPicked] = useState<Entry | null>(null); // tap fallback: tap a meal, then tap where it goes
+  const [useUp, setUseUp] = useState<{ plan: UseItUpPlan; ids: string[] } | null>(null);
+  const [building, setBuilding] = useState(false);
+  const [loaded, setLoaded] = useState({ entries: false, tray: false });
   const dragRef = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const spots = useSpots(ctx.householdId, ctx.version);
@@ -49,15 +55,74 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     supabase.from("meal_plan").select(COLS)
       .eq("household_id", ctx.householdId).gte("day", from).lte("day", to)
-      .then(({ data }) => setEntries((data ?? []) as unknown as Entry[]));
+      .then(({ data }) => { setEntries((data ?? []) as unknown as Entry[]); setLoaded((l) => (l.entries ? l : { ...l, entries: true })); });
     supabase.from("meals_out").select("plan_id").eq("household_id", ctx.householdId).gte("day", from).lte("day", to).not("plan_id", "is", null)
       .then(({ data }) => setLogged(new Set((data ?? []).map((r) => r.plan_id as string))));
   }, [ctx.householdId, ctx.version, from, to]);
 
   useEffect(() => {
     supabase.from("meal_plan").select(COLS).eq("household_id", ctx.householdId).is("day", null).order("created_at")
-      .then(({ data }) => setTray((data ?? []) as unknown as Entry[]));
+      .then(({ data }) => { setTray((data ?? []) as unknown as Entry[]); setLoaded((l) => (l.tray ? l : { ...l, tray: true })); });
   }, [ctx.householdId, ctx.version]);
+
+  // Arriving from the Pantry's "Plan a Use it up week": build it once the plan has loaded.
+  useEffect(() => {
+    if (!loaded.entries || !loaded.tray || sessionStorage.getItem(USE_IT_UP_FLAG) !== "1") return;
+    sessionStorage.removeItem(USE_IT_UP_FLAG);
+    buildRef.current();
+  }, [loaded]);
+
+  // One tap: fill this week's open slots with recipes that use the food due soonest, Use soon shelf first.
+  async function buildUseItUp() {
+    if (building) return;
+    const taken = new Set(entries.filter((e) => e.day && e.meal_type).map((e) => `${e.day}|${e.meal_type}`));
+    const slots = openSlots(days[0], taken);
+    if (!slots.length) return ctx.toast("This week is already full. Try next week.");
+    setBuilding(true);
+    try {
+      const { data: hid } = await supabase.from("recipe_hides").select("recipe_id, hidden_until").eq("household_id", ctx.householdId);
+      const skip = new Set<number>([
+        ...((hid ?? []) as { recipe_id: number; hidden_until: string | null }[])
+          .filter((h) => h.hidden_until === null || new Date(h.hidden_until).getTime() > Date.now()).map((h) => h.recipe_id),
+        ...[...entries, ...tray].map((e) => e.recipe_id).filter((x): x is number => x !== null),
+      ]);
+      // Everyone in the household's allergies and diets, combined; your own if that can't be read
+      const { data: nd } = await supabase.rpc("group_needs", { p_household: ctx.householdId, p_members: true, p_diners: [], p_event: null });
+      const g = ((nd ?? []) as { allergens: string[]; diets: string[] }[])[0];
+      const needs = { allergens: g?.allergens ?? ctx.cooking.avoid_allergens, diets: g?.diets ?? ctx.cooking.diets };
+      const { risk, candidates } = await loadUseItUp(ctx.householdId, isoDate(days[6]), needs, skip);
+      if (!risk.length) { setUseUp(null); return ctx.toast("Nothing in your pantry is due this week. Nothing to rescue."); }
+      const plan = planUseItUp(risk, candidates, slots);
+      let ids: string[] = [];
+      if (plan.picks.length) {
+        const { data, error } = await supabase.from("meal_plan").insert(plan.picks.map((p) => ({
+          household_id: ctx.householdId, day: p.slot.day, meal_type: p.slot.meal, audience: p.recipe.audience, recipe_id: p.recipe.id,
+        }))).select("id");
+        if (error) return ctx.toast(errMsg(error));
+        ids = ((data ?? []) as { id: string }[]).map((r) => r.id);
+      }
+      setUseUp({ plan, ids });
+      track("use_it_up_week", { meals: plan.picks.length, due: risk.length, left: plan.leftover.length });
+      ctx.refresh();
+    } catch (err) {
+      ctx.toast(errMsg(err));
+    } finally {
+      setBuilding(false);
+    }
+  }
+
+  // The arrival effect above runs once, so it calls through a ref to see this render's entries.
+  const buildRef = useRef(buildUseItUp);
+  buildRef.current = buildUseItUp;
+
+  async function undoUseItUp() {
+    if (!useUp) return;
+    if (useUp.ids.length) {
+      const { error } = await supabase.from("meal_plan").delete().in("id", useUp.ids);
+      if (error) return ctx.toast(errMsg(error));
+    }
+    setUseUp(null); ctx.toast("Took the Use it up meals back off your plan"); ctx.refresh();
+  }
 
   // iPhone: once a meal is picked up, stop the page from scrolling under the finger. This has to be a
   // non-passive listener that exists before the touch starts, so it's registered once and checks the ref.
@@ -221,8 +286,12 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
         <b className="range">{fmt(days[0])} to {fmt(days[6])}</b>
         <button type="button" className="ghost" onClick={() => shift(7)}>Next week</button>
         <span className="grow" />
+        <button type="button" className="use-it-up-btn" onClick={buildUseItUp} disabled={building}
+          title="Fill this week's open meals with recipes that use the food due soonest">{building ? "Planning…" : "Use it up week"}</button>
         <button type="button" className="primary" onClick={shopForWeek} disabled={!cooking.length}>Shop for this week</button>
       </div>
+
+      {useUp && <UseItUpSummary plan={useUp.plan} onUndo={undoUseItUp} onClose={() => setUseUp(null)} onShop={shopForWeek} onPantry={() => ctx.go("pantry")} />}
 
       <div className={`plan-tray${dropCls("tray")}`} data-drop="tray" aria-label="Meals to schedule">
         <div className="plan-tray-head">
@@ -315,6 +384,55 @@ export default function MealPlan({ ctx }: { ctx: Ctx }) {
         </div>
       )}
     </section>
+  );
+}
+
+// What the Use it up week did: which meals rescue which food, and what's still not in any meal.
+function UseItUpSummary({ plan, onUndo, onClose, onShop, onPantry }: {
+  plan: UseItUpPlan; onUndo: () => void; onClose: () => void; onShop: () => void; onPantry: () => void;
+}) {
+  const rescued = plan.risk.length - plan.leftover.length;
+  const shelf = plan.risk.filter((i) => i.days <= SOON_DAYS);
+  const shelfLeft = plan.leftover.filter((i) => i.days <= SOON_DAYS).length;
+  const needShop = plan.picks.some((p) => p.recipe.missing.length > 0);
+  const when = (d: string, m: Meal) => `${new Date(d + "T00:00:00").toLocaleDateString(undefined, { weekday: "short" })} ${MEAL_LABEL[m].toLowerCase()}`;
+  return (
+    <div className="panel use-it-up" role="status">
+      <div className="panel-head">
+        <h2>Use it up week</h2>
+        <button type="button" className="ghost sm" onClick={onClose}>Done</button>
+      </div>
+      <p className="use-it-up-lede">
+        {plan.picks.length === 0
+          ? "No open meal this week fits the food that's due. Try next week, or freeze what you can."
+          : <>Planned <b>{plan.picks.length} meal{plan.picks.length === 1 ? "" : "s"}</b> that use <b>{rescued} of {plan.risk.length}</b> foods due this week
+            {shelf.length > 0 && <>, {shelfLeft === 0 ? "including everything on your Use soon shelf" : `including ${shelf.length - shelfLeft} of ${shelf.length} on your Use soon shelf`}</>}.</>}
+      </p>
+      {plan.picks.length > 0 && (
+        <ol className="use-it-up-list">
+          {plan.picks.map((p) => (
+            <li key={p.slot.day + p.slot.meal}>
+              <span className="mono when">{when(p.slot.day, p.slot.meal)}</span>
+              <span className="what">
+                <b>{p.recipe.title}</b>
+                <small>
+                  {p.why === "pantry" ? "Cook it from your pantry as is" : <>Uses {p.uses.map((i, n) => <span key={i.ingredientId}>{n > 0 && ", "}{i.name.toLowerCase()} <em className={i.days <= SOON_DAYS ? "soon" : ""}>({dueText(i)})</em></span>)}</>}
+                  {p.recipe.missing.length > 0 && <> · needs {p.recipe.missing.join(", ").toLowerCase()}</>}
+                </small>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {plan.leftover.length > 0 && (
+        <p className="hint">Not in any meal yet: {plan.leftover.map((i) => `${i.name.toLowerCase()} (${dueText(i)})`).join(", ")}. Freeze what you can, or toss it into any dish.</p>
+      )}
+      <div className="row gap wrap">
+        {needShop && <button type="button" className="primary sm" onClick={onShop}>Add what's missing to my list</button>}
+        {plan.leftover.length > 0 && <button type="button" className="sm" onClick={onPantry}>Open pantry</button>}
+        {plan.picks.length > 0 && <button type="button" className="ghost sm" onClick={onUndo}>Undo</button>}
+      </div>
+    </div>
   );
 }
 
