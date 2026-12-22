@@ -24,7 +24,7 @@ import ProfileMenu, { type AccountSection, type Me } from "./components/ProfileM
 import Account from "./components/Account";
 import GuestEvent from "./components/GuestEvent";
 import PublicPage, { type PublicView } from "./components/PublicPage";
-import { PENDING_PUBLIC_KEY } from "./components/ShareLink";
+import { PENDING_PUBLIC_KEY, PENDING_ANSWER_KEY } from "./components/ShareLink";
 import { PENDING_INVITE_KEY } from "./social";
 import HouseSwitch from "./components/HouseSwitch";
 import { ScanMenu, type ScanRequest } from "./components/Scan";
@@ -252,7 +252,7 @@ export default function App() {
     const u = new URL(window.location.href); u.searchParams.delete("invite"); history.replaceState(null, "", u.pathname + u.search + u.hash);
   }, []);
   const clearPublic = useCallback(() => {
-    localStorage.removeItem(PENDING_PUBLIC_KEY); setPendingPublic(null); setPublicToken(null); setSavingPublic(null);
+    localStorage.removeItem(PENDING_PUBLIC_KEY); localStorage.removeItem(PENDING_ANSWER_KEY); setPendingPublic(null); setPublicToken(null); setSavingPublic(null);
     const u = new URL(window.location.href); u.searchParams.delete("p"); history.replaceState(null, "", u.pathname + u.search + u.hash);
     document.title = "Tote & Table";
   }, []);
@@ -261,22 +261,28 @@ export default function App() {
   const savePublic = useCallback(async (token: string) => {
     if (!householdId || savingNow.current) return;
     savingNow.current = true;
-    const { data, error } = await supabase.rpc("save_public_link", { p_token: token, p_household: householdId });
+    const { data, error } = await supabase.rpc("save_public_link", { p_token: token, p_household: householdId, p_answer: localStorage.getItem(PENDING_ANSWER_KEY) });
     savingNow.current = false;
     if (error) {
       const m = errMsg(error);
       if (/profile/i.test(m)) {
         // Events need a Community handle first; keep the token and try again after.
         setPublicToken(null);
-        toast("Pick a handle in Community, then the event is added to your Events"); setTab("social");
+        toast("Pick a handle in Community, then we'll take you back to the event"); setTab("social");
         return;
       }
       toast(m); clearPublic(); return;
     }
     clearPublic();
-    const r = data as { kind: "recipe" | "event"; to?: "plan" | "mine"; title?: string; added?: boolean; event?: string };
+    const r = data as { kind: "recipe" | "event"; to?: "plan" | "mine"; title?: string; added?: boolean; event?: string; status?: "in" | "requested" | "waitlist" | "declined" };
     track("public_page_saved", { kind: r.kind, to: r.to ?? "event" });
-    if (r.kind === "event") { setOpenEvent(r.event!); setTab("events"); toast("You're on the guest list. Let the host know if you're coming."); }
+    if (r.kind === "event") {
+      setTab("events");
+      if (r.status === "in") { setOpenEvent(r.event!); toast("You're on the guest list"); }
+      else toast(r.status === "requested" ? "Asked to join. You'll get a notification when the host answers"
+        : r.status === "waitlist" ? "It's full, so you're on the waitlist. You'll get a notification if a spot opens up"
+        : "The host can't fit you in for this one");
+    }
     else if (r.to === "plan") { setTab("plan"); toast(r.added ? `${r.title} is waiting in your meal plan's To schedule tray` : `${r.title} is already in your meal plan`); }
     else { setRecipeView("mine"); setTab("recipes"); toast(r.added ? `Saved ${r.title} to your recipes` : `${r.title} is already one of your recipes`); }
   }, [householdId, clearPublic, toast]);
@@ -354,10 +360,12 @@ export default function App() {
   );
   if (publicToken && !savingPublic && !(session && pendingPublic === publicToken)) return (
     <PublicPage token={publicToken} signedIn={!!session}
-      onSave={(v: PublicView) => {
+      onSave={(v: PublicView, answer?: string) => {
+        if (answer) localStorage.setItem(PENDING_ANSWER_KEY, answer); else localStorage.removeItem(PENDING_ANSWER_KEY);
         localStorage.setItem(PENDING_PUBLIC_KEY, publicToken); setPendingPublic(publicToken);
         if (!session) setSavingPublic(v.title);
       }}
+      onJoined={(guest) => { history.pushState(null, "", `${window.location.pathname}?invite=${guest}`); setPublicToken(null); setInviteToken(guest); window.scrollTo(0, 0); }}
       onClose={() => { setPublicToken(null); const u = new URL(window.location.href); u.searchParams.delete("p"); history.replaceState(null, "", u.pathname + u.hash); }} />
   );
   if (!session && savingPublic) return <Auth saving={savingPublic} onBack={() => { setSavingPublic(null); localStorage.removeItem(PENDING_PUBLIC_KEY); setPendingPublic(null); }} />;

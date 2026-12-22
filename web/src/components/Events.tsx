@@ -5,7 +5,8 @@ import Board, { COURSES, type Spot } from "./Board";
 import { PageHead } from "./Figure";
 import { ReportForm } from "./Community";
 import { supabase, errMsg } from "../supabase";
-import ShareLink from "./ShareLink";
+import { shareLink } from "./ShareLink";
+import { AccessFields, EventAccess, JoinRequests, type AccessSettings, type JoinRequest } from "./EventAccess";
 import { ago, BOROUGHS, icsFor, useMyGroups, useNeighborhoods, parseEmails, inviteByEmail, inviteToast, emailInvites, inviteLink, inviteMailto, type EmailGuest } from "../social";
 
 interface EventRow {
@@ -19,7 +20,12 @@ interface Detail {
   guests: { handle: string; display_name: string | null; rsvp: string; is_me: boolean }[];
   email_guests: EmailGuest[];   // invited by email, no account yet (host sees email + link)
   dishes: Spot[];
+  access: AccessSettings["access"]; capacity: number | null;
+  // host only
+  join_question?: string | null; show_going?: boolean; requests?: JoinRequest[];
 }
+// Events you asked to join from a public page and aren't in yet
+interface Waiting { event_id: string; title: string; starts_at: string; neighborhood_label: string | null; host: string; status: "requested" | "waitlist" | "declined" }
 interface Msg { id: number; body: string; created_at: string; author_handle: string; author_name: string | null; mine: boolean }
 
 export { COURSES };
@@ -43,12 +49,14 @@ const fmtWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { weekd
 export default function Events({ ctx, openEvent }: { ctx: Ctx; openEvent: string | null }) {
   const [hasProfile, setHasProfile] = useState<boolean | null>(null);
   const [events, setEvents] = useState<EventRow[]>([]);
+  const [waiting, setWaiting] = useState<Waiting[]>([]);
   const [open, setOpen] = useState<string | null>(openEvent);
   const [creating, setCreating] = useState<Date | null>(null);
   const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; });
 
   const load = useCallback(() => {
     supabase.rpc("my_events").then(({ data }) => setEvents((data ?? []) as EventRow[]));
+    supabase.rpc("my_join_requests").then(({ data }) => setWaiting((data ?? []) as Waiting[]));
   }, []);
   useEffect(() => {
     supabase.auth.getUser().then(({ data: u }) =>
@@ -59,6 +67,12 @@ export default function Events({ ctx, openEvent }: { ctx: Ctx; openEvent: string
 
   const upcoming = events.filter((e) => new Date(e.starts_at).getTime() > Date.now() - 6 * 3600 * 1000);
   const invites = upcoming.filter((e) => e.my_rsvp === "invited");
+
+  async function takeBack(w: Waiting) {
+    const { error } = await supabase.rpc("cancel_join_request", { p_event: w.event_id });
+    if (error) ctx.toast(errMsg(error));
+    load();
+  }
 
   if (hasProfile === false) return (
     <section>
@@ -102,6 +116,20 @@ export default function Events({ ctx, openEvent }: { ctx: Ctx; openEvent: string
               </li>
             ))}
           </ul>
+          {waiting.length > 0 && (
+            <>
+              <h3>You asked to join</h3>
+              <ul className="people">
+                {waiting.map((w) => (
+                  <li key={w.event_id}>
+                    <span><b>{w.title}</b><span className="small muted block">{fmtWhen(w.starts_at)}{w.neighborhood_label ? ` · ${w.neighborhood_label}` : ""} · {w.host}</span></span>
+                    <span className="pill">{w.status === "requested" ? "Waiting for the host" : w.status === "waitlist" ? "On the waitlist" : "Not this time"}</span>
+                    {w.status !== "declined" && <button type="button" className="sm ghost" onClick={() => takeBack(w)}>Take back</button>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       </div>
     </section>
@@ -159,6 +187,7 @@ function CreateEvent({ ctx, day, onDone }: { ctx: Ctx; day: Date; onDone: (id: s
   const [details, setDetails] = useState("");
   const [starter, setStarter] = useState(true);
   const [emails, setEmails] = useState("");
+  const [access, setAccess] = useState<AccessSettings>({ access: "invite", capacity: null, join_question: null, show_going: true });
   const [busy, setBusy] = useState(false);
   const parsed = parseEmails(emails);
 
@@ -171,15 +200,20 @@ function CreateEvent({ ctx, day, onDone }: { ctx: Ctx; day: Date; onDone: (id: s
     const { data, error } = await supabase.from("events").insert({
       host_id: u.user!.id, kind, title: title.trim(), starts_at: new Date(`${date}T${time}`).toISOString(),
       neighborhood: hood || null, details: details.trim() || null,
+      ...access, join_question: access.join_question?.trim() || null,
     }).select("id").single();
     if (error) { setBusy(false); return ctx.toast(errMsg(error)); }
     if (starter) {
       await supabase.from("event_dishes").insert(STARTER[kind].map(([label, k, course]) => ({ event_id: data.id, label, kind: k, course, created_by: u.user!.id })));
     }
+    // Open to people beyond the invites: it needs its public page, so make the link now.
+    const page = access.access === "invite" ? null
+      : await supabase.rpc("make_public_link", { p_kind: "event", p_recipe: null, p_event: data.id });
     if (parsed.ok.length) {
       try { ctx.toast(`Event created. ${inviteToast(await inviteByEmail(data.id, parsed.ok))}`); }
       catch (err) { ctx.toast(`Event created, but the email invites didn't go through: ${errMsg(err)}`); }
-    } else ctx.toast("Event created. Now invite people");
+    } else if (page?.data) await shareLink({ toast: (m) => ctx.toast(`Event created. ${m}`) }, { kind: "event", eventId: data.id, title: title.trim() }, (page.data as { token: string }).token);
+    else ctx.toast("Event created. Now invite people");
     setBusy(false); onDone(data.id);
   }
 
@@ -201,7 +235,10 @@ function CreateEvent({ ctx, day, onDone }: { ctx: Ctx; day: Date; onDone: (id: s
         </label>
       </div>
       <label className="field">Details for guests<textarea rows={3} maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="What to bring, dietary needs, buzzer info" /></label>
-      <p className="hint">Only you and the people you invite can see this event. Share an exact address here only if you trust everyone on the list.</p>
+      <p className="hint">{access.access === "open" ? "Anyone who joins from the link sees this right away, so leave out the exact address and send it to people yourself."
+        : access.access === "approval" ? "The public page never shows this. People see it once you approve them."
+        : "Only you and the people you invite can see this event. Share an exact address here only if you trust everyone on the list."}</p>
+      <AccessFields value={access} onChange={setAccess} />
       <label className="field">Invite by email (optional)
         <textarea rows={2} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="sam@example.com, Jo Park <jo@example.com>" autoCapitalize="none" spellCheck={false} />
       </label>
@@ -227,6 +264,8 @@ function EventView({ ctx, id, back }: { ctx: Ctx; id: string; back: () => void }
   useEffect(() => {
     const ch = supabase.channel(`event-${id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "event_dishes", filter: `event_id=eq.${id}` }, () => load())
+      // Someone asked to join or answered: the host's alert arrives, so refresh the lists
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `event_id=eq.${id}` }, () => load())
       .subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [id, load]);
@@ -235,6 +274,7 @@ function EventView({ ctx, id, back }: { ctx: Ctx; id: string; back: () => void }
   if (ev === null) return <div className="empty"><p>This event isn't available. It may have been cancelled, or you're not on the guest list.</p><button type="button" className="ghost" onClick={back}>Back to events</button></div>;
 
   const me = ev.guests.find((g) => g.is_me);
+  const going = ev.guests.filter((g) => g.rsvp === "going").length + ev.email_guests.filter((g) => g.rsvp === "going").length;
   async function rsvp(v: string) {
     const { data: u } = await supabase.auth.getUser();
     const { error } = await supabase.from("event_guests").update({ rsvp: v }).eq("event_id", id).eq("user_id", u.user!.id);
@@ -263,7 +303,6 @@ function EventView({ ctx, id, back }: { ctx: Ctx; id: string; back: () => void }
           <p className="small">{ev.is_host ? "You're hosting" : `Hosted by ${ev.host.display_name || "@" + ev.host.handle}`}</p>
           <div className="actions">
             <button type="button" className="sm" onClick={() => icsFor({ ...ev })}>Add to my calendar</button>
-            {ev.is_host && <ShareLink ctx={ctx} target={{ kind: "event", eventId: ev.id, title: ev.title }} />}
             {ev.is_host && <ConfirmButton label="Cancel event" confirm="Tap again to cancel for everyone" onConfirm={cancel} />}
             {!ev.is_host && <button type="button" className="sm ghost" onClick={leave}>Leave</button>}
             {!ev.is_host && <button type="button" className="sm ghost" onClick={() => setReporting(!reporting)}>Report</button>}
@@ -280,6 +319,9 @@ function EventView({ ctx, id, back }: { ctx: Ctx; id: string; back: () => void }
           </div>
         </div>
       )}
+
+      {ev.is_host && <JoinRequests ctx={ctx} ev={{ ...ev, join_question: ev.join_question ?? null }} going={going} reload={load} />}
+      {ev.is_host && <EventAccess ctx={ctx} ev={{ ...ev, join_question: ev.join_question ?? null, show_going: ev.show_going ?? true }} going={going} reload={load} />}
 
       {ev.details && <div className="panel"><h2>Details</h2><p className="pre">{ev.details}</p></div>}
 
@@ -329,6 +371,11 @@ function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
     reload();
   }
 
+  // What they answered to the host's question when they joined
+  const answerOf = (match: (r: JoinRequest) => boolean) => {
+    const a = ev.requests?.find((r) => r.status === "approved" && match(r))?.answer;
+    return a ? <span className="join-answer">{ev.join_question && <span className="muted">{ev.join_question} </span>}{a}</span> : null;
+  };
   const count = (r: string) => ev.guests.filter((g) => g.rsvp === r).length + ev.email_guests.filter((g) => g.rsvp === r).length;
   return (
     <div className="panel">
@@ -337,12 +384,12 @@ function Guests({ ctx, ev, reload }: { ctx: Ctx; ev: Detail; reload: () => void 
         <li><b>{ev.host.display_name || ev.host.handle}</b> <span className="muted">@{ev.host.handle}</span><span className="pill">Host</span></li>
         {ev.guests.map((g) => (
           <li key={g.handle}>
-            <span><b>{g.display_name || g.handle}</b> <span className="muted">@{g.handle}</span></span>
+            <span><b>{g.display_name || g.handle}</b> <span className="muted">@{g.handle}</span>{answerOf((r) => r.handle === g.handle)}</span>
             <span className={`pill ${g.rsvp === "going" ? "diet" : ""}`}>{RSVP_LABEL[g.rsvp]}</span>
             {ev.is_host && <button type="button" className="sm ghost" onClick={() => removeGuest(g.handle)}>Remove</button>}
           </li>
         ))}
-        {ev.email_guests.map((g) => <EmailGuestRow key={g.id} ctx={ctx} ev={ev} g={g} reload={reload} />)}
+        {ev.email_guests.map((g) => <EmailGuestRow key={g.id} ctx={ctx} ev={ev} g={g} reload={reload} answer={answerOf((r) => r.invite_id === g.id)} />)}
       </ul>
       {ev.is_host && (
         <>
@@ -421,7 +468,7 @@ function Chat({ ctx, eventId }: { ctx: Ctx; eventId: string }) {
 
 // Someone invited by email who hasn't joined the app (yet). The host can copy their private link,
 // send it from their own mail app, email it again, or take the invite back.
-function EmailGuestRow({ ctx, ev, g, reload }: { ctx: Ctx; ev: Detail; g: EmailGuest; reload: () => void }) {
+function EmailGuestRow({ ctx, ev, g, reload, answer }: { ctx: Ctx; ev: Detail; g: EmailGuest; reload: () => void; answer: React.ReactNode }) {
   async function copy() {
     try { await navigator.clipboard.writeText(inviteLink(g.token!)); ctx.toast(`Copied ${g.name}'s invite link`); }
     catch { window.prompt("Copy this link", inviteLink(g.token!)); }
@@ -438,8 +485,8 @@ function EmailGuestRow({ ctx, ev, g, reload }: { ctx: Ctx; ev: Detail; g: EmailG
   }
   return (
     <li className="email-guest">
-      <span><b>{g.name}</b> {ev.is_host ? <span className="muted">{g.email}</span> : <span className="muted">invited by email</span>}
-        {ev.is_host && <span className="small muted block">{g.emailed_at ? `Emailed ${ago(g.emailed_at)}` : "Not emailed yet"} · no account needed</span>}
+      <span><b>{g.name}</b> {ev.is_host ? <span className="muted">{g.email}</span> : <span className="muted">no account</span>}{answer}
+        {ev.is_host && <span className="small muted block">{ev.requests?.some((r) => r.invite_id === g.id) ? "Joined from the public page" : g.emailed_at ? `Emailed ${ago(g.emailed_at)}` : "Not emailed yet"} · no account needed</span>}
       </span>
       <span className={`pill ${g.rsvp === "going" ? "diet" : ""}`}>{RSVP_LABEL[g.rsvp]}</span>
       {ev.is_host && (

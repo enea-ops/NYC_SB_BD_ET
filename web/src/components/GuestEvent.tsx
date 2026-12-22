@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase, errMsg } from "../supabase";
-import { icsFor } from "../social";
+import { icsFor, inviteLink } from "../social";
+import { forgetJoined } from "./PublicPage";
 import { RSVP_LABEL } from "./Events";
 import { COURSES, KINDS, kindOf, groupSpots, type Kind } from "./Board";
 
@@ -14,13 +15,21 @@ interface GuestView {
   dishes: GuestDish[];
 }
 
+// Asked to join from the public page and not in yet
+interface Pending {
+  status: "requested" | "waitlist" | "approved" | "declined"; name: string; answer: string | null; kind: "potluck" | "party";
+  title: string; starts_at: string; neighborhood_label: string | null; host: string; is_past: boolean;
+}
+
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 export default function GuestEvent({ token, signedIn, onJoin, onAccept }: {
   token: string; signedIn: boolean; onJoin: (title: string) => void; onAccept: () => void;
 }) {
   const [ev, setEv] = useState<GuestView | null | undefined>(undefined);
+  const [pending, setPending] = useState<Pending | null>(null);
   const [name, setName] = useState("");
+  const [takenBack, setTakenBack] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [label, setLabel] = useState("");
   const [course, setCourse] = useState("side");
@@ -31,12 +40,70 @@ export default function GuestEvent({ token, signedIn, onJoin, onAccept }: {
     const { data, error } = await supabase.rpc("guest_event", { p_token: token });
     if (error) { setEv(null); return; }
     const v = data as GuestView | null;
+    // Not a guest (yet): this may be the link of someone who asked to join
+    const { data: p } = v ? { data: null } : await supabase.rpc("join_request_status", { p_token: token });
+    setPending(p as Pending | null);
     setEv(v);
     if (v) setName((n) => n || v.me.name || "");
   }, [token]);
   useEffect(() => { load(); }, [load]);
 
+  // Waiting for the host: look again now and then, and when they come back to the page.
+  const waiting = pending?.status === "requested" || pending?.status === "waitlist";
+  useEffect(() => {
+    if (!waiting) return;
+    const t = window.setInterval(() => { if (!document.hidden) load(); }, 30000);
+    const back = () => { if (!document.hidden) load(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { window.clearInterval(t); document.removeEventListener("visibilitychange", back); };
+  }, [waiting, load]);
+  async function copyLink() {
+    try { await navigator.clipboard.writeText(inviteLink(token)); say("Copied your link. Keep it somewhere safe"); }
+    catch { say("Couldn't copy. The link is in your browser's address bar"); }
+  }
+
   if (ev === undefined) return <Shell><p className="muted">Loading your invite…</p></Shell>;
+  if (ev === null && pending) {
+    const p = pending;
+    const [title, text] = p.is_past ? ["This event is over", "Thanks for your interest. Maybe next time."]
+      : p.status === "requested" ? ["You asked to join", `${p.host} hasn't answered yet. This page changes as soon as they do, so keep the link.`]
+      : p.status === "waitlist" ? ["You're on the waitlist", `It's full right now. If ${p.host} lets you in, this page changes, so keep the link.`]
+      : ["Not this time", `${p.host} can't fit you in for this one.`];
+    return (
+      <Shell tag="">
+        <div className="col gap-lg guest-event">
+          <header className={`page-head tint-${p.kind === "potluck" ? "wed" : "sun"} event-head`}>
+            <div className="page-head-text">
+              <p className="pill">{p.kind === "potluck" ? "Potluck" : "Party"}</p>
+              <h1>{p.title}</h1>
+              <p className="lead">{fmtWhen(p.starts_at)}{p.neighborhood_label ? ` · ${p.neighborhood_label}` : ""}</p>
+              <p className="small">Hosted by {p.host}</p>
+            </div>
+          </header>
+          <div className="panel col gap" role="status">
+            <h2>{title}</h2>
+            <p>{text}</p>
+            {waiting && !p.is_past && (
+              <>
+                <p className="small muted">Asked as {p.name}{p.answer ? `. You answered: ${p.answer}` : ""}</p>
+                <div className="actions">
+                  <button type="button" className="sm primary" onClick={copyLink}>Copy my link</button>
+                  <button type="button" className="sm ghost" onClick={async () => {
+                    const { error } = await supabase.rpc("cancel_join_request", { p_token: token });
+                    if (error) { say(errMsg(error)); load(); return; }
+                    forgetJoined(token);
+                    setPending(null); setTakenBack(true);
+                  }}>Take back my request</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+        {toast && <div className="toast" role="status">{toast}</div>}
+      </Shell>
+    );
+  }
+  if (takenBack) return <Shell tag=""><div className="empty"><p>Done. You're not asking to join anymore.</p><a className="button" href={window.location.pathname}>Go to Tote &amp; Table</a></div></Shell>;
   if (ev === null) return (
     <Shell>
       <div className="empty"><p>This invite link isn't valid anymore. The host may have cancelled the event or removed the invite. Ask them for a new link.</p>
@@ -186,7 +253,7 @@ export default function GuestEvent({ token, signedIn, onJoin, onAccept }: {
             {signedIn
               ? <button type="button" className="primary" onClick={onAccept}>Add to my events</button>
               : <button type="button" className="primary" onClick={() => onJoin(ev.title)}>Create an account</button>}
-            <p className="hint">No account needed to come. This link is just for you, so please don't share it.</p>
+            <p className="hint">No account needed to come. This link is just for you, so please don't share it. <button type="button" className="link" onClick={copyLink}>Copy my link</button> to find your way back.</p>
           </div>
         )}
       </div>
@@ -195,12 +262,12 @@ export default function GuestEvent({ token, signedIn, onJoin, onAccept }: {
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, tag = "You're invited" }: { children: React.ReactNode; tag?: string }) {
   return (
     <div className="app guest">
       <header className="topbar">
         <div className="topbar-inner container">
-          <div className="brand"><span className="wordmark">Tote &amp; Table</span><span className="tag">You're invited</span></div>
+          <div className="brand"><span className="wordmark">Tote &amp; Table</span>{tag && <span className="tag">{tag}</span>}</div>
         </div>
       </header>
       <main className="container">{children}</main>

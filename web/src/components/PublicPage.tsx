@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
-import { supabase } from "../supabase";
+import { supabase, errMsg } from "../supabase";
 import { fmtMinutes, SKILL_LABEL } from "../library";
 import { track } from "../analytics";
 import { COURSES, KINDS } from "./Board";
 import Illustration from "./Illustrations";
 import LicenseLink from "./LicenseLink";
+
+// Someone without an account who joined from this page: their own link, so coming back finds it.
+const joinedKey = (token: string) => `tote-joined-${token}`;
+const recall = (token: string) => { try { return localStorage.getItem(joinedKey(token)); } catch { return null; } };
+export function forgetJoined(guestToken: string) {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith("tote-joined-") && localStorage.getItem(k) === guestToken) localStorage.removeItem(k); }
+  catch { /* nothing kept */ }
+}
 
 // The page behind a public link (…/?p=<token>): a recipe or an event someone chose to share.
 // Opens without an account and ends with "Save to Tote and Table". Only what the owner chose to
@@ -24,7 +32,10 @@ export interface PublicRecipe {
 }
 export interface PublicEvent {
   kind: "event"; token: string; event_kind: "potluck" | "party"; title: string; starts_at: string;
-  neighborhood_label: string | null; host: string; going: number;
+  neighborhood_label: string | null; host: string;
+  access: "open" | "approval" | "invite"; question: string | null; full: boolean;
+  going: number | null; spots_left: number | null;   // null when the host doesn't show the numbers
+  mine: "host" | "in" | "requested" | "waitlist" | "declined" | null;   // signed in: where you stand
   open_spots: { kind: string; label: string; course: string }[]; taken_spots: number;
 }
 export type PublicView = PublicRecipe | PublicEvent;
@@ -33,8 +44,8 @@ const words = (s: string) => s.replace(/_/g, " ");
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export default function PublicPage({ token, signedIn, onSave, onClose }: {
-  token: string; signedIn: boolean; onSave: (v: PublicView) => void; onClose: () => void;
+export default function PublicPage({ token, signedIn, onSave, onJoined, onClose }: {
+  token: string; signedIn: boolean; onSave: (v: PublicView, answer?: string) => void; onJoined: (guestToken: string) => void; onClose: () => void;
 }) {
   const [v, setV] = useState<PublicView | null | undefined>(undefined);
 
@@ -59,11 +70,12 @@ export default function PublicPage({ token, signedIn, onSave, onClose }: {
     </Shell>
   );
 
-  const save = () => { track("public_page_save_clicked", { kind: v.kind, signed_in: signedIn }); onSave(v); };
+  const save = (answer?: string) => { track("public_page_save_clicked", { kind: v.kind, signed_in: signedIn }); onSave(v, answer); };
   return (
     <Shell signedIn={signedIn} onClose={onClose}>
-      {v.kind === "recipe" ? <RecipeView r={v} /> : <EventView e={v} />}
-      <SaveCard v={v} signedIn={signedIn} onSave={save} />
+      {v.kind === "recipe"
+        ? <><RecipeView r={v} /><SaveCard r={v} signedIn={signedIn} onSave={() => save()} /></>
+        : <EventView e={v}><JoinCard e={v} signedIn={signedIn} onSave={save} onJoined={onJoined} /></EventView>}
     </Shell>
   );
 }
@@ -150,7 +162,8 @@ function RecipeView({ r }: { r: PublicRecipe }) {
   );
 }
 
-function EventView({ e }: { e: PublicEvent }) {
+// children: the join card, right under the header so answering is the first thing on the page
+function EventView({ e, children }: { e: PublicEvent; children: React.ReactNode }) {
   const byKind = KINDS.map((k) => ({ k, items: e.open_spots.filter((s) => s.kind === k.id) })).filter((g) => g.items.length);
   const courseOf = (c: string) => COURSES.find(([id]) => id === c)?.[1] ?? words(c);
   const past = new Date(e.starts_at).getTime() < Date.now();
@@ -161,10 +174,15 @@ function EventView({ e }: { e: PublicEvent }) {
           <p className="pill">{e.event_kind === "potluck" ? "Potluck" : "Party"}</p>
           <h1>{e.title}</h1>
           <p className="lead">{fmtWhen(e.starts_at)}{e.neighborhood_label ? ` · ${e.neighborhood_label}` : ""}</p>
-          <p className="small">Hosted by {e.host} · {e.going} going</p>
+          <p className="small">Hosted by {e.host}{e.going != null ? ` · ${e.going} going` : ""}</p>
+          {!past && <p className="public-access">
+            <span className="pill">{e.access === "open" ? "Open to everyone" : e.access === "approval" ? "The host approves guests" : "Invite only"}</span>
+            {e.access !== "invite" && (e.full ? <span className="pill">Full, waitlist open</span> : e.spots_left != null && <span className="pill">{e.spots_left} {e.spots_left === 1 ? "spot" : "spots"} left</span>)}
+          </p>}
         </div>
         <Illustration name="table" className="page-figure" />
       </header>
+      {children}
       {past ? <div className="panel"><p className="muted">This one already started. Thanks for looking!</p></div> : (
         <div className="panel board-panel">
           <div className="panel-head"><h2>Still open on the sign-up board</h2><small>{e.open_spots.length} open · {e.taken_spots} taken</small></div>
@@ -182,23 +200,20 @@ function EventView({ e }: { e: PublicEvent }) {
                 ))}
               </div>
             )}
-          <p className="hint">Guests see the address, the guest list and the chat once they join.</p>
+          <p className="hint">Guests see the details and claim a spot once they're on the list.</p>
         </div>
       )}
     </article>
   );
 }
 
-function SaveCard({ v, signedIn, onSave }: { v: PublicView; signedIn: boolean; onSave: () => void }) {
-  const recipe = v.kind === "recipe";
+function SaveCard({ r, signedIn, onSave }: { r: PublicRecipe; signedIn: boolean; onSave: () => void }) {
   return (
     <section className="panel join-card public-save" aria-label="Save to Tote and Table">
-      <h2>{recipe ? "Cook this at home" : "Want to come?"}</h2>
-      <p>{recipe
-        ? (v.library
-          ? "Save it to Tote and Table and it waits in your meal plan, ready to drop on a night. We check what's already in your kitchen and put only the missing things on your market list."
-          : "Save it to Tote and Table and it's in your recipes. We check what's already in your kitchen and put only the missing things on your market list.")
-        : `Save it to Tote and Table to answer ${v.host}, claim a spot on the board, and see the details and the guest chat.`}</p>
+      <h2>Cook this at home</h2>
+      <p>{r.library
+        ? "Save it to Tote and Table and it waits in your meal plan, ready to drop on a night. We check what's already in your kitchen and put only the missing things on your market list."
+        : "Save it to Tote and Table and it's in your recipes. We check what's already in your kitchen and put only the missing things on your market list."}</p>
       <button type="button" className="primary public-save-btn" onClick={onSave}>Save to Tote and Table</button>
       <p className="hint">{signedIn ? "It goes into the kitchen you have open." : "Free. Takes a minute: an email and a password."}</p>
       {!signedIn && (
@@ -208,6 +223,67 @@ function SaveCard({ v, signedIn, onSave }: { v: PublicView; signedIn: boolean; o
           <li>Potlucks with a sign-up board, so nobody brings the fifth salad.</li>
         </ul>
       )}
+    </section>
+  );
+}
+
+// Come to the event: right away, by asking, or by waiting for a spot. A name and an email are
+// enough; an account is optional.
+function JoinCard({ e, signedIn, onSave, onJoined }: {
+  e: PublicEvent; signedIn: boolean; onSave: (answer?: string) => void; onJoined: (guestToken: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const joined = signedIn ? null : recall(e.token);
+  if (new Date(e.starts_at).getTime() < Date.now()) return null;
+
+  const card = (title: string, text: string, action?: React.ReactNode) => (
+    <section className="panel join-card public-save" aria-label="Join this event"><h2>{title}</h2><p>{text}</p>{action}</section>
+  );
+  if (e.mine === "host") return card("This is your event", "This is what people with the link see. They can answer right here.", <button type="button" className="primary" onClick={() => onSave()}>Open the event</button>);
+  if (e.mine === "in") return card("You're on the guest list", "The details, the sign-up board and the chat are in your Events.", <button type="button" className="primary" onClick={() => onSave()}>Open the event</button>);
+  if (e.mine === "requested") return card("You asked to join", `${e.host} hasn't answered yet. You'll get a notification when they do.`);
+  if (e.mine === "waitlist") return card("You're on the waitlist", `${e.host} will let you know if a spot opens up.`);
+  if (e.mine === "declined") return card("Not this time", `${e.host} can't fit you in for this one.`);
+  if (joined) return card("You already answered", "Your own page has the latest: whether you're in, the details and the sign-up board.", <button type="button" className="primary" onClick={() => onJoined(joined)}>Open my page</button>);
+  if (e.access === "invite") return card("This one is invite only", `Ask ${e.host} to add you. Already invited? ${signedIn ? "You'll find it in your Events." : "Open the link you were sent, or sign in and look in Events."}`);
+
+  const cta = e.full ? "Join the waitlist" : e.access === "approval" ? "Ask to join" : "I'm coming";
+  async function join(ev: React.FormEvent) {
+    ev.preventDefault();
+    setError(null);
+    if (signedIn) return onSave(answer.trim());
+    setBusy(true);
+    const { data, error } = await supabase.rpc("join_public_event", { p_token: e.token, p_name: name.trim(), p_email: email.trim(), p_answer: answer.trim() || null });
+    setBusy(false);
+    if (error) return setError(errMsg(error));
+    const r = data as { status: string; token: string };
+    try { localStorage.setItem(joinedKey(e.token), r.token); } catch { /* private window: the address still has it */ }
+    track("public_event_joined", { status: r.status, access: e.access });
+    onJoined(r.token);
+  }
+  return (
+    <section className="panel join-card public-save" aria-label="Join this event">
+      <h2>{e.full ? "It's full, but you can wait for a spot" : "Want to come?"}</h2>
+      <p>{e.full ? `${e.host} lets people in from the waitlist when a spot opens up.`
+        : e.access === "approval" ? `Ask to join and ${e.host} will answer. Once you're in, you see the details and can claim a spot on the board.`
+        : "You're on the guest list right away, and can claim a spot on the board."}</p>
+      <form className="col gap public-join" onSubmit={join}>
+        {!signedIn && (
+          <div className="public-join-who">
+            <label className="field">Your name<input required maxLength={60} autoComplete="name" value={name} onChange={(x) => setName(x.target.value)} /></label>
+            <label className="field">Email<input required type="email" maxLength={254} autoComplete="email" value={email} onChange={(x) => setEmail(x.target.value)} /></label>
+          </div>
+        )}
+        {e.question && <label className="field">{e.question}<input maxLength={300} value={answer} onChange={(x) => setAnswer(x.target.value)} /></label>}
+        {error && <p className="note" role="alert">{error}</p>}
+        <div><button type="submit" className="primary public-save-btn" disabled={busy}>{busy ? "Sending…" : cta}</button></div>
+      </form>
+      <p className="hint">{signedIn ? `${e.host} sees your profile name${e.question ? " and your answer" : ""}.`
+        : <>No account needed. Only {e.host} sees your email{e.question ? " and your answer" : ""}. <button type="button" className="link" onClick={() => onSave(answer.trim())}>Join with a Tote &amp; Table account instead</button></>}</p>
     </section>
   );
 }
