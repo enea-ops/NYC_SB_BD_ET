@@ -27,6 +27,10 @@ function text(n: Note) {
     case "task_dropped": return `${who} can't do "${n.detail ?? "their part"}" for ${n.event_title ?? "your event"} anymore. It's open again`;
     case "event_message": return `${who} in ${n.event_title ?? "an event"}: ${n.detail ?? ""}`;
     case "event_updated": return `${n.event_title ?? "An event"} changed time or place`;
+    case "join_request": return `${n.guest_name ?? who} asked to join ${n.event_title ?? "your event"}${n.detail ? `: ${n.detail}` : ""}`;
+    case "join_waitlist": return `${n.guest_name ?? who} is on the waitlist for ${n.event_title ?? "your event"}`;
+    case "join_approved": return `You're in! ${who} approved you for ${n.event_title ?? "an event"}`;
+    case "join_declined": return `${n.event_title ?? "An event"} can't fit you in this time`;
     case "group_invite": return `${who} invited you to the group ${n.detail ?? ""}`;
     case "group_request": return `${who} asked to join ${n.detail ?? "your group"}`;
     case "group_accepted": return `You're in ${n.detail ?? "the group"}`;
@@ -92,6 +96,7 @@ export default function Notifications({ onOpen }: { onOpen: (target: { page?: Pa
     if (PAGE_OF[n.type]) onOpen({ page: PAGE_OF[n.type] });
     else if (n.type === "recipe_submitted") onOpen({ recipes: "review" });
     else if (n.type === "recipe_approved" || n.type === "recipe_rejected") onOpen({ recipes: "mine" });
+    else if (n.type === "join_declined") return;   // nothing to open: they aren't on the list
     else if (n.event_id) onOpen({ event: n.event_id });
     else if (n.group_id) onOpen({ group: n.group_id });
     else if (n.type === "follow_request") onOpen({ tab: "social", handle: n.actor_handle ?? undefined });

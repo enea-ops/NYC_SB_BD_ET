@@ -106,6 +106,10 @@ export function words(n: Omit<Payload, "subscriptions" | "id" | "user_id">): { t
     case "task_dropped": return { title: ev, body: `${who} can't do "${n.detail ?? "their part"}" anymore. It's open again`, url: at("#/events") };
     case "event_message": return { title: ev, body: `${who}: ${n.detail ?? ""}`, url: at("#/events") };
     case "event_updated": return { title: ev, body: "The time or place changed", url: at("#/events") };
+    case "join_request": return { title: ev, body: `${n.guest_name ?? who} asked to join. Approve or decline`, url: at("#/events") };
+    case "join_waitlist": return { title: ev, body: `${n.guest_name ?? who} is on the waitlist`, url: at("#/events") };
+    case "join_approved": return { title: "You're in", body: `${who} approved you for ${ev}`, url: at("#/events") };
+    case "join_declined": return { title: ev, body: "The host can't fit you in this time", url: at("#/events") };
     case "group_invite": return { title: "Groups", body: `${who} invited you to the group ${n.detail ?? ""}`, url: at("#/social") };
     case "group_request": return { title: "Groups", body: `${who} asked to join ${n.detail ?? "your group"}`, url: at("#/social") };
     case "group_accepted": return { title: "Groups", body: `You're in ${n.detail ?? "the group"}`, url: at("#/social") };

@@ -68,6 +68,8 @@ select pg_temp.fails($q$select public.make_public_link('recipe', (select v::bigi
 select pg_temp.fails($q$select public.make_public_link('event', null, (select v::uuid from t where k = 'old'))$q$, 'past event gets no public link');
 select pg_temp.fails($q$select public.make_public_link('nope')$q$, 'unknown kind refused');
 
+select public.set_event_access((select v::uuid from t where k = 'event'), 'open');
+
 -- Someone else can't make links for Ana's recipe or event
 select pg_temp.as_user('a2');
 insert into public.profiles(handle) values ('vic');
@@ -117,8 +119,8 @@ select pg_temp.check((select count(*) from public.recipe_ingredients where recip
                  and (select count(*) from public.recipe_steps where recipe_id = (select v::bigint from t where k = 'copy')) = 2, 'copy has ingredients and steps');
 select pg_temp.fails($q$select public.save_public_link((select v from t where k = 'l_own'), (select v::uuid from t where k = 'hh_a'))$q$, 'cannot save into someone else''s household');
 select pg_temp.check((select public.save_public_link((select v from t where k = 'l_ev'), null)->>'event') = (select v from t where k = 'event'), 'event save returns the event');
-select pg_temp.check((select rsvp = 'invited' from public.event_guests where event_id = (select v::uuid from t where k = 'event')
-                      and user_id = '00000000-0000-0000-0000-0000000000a2'), 'visitor is on the guest list as invited');
+select pg_temp.check((select rsvp = 'going' from public.event_guests where event_id = (select v::uuid from t where k = 'event')
+                      and user_id = '00000000-0000-0000-0000-0000000000a2'), 'visitor of an open event is on the guest list as going');
 select pg_temp.check((select public.event_detail((select v::uuid from t where k = 'event'))->>'details') = 'Door code 4471', 'once a guest, they see the details');
 
 -- No profile yet: event save asks for one

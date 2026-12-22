@@ -35,6 +35,7 @@ const RESEND_AGAIN_AFTER_MS = 10 * 60 * 1000;   // a "Send again" can't spam som
 interface Invite {
   id: string; email: string; name: string | null; token: string; event_id: string; event_title: string; kind: string;
   starts_at: string; neighborhood_label: string | null; host_name: string; emailed_at: string | null;
+  asked?: boolean;   // asked to join from the public page, and the host said yes
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -47,18 +48,22 @@ function appUrl(asked: unknown) {
   return APP_URLS.find((u) => u === s) ?? APP_URLS[0];
 }
 
+const potluck = (i: Invite) => (i.kind === "potluck" ? " and pick a dish to bring" : "");
+
 export function message(i: Invite, base: string) {
   const link = `${base}?invite=${i.token}`;
   const what = i.kind === "potluck" ? "a potluck" : "a party";
   const where = i.neighborhood_label ? ` in ${i.neighborhood_label}` : "";
   const hi = i.name ? `Hi ${i.name.split(" ")[0]},` : "Hi,";
-  const subject = `${i.host_name} invited you to ${i.event_title}`;
-  const potluck = i.kind === "potluck" ? " and pick a dish to bring" : "";
+  const subject = i.asked ? `You're in: ${i.event_title}` : `${i.host_name} invited you to ${i.event_title}`;
+  const headline = i.asked ? `You're in for ${i.event_title}` : subject;
+  const lead = i.asked ? `${i.host_name} added you to the guest list for ${what}: ${i.event_title}.` : `${i.host_name} invited you to ${what}: ${i.event_title}.`;
+  const ask = i.asked ? `See the details${i.kind === "potluck" ? " and pick a dish to bring" : ""}, or change your answer` : `Let them know if you can come${potluck(i)}`;
   const text = [
     hi, "",
-    `${i.host_name} invited you to ${what}: ${i.event_title}.`,
+    lead,
     `${when(i.starts_at)}${where}.`, "",
-    `Let them know if you can come${potluck}:`, link, "",
+    `${ask}:`, link, "",
     "You don't need an account. If you'd like one, Tote & Table also keeps your pantry, market list and meal plan in one place.", "",
     "This link is just for you, so please don't share it.",
   ].join("\n");
@@ -66,10 +71,10 @@ export function message(i: Invite, base: string) {
 <div style="max-width:520px;margin:0 auto;padding:32px 24px">
   <p style="font:600 13px/1 system-ui,sans-serif;letter-spacing:.02em;color:#4d6b3c;margin:0 0 24px">Tote &amp; Table</p>
   <p style="font-size:16px;margin:0 0 12px">${esc(hi)}</p>
-  <h1 style="font-size:26px;line-height:1.2;margin:0 0 8px">${esc(i.host_name)} invited you to ${esc(i.event_title)}</h1>
+  <h1 style="font-size:26px;line-height:1.2;margin:0 0 8px">${esc(headline)}</h1>
   <p style="font-size:16px;margin:0 0 24px;color:#5b584f">${esc(i.kind === "potluck" ? "Potluck" : "Party")} &middot; ${esc(when(i.starts_at))}${esc(where)}</p>
-  <p style="margin:0 0 28px"><a href="${esc(link)}" style="display:inline-block;background:#4d6b3c;color:#fff;text-decoration:none;font:600 16px/1 system-ui,sans-serif;padding:14px 22px;border-radius:999px">Open the invite</a></p>
-  <p style="font-size:15px;margin:0 0 12px">Let ${esc(i.host_name)} know if you can come${esc(potluck)}. You don't need an account.</p>
+  <p style="margin:0 0 28px"><a href="${esc(link)}" style="display:inline-block;background:#4d6b3c;color:#fff;text-decoration:none;font:600 16px/1 system-ui,sans-serif;padding:14px 22px;border-radius:999px">${i.asked ? "Open the event" : "Open the invite"}</a></p>
+  <p style="font-size:15px;margin:0 0 12px">${esc(ask)}. You don't need an account.</p>
   <p style="font-size:13px;color:#7a766b;margin:28px 0 0">This link is just for you, so please don't share it. If the button doesn't work, paste this into your browser:<br><span style="word-break:break-all">${esc(link)}</span></p>
 </div></body></html>`;
   return { subject, text, html };
